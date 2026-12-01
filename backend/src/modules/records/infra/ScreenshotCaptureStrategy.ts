@@ -1,7 +1,12 @@
 import puppeteer from 'puppeteer';
 import { ICaptureStrategy, CaptureResult } from '../domain/ICaptureStrategy';
 
-export class PuppeteerCaptureStrategy implements ICaptureStrategy {
+/**
+ * Estratégia de captura do tipo SCREENSHOT (REQ 11), implementada com Puppeteer.
+ * - O (Open/Closed): novos tipos de captura (ex.: VideoCaptureStrategy) implementam
+ *   ICaptureStrategy sem alterar o CaptureEvidenceUseCase.
+ */
+export class ScreenshotCaptureStrategy implements ICaptureStrategy {
   public async capture(url: string): Promise<CaptureResult> {
     const browser = await puppeteer.launch({
       headless: true,
