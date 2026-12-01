@@ -4,6 +4,10 @@ import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 /**
  * Implementação do cálculo de Hash SHA-256 (ADR 7).
  * Garante a integridade e cadeia de custódia das provas digitais.
+ *
+ * Obs.: no README (tabela SOLID) esta classe aparece como `HashIntegrityService`,
+ * nome usado no planejamento. No código ela passou a se chamar `Sha256IntegrityHasher`,
+ * que deixa explícito o algoritmo exigido pela ADR 7 e segue a interface IIntegrityHasher.
  */
 export class Sha256IntegrityHasher implements IIntegrityHasher {
   public calculateHash(data: Buffer): string {

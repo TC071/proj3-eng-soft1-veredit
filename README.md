@@ -152,7 +152,7 @@ Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
 ## 📑 Documento de Planejamento da Sprint
 
 Para mais detalhes sobre as justificativas de engenharia, cronograma e estratégia de defesa na aula supervisionada, consulte o documento:
-* [Planejamento de Implementação — Sprint 30% dos Requisitos](file:///c:/Users/Thales/Documents/.UFBA/Graduação/26.2/Engenharia de Software 1/Trabalho 3/Docs/PLANEJAMENTO_SPRINT_30.md)
+* [Planejamento de Implementação — Sprint 30% dos Requisitos](Docs/PLANEJAMENTO_SPRINT_30.md)
 
 ---
 
