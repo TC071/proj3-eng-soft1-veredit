@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ITokenService } from '../../modules/identity/domain/ITokenService';
+import { IAuthTokenVerifier } from '../../modules/identity/domain/IAuthTokenVerifier';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -14,7 +14,7 @@ export interface AuthenticatedRequest extends Request {
  * Middleware compartilhado que valida o JWT recebido no cabeçalho Authorization
  * sem necessidade de consultar o banco de dados a cada requisição (ADR 2 e 5).
  */
-export function createAuthMiddleware(tokenService: ITokenService) {
+export function createAuthMiddleware(tokenVerifier: IAuthTokenVerifier) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     const authHeader = req.headers.authorization;
     if (!authHeader) {
@@ -29,7 +29,7 @@ export function createAuthMiddleware(tokenService: ITokenService) {
     }
 
     const token = parts[1];
-    const payload = tokenService.verifyToken(token);
+    const payload = tokenVerifier.verifyToken(token);
     if (!payload) {
       res.status(401).json({ error: 'Token inválido ou expirado.' });
       return;

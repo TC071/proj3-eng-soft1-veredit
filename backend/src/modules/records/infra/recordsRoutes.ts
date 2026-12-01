@@ -1,14 +1,14 @@
 import { Router } from 'express';
 import { RecordsController } from './RecordsController';
 import { createAuthMiddleware } from '../../../shared/infra/authMiddleware';
-import { ITokenService } from '../../identity/domain/ITokenService';
+import { IAuthTokenVerifier } from '../../identity/domain/IAuthTokenVerifier';
 
 export function createRecordsRoutes(
   controller: RecordsController,
-  tokenService: ITokenService
+  tokenVerifier: IAuthTokenVerifier
 ): Router {
   const router = Router();
-  const auth = createAuthMiddleware(tokenService);
+  const auth = createAuthMiddleware(tokenVerifier);
 
   router.use(auth);
 

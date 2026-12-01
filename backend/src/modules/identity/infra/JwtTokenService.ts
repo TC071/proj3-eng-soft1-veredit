@@ -1,8 +1,14 @@
 import jwt from 'jsonwebtoken';
-import { ITokenService, TokenPayload } from '../domain/ITokenService';
+import { ITokenGenerator } from '../domain/ITokenGenerator';
+import { IAuthTokenVerifier } from '../domain/IAuthTokenVerifier';
+import { TokenPayload } from '../domain/TokenPayload';
 import { env } from '../../../config/env';
 
-export class JwtTokenService implements ITokenService {
+/**
+ * Implementação JWT das duas interfaces de token. A mesma instância é injetada
+ * no LoginUseCase (como ITokenGenerator) e no authMiddleware (como IAuthTokenVerifier).
+ */
+export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
   public generateToken(payload: TokenPayload): string {
     return jwt.sign(payload, env.jwtSecret, {
       expiresIn: env.jwtExpiresIn as any,

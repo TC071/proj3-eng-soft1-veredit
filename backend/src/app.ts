@@ -15,7 +15,7 @@ import { createIdentityRoutes } from './modules/identity/infra/identityRoutes';
 // Records Module Dependencies
 import { Sha256IntegrityHasher } from './modules/records/infra/Sha256IntegrityHasher';
 import { LocalStorageProvider } from './modules/records/infra/LocalStorageProvider';
-import { PuppeteerCaptureStrategy } from './modules/records/infra/PuppeteerCaptureStrategy';
+import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
@@ -52,7 +52,7 @@ export function createApp() {
   // ==========================================
   const integrityHasher = new Sha256IntegrityHasher();
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
-  const captureStrategy = new PuppeteerCaptureStrategy();
+  const captureStrategy = new ScreenshotCaptureStrategy();
   const recordRepository = new PostgresRecordRepository(pool);
 
   const createRecordUseCase = new CreateRecordUseCase(recordRepository);
