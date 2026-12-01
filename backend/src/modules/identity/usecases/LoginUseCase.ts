@@ -1,6 +1,6 @@
 import { IUserRepository } from '../domain/IUserRepository';
 import { IPasswordHasher } from '../domain/IPasswordHasher';
-import { ITokenService } from '../domain/ITokenService';
+import { ITokenGenerator } from '../domain/ITokenGenerator';
 
 export interface LoginDTO {
   email: string;
@@ -21,13 +21,13 @@ export interface LoginResult {
  * REQ 03: Logar no sistema (Autenticação com JWT)
  * Princípios SOLID:
  * - S (Single Responsibility): Foco exclusivo no fluxo de autenticação e credenciais.
- * - D (Dependency Inversion): Injeção de repositório, hasher e serviço de token.
+ * - D (Dependency Inversion): Injeção de repositório, hasher e gerador de token.
  */
 export class LoginUseCase {
   constructor(
     private readonly userRepository: IUserRepository,
     private readonly passwordHasher: IPasswordHasher,
-    private readonly tokenService: ITokenService
+    private readonly tokenGenerator: ITokenGenerator
   ) {}
 
   public async execute(dto: LoginDTO): Promise<LoginResult> {
@@ -41,7 +41,7 @@ export class LoginUseCase {
       throw new Error('Credenciais inválidas.');
     }
 
-    const token = this.tokenService.generateToken({
+    const token = this.tokenGenerator.generateToken({
       userId: user.id,
       email: user.email,
       role: user.role,
