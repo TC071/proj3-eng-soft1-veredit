@@ -1,39 +1,89 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ROUTES } from './routes';
+
+/**
+ * Rota protegida: sem sessão válida, manda para /login guardando de onde a pessoa veio,
+ * para voltar à mesma tela depois do login (inclusive quando a sessão expira).
+ */
+const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to={ROUTES.login} replace state={{ from: location.pathname }} />;
+  }
+  return children;
+};
+
+/** Login e cadastro: quem já está logado vai direto para a captura. */
+const PublicOnly: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <Navigate to={ROUTES.capture} replace /> : children;
+};
 
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
-  const [currentView, setCurrentView] = useState<'login' | 'register' | 'capture' | 'records'>('login');
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  // Sessão encerrada (logout ou token expirado) numa tela interna: volta para o login
-  useEffect(() => {
-    if (!isAuthenticated && (currentView === 'capture' || currentView === 'records')) {
-      setCurrentView('login');
-    }
-  }, [isAuthenticated, currentView]);
+  // Depois do login, volta para a tela que a pessoa tentou abrir (ou vai para a captura)
+  const redirectAfterLogin = () => {
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from && from !== ROUTES.login ? from : ROUTES.capture, { replace: true });
+  };
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#ffffff' }}>
-      <Navbar currentView={currentView} setCurrentView={setCurrentView} />
+      <Navbar />
 
       <main style={{ flex: 1, paddingBottom: '3rem' }}>
-        {isAuthenticated ? (
-          <DashboardPage initialView={currentView === 'records' ? 'records' : 'capture'} key={currentView} />
-        ) : currentView === 'login' ? (
-          <LoginPage
-            onSuccess={() => setCurrentView('capture')}
-            onNavigateToRegister={() => setCurrentView('register')}
+        <Routes>
+          <Route
+            path={ROUTES.login}
+            element={
+              <PublicOnly>
+                <LoginPage
+                  onSuccess={redirectAfterLogin}
+                  onNavigateToRegister={() => navigate(ROUTES.register)}
+                />
+              </PublicOnly>
+            }
           />
-        ) : (
-          <RegisterPage
-            onSuccess={() => setCurrentView('login')}
-            onNavigateToLogin={() => setCurrentView('login')}
+          <Route
+            path={ROUTES.register}
+            element={
+              <PublicOnly>
+                <RegisterPage
+                  onSuccess={() => navigate(ROUTES.login)}
+                  onNavigateToLogin={() => navigate(ROUTES.login)}
+                />
+              </PublicOnly>
+            }
           />
-        )}
+          {/* key força uma instância nova por tela, recarregando os dados ao navegar */}
+          <Route
+            path={ROUTES.capture}
+            element={<RequireAuth><DashboardPage key="capture" view="capture" /></RequireAuth>}
+          />
+          <Route
+            path={ROUTES.records}
+            element={<RequireAuth><DashboardPage key="records" view="records" /></RequireAuth>}
+          />
+          <Route
+            path={`${ROUTES.records}/:recordId`}
+            element={<RequireAuth><DashboardPage key={location.pathname} view="details" /></RequireAuth>}
+          />
+          <Route
+            path="*"
+            element={<Navigate to={isAuthenticated ? ROUTES.capture : ROUTES.login} replace />}
+          />
+        </Routes>
       </main>
 
       <footer style={{
