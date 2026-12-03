@@ -12,7 +12,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, sessionMessage } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,6 +91,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
           <h2 style={{ fontSize: '2rem', fontWeight: 400, marginBottom: '2rem', color: '#000' }}>
             Entrar
           </h2>
+
+          {sessionMessage && !error && (
+            <div style={{
+              backgroundColor: '#fef3c7',
+              color: '#92400e',
+              padding: '0.75rem 1rem',
+              borderLeft: '3px solid #b45309',
+              marginBottom: '1.5rem',
+              fontSize: '0.85rem'
+            }}>
+              {sessionMessage}
+            </div>
+          )}
 
           {error && (
             <div style={{

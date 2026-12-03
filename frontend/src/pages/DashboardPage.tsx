@@ -37,13 +37,16 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceError, setEvidenceError] = useState('');
+  const [recordsError, setRecordsError] = useState('');
 
   const fetchRecords = async () => {
     try {
       const data = await apiRequest('/records');
       setRecords(data.records || []);
+      setRecordsError('');
     } catch (err: any) {
-      console.error('Erro ao buscar registros:', err);
+      // Não esconder a falha: sem isso a tela dizia "Nenhum registro encontrado"
+      setRecordsError(err.message || 'Não foi possível carregar os registros.');
     }
   };
 
@@ -335,10 +338,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280' }}>Data da coleta:</span>
+                  <span style={{ color: '#6b7280' }}>Data da coleta (UTC):</span>
                   <strong style={{ color: '#111827' }}>
                     {selectedRecord.record.capturedAt
-                      ? new Date(selectedRecord.record.capturedAt).toLocaleDateString('pt-BR')
+                      ? new Date(selectedRecord.record.capturedAt).toLocaleDateString('pt-BR', { timeZone: 'UTC' })
                       : 'N/A'}
                   </strong>
                 </div>
@@ -347,7 +350,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
                   <span style={{ color: '#6b7280' }}>Hora da coleta (UTC):</span>
                   <strong style={{ color: '#111827' }}>
                     {selectedRecord.record.capturedAt
-                      ? new Date(selectedRecord.record.capturedAt).toLocaleTimeString('pt-BR') + ' UTC'
+                      ? new Date(selectedRecord.record.capturedAt).toLocaleTimeString('pt-BR', { timeZone: 'UTC' }) + ' UTC'
                       : 'N/A'}
                   </strong>
                 </div>
@@ -425,7 +428,29 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
             </button>
           </div>
 
-          {records.length === 0 ? (
+          {recordsError ? (
+            <div style={{ textAlign: 'center', padding: '4rem 0', color: '#991b1b' }}>
+              <p style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>
+                Não foi possível carregar o livro de registros: {recordsError}
+              </p>
+              <button
+                onClick={fetchRecords}
+                style={{
+                  padding: '0.75rem 1.5rem',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #111827',
+                  color: '#111827',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  cursor: 'pointer'
+                }}
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : records.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '4rem 0', color: '#6b7280' }}>
               <p style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Nenhum registro encontrado no livro.</p>
               <button
