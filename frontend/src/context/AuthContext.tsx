@@ -42,10 +42,37 @@ function isTokenExpired(token: string): boolean {
   return exp === null || exp <= Date.now();
 }
 
+/**
+ * Lê a sessão salva já na primeira renderização (de forma síncrona), para que as rotas
+ * protegidas não mandem para /login antes de o token ser restaurado.
+ * Token vencido não é restaurado e vira o aviso de sessão expirada.
+ * Precisa ser pura (sem mexer no localStorage): o React.StrictMode chama o
+ * inicializador do useState duas vezes em desenvolvimento.
+ */
+function readStoredSession(): { token: string | null; user: User | null; expired: boolean } {
+  const storedToken = localStorage.getItem('@veridit:token');
+  const storedUser = localStorage.getItem('@veridit:user');
+
+  if (!storedToken || !storedUser) return { token: null, user: null, expired: false };
+
+  if (isTokenExpired(storedToken)) {
+    return { token: null, user: null, expired: true };
+  }
+
+  try {
+    return { token: storedToken, user: JSON.parse(storedUser), expired: false };
+  } catch {
+    return { token: null, user: null, expired: false };
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const [initialSession] = useState(readStoredSession);
+  const [user, setUser] = useState<User | null>(initialSession.user);
+  const [token, setToken] = useState<string | null>(initialSession.token);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(
+    initialSession.expired ? SESSION_EXPIRED_MESSAGE : null
+  );
 
   const logout = useCallback(() => {
     setToken(null);
@@ -59,20 +86,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessionMessage(SESSION_EXPIRED_MESSAGE);
   }, [logout]);
 
-  // Ao abrir o app, só restaura a sessão se o token salvo ainda estiver válido
+  // Apaga do navegador o token vencido encontrado ao abrir o app
   useEffect(() => {
-    const storedToken = localStorage.getItem('@veridit:token');
-    const storedUser = localStorage.getItem('@veridit:user');
-
-    if (storedToken && storedUser) {
-      if (isTokenExpired(storedToken)) {
-        expireSession();
-      } else {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-      }
+    if (initialSession.expired) {
+      localStorage.removeItem('@veridit:token');
+      localStorage.removeItem('@veridit:user');
     }
-  }, [expireSession]);
+  }, [initialSession]);
 
   // A API avisa (evento) quando recusa o token com 401
   useEffect(() => {

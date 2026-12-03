@@ -1,13 +1,16 @@
 import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ROUTES } from '../routes';
 
-interface NavbarProps {
-  currentView: 'login' | 'register' | 'capture' | 'records';
-  setCurrentView: (view: any) => void;
-}
-
-export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) => {
+export const Navbar: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  // A aba "Registros" fica ativa também nos detalhes (/registros/:id)
+  const isCaptureActive = pathname === ROUTES.capture;
+  const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
 
   return (
     <header style={{ borderBottom: '1px solid #111827', backgroundColor: '#ffffff' }}>
@@ -22,7 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
       }}>
         {/* Logotipo Veridit em Serifa */}
         <div
-          onClick={() => isAuthenticated && setCurrentView('capture')}
+          onClick={() => isAuthenticated && navigate(ROUTES.capture)}
           style={{ cursor: isAuthenticated ? 'pointer' : 'default' }}
         >
           <span style={{
@@ -41,7 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
         {isAuthenticated ? (
           <nav style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
             <span
-              onClick={() => setCurrentView('capture')}
+              onClick={() => navigate(ROUTES.capture)}
               style={{
                 fontSize: '0.8rem',
                 fontWeight: 600,
@@ -49,15 +52,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
                 textTransform: 'uppercase',
                 cursor: 'pointer',
                 paddingBottom: '0.25rem',
-                borderBottom: currentView === 'capture' ? '2px solid #000000' : 'none',
-                color: currentView === 'capture' ? '#000000' : '#6b7280'
+                borderBottom: isCaptureActive ? '2px solid #000000' : 'none',
+                color: isCaptureActive ? '#000000' : '#6b7280'
               }}
             >
               Capturar
             </span>
 
             <span
-              onClick={() => setCurrentView('records')}
+              onClick={() => navigate(ROUTES.records)}
               style={{
                 fontSize: '0.8rem',
                 fontWeight: 600,
@@ -65,15 +68,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
                 textTransform: 'uppercase',
                 cursor: 'pointer',
                 paddingBottom: '0.25rem',
-                borderBottom: currentView === 'records' ? '2px solid #000000' : 'none',
-                color: currentView === 'records' ? '#000000' : '#6b7280'
+                borderBottom: isRecordsActive ? '2px solid #000000' : 'none',
+                color: isRecordsActive ? '#000000' : '#6b7280'
               }}
             >
               Registros
             </span>
 
             <button
-              onClick={logout}
+              onClick={() => {
+                // Saída voluntária: vai para /login sem lembrar a tela anterior
+                logout();
+                navigate(ROUTES.login, { replace: true });
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -91,11 +98,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
           </nav>
         ) : (
           <div>
-            {currentView === 'login' ? (
+            {pathname !== ROUTES.register ? (
               <span style={{ fontSize: '0.875rem', color: '#4b5563' }}>
                 Ainda não tem conta?{' '}
                 <strong
-                  onClick={() => setCurrentView('register')}
+                  onClick={() => navigate(ROUTES.register)}
                   style={{ color: '#000000', cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Criar conta →
@@ -105,7 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
               <span style={{ fontSize: '0.875rem', color: '#4b5563' }}>
                 Já tem conta?{' '}
                 <strong
-                  onClick={() => setCurrentView('login')}
+                  onClick={() => navigate(ROUTES.login)}
                   style={{ color: '#000000', cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Entrar →

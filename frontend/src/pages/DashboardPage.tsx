@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { apiRequest, fetchEvidenceBlobUrl } from '../services/api';
+import { ROUTES } from '../routes';
 
 interface RecordItem {
   id: string;
@@ -21,11 +23,13 @@ interface RecordDetails {
 }
 
 interface DashboardProps {
-  initialView?: 'capture' | 'records';
+  /** Tela definida pela rota: /capturar, /registros ou /registros/:recordId */
+  view: 'capture' | 'records' | 'details';
 }
 
-export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture' }) => {
-  const [view, setView] = useState<'capture' | 'records' | 'details'>(initialView);
+export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
+  const navigate = useNavigate();
+  const { recordId } = useParams<{ recordId: string }>();
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [targetUrl, setTargetUrl] = useState('');
   const [reference, setReference] = useState('');
@@ -38,6 +42,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceError, setEvidenceError] = useState('');
   const [recordsError, setRecordsError] = useState('');
+  const [detailsError, setDetailsError] = useState('');
 
   const fetchRecords = async () => {
     try {
@@ -53,6 +58,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   useEffect(() => {
     fetchRecords();
   }, []);
+
+  // /registros/:recordId: carrega os detalhes do registro indicado no endereço
+  useEffect(() => {
+    if (view === 'details' && recordId) {
+      loadDetails(recordId);
+    }
+  }, [view, recordId]);
 
   // Libera a URL blob anterior quando a evidência muda ou a tela é desmontada
   useEffect(() => {
@@ -93,8 +105,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
 
       setTargetUrl('');
       setReference('');
-      await fetchRecords();
-      await handleViewDetails(recordId);
+      navigate(ROUTES.recordDetails(recordId));
     } catch (err: any) {
       setError(err.message || 'Erro ao realizar captura da prova.');
       await fetchRecords();
@@ -104,15 +115,19 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
     }
   };
 
-  // REQ 13: Visualizar detalhes do registro e integridade
-  const handleViewDetails = async (recordId: string) => {
+  // REQ 13: Visualizar detalhes do registro e integridade (a tela é aberta pela rota)
+  const handleViewDetails = (id: string) => navigate(ROUTES.recordDetails(id));
+
+  const loadDetails = async (id: string) => {
+    setSelectedRecord(null);
+    setDetailsError('');
     try {
-      const data: RecordDetails = await apiRequest(`/records/${recordId}`);
+      const data: RecordDetails = await apiRequest(`/records/${id}`);
       setSelectedRecord(data);
-      setView('details');
       await loadEvidence(data);
     } catch (err: any) {
-      alert(`Erro ao carregar detalhes: ${err.message}`);
+      // Inclui registro inexistente ou de outro usuário (o backend responde 404 nos dois casos)
+      setDetailsError(err.message || 'Não foi possível carregar o registro.');
     }
   };
 
@@ -152,7 +167,31 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
       {/* =========================================================================
           TELA 7: DETALHES DO REGISTRO COM HASHES E SELO VERMELHO (REQ 13)
          ========================================================================= */}
-      {view === 'details' && selectedRecord ? (
+      {view === 'details' && !selectedRecord ? (
+        <div style={{ textAlign: 'center', padding: '4rem 0', color: detailsError ? '#991b1b' : '#6b7280' }}>
+          <p style={{ fontSize: '1.1rem', marginBottom: '1.5rem' }}>
+            {detailsError ? `Não foi possível abrir o registro: ${detailsError}` : 'Carregando registro...'}
+          </p>
+          {detailsError && (
+            <button
+              onClick={() => navigate(ROUTES.records)}
+              style={{
+                padding: '0.75rem 1.5rem',
+                backgroundColor: '#ffffff',
+                border: '1px solid #111827',
+                color: '#111827',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                cursor: 'pointer'
+              }}
+            >
+              ← Voltar ao livro de registros
+            </button>
+          )}
+        </div>
+      ) : view === 'details' && selectedRecord ? (
         <div>
           {/* Breadcrumb e Ações */}
           <div style={{
@@ -165,7 +204,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
           }}>
             <div style={{ fontSize: '0.85rem', color: '#6b7280' }}>
               <span
-                onClick={() => setView('records')}
+                onClick={() => navigate(ROUTES.records)}
                 style={{ cursor: 'pointer', textDecoration: 'underline', color: '#111827' }}
               >
                 Livro de registros
@@ -193,7 +232,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
                 ↓ Baixar evidência (PNG)
               </button>
               <button
-                onClick={() => setView('capture')}
+                onClick={() => navigate(ROUTES.capture)}
                 style={{
                   padding: '0.6rem 1.2rem',
                   backgroundColor: '#ffffff',
@@ -412,7 +451,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
             </div>
 
             <button
-              onClick={() => setView('capture')}
+              onClick={() => navigate(ROUTES.capture)}
               style={{
                 padding: '0.75rem 1.5rem',
                 backgroundColor: '#000000',
@@ -454,7 +493,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
             <div style={{ textAlign: 'center', padding: '4rem 0', color: '#6b7280' }}>
               <p style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Nenhum registro encontrado no livro.</p>
               <button
-                onClick={() => setView('capture')}
+                onClick={() => navigate(ROUTES.capture)}
                 style={{
                   padding: '0.75rem 1.5rem',
                   backgroundColor: '#000000',
@@ -735,7 +774,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
 
             <div style={{ marginTop: '3.5rem', borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
               <span
-                onClick={() => setView('records')}
+                onClick={() => navigate(ROUTES.records)}
                 style={{
                   fontSize: '0.85rem',
                   fontWeight: 600,
