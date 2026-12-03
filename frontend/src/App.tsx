@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { LoginPage } from './pages/LoginPage';
@@ -8,6 +8,13 @@ import { DashboardPage } from './pages/DashboardPage';
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const [currentView, setCurrentView] = useState<'login' | 'register' | 'capture' | 'records'>('login');
+
+  // Sessão encerrada (logout ou token expirado) numa tela interna: volta para o login
+  useEffect(() => {
+    if (!isAuthenticated && (currentView === 'capture' || currentView === 'records')) {
+      setCurrentView('login');
+    }
+  }, [isAuthenticated, currentView]);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#ffffff' }}>
