@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../services/api';
+import { apiRequest, fetchEvidenceBlobUrl } from '../services/api';
 
 interface RecordItem {
   id: string;
@@ -33,6 +33,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   const [error, setError] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<RecordDetails | null>(null);
   const [activeStep, setActiveStep] = useState<number>(0);
+  // URL local (blob:) do PNG da evidência, baixado com o token (ADR 5)
+  const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
 
   const fetchRecords = async () => {
     try {
@@ -46,6 +50,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   useEffect(() => {
     fetchRecords();
   }, []);
+
+  // Libera a URL blob anterior quando a evidência muda ou a tela é desmontada
+  useEffect(() => {
+    return () => {
+      if (evidenceUrl) URL.revokeObjectURL(evidenceUrl);
+    };
+  }, [evidenceUrl]);
 
   // REQ 08 + REQ 11: Iniciar e concluir captura de prova digital
   const handleStartCapture = async (e: React.FormEvent) => {
@@ -93,16 +104,44 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
   // REQ 13: Visualizar detalhes do registro e integridade
   const handleViewDetails = async (recordId: string) => {
     try {
-      const data = await apiRequest(`/records/${recordId}`);
+      const data: RecordDetails = await apiRequest(`/records/${recordId}`);
       setSelectedRecord(data);
       setView('details');
+      await loadEvidence(data);
     } catch (err: any) {
       alert(`Erro ao carregar detalhes: ${err.message}`);
     }
   };
 
-  const getEvidenceImageUrl = (recordId: string) => {
-    return `http://localhost:8000/api/records/${recordId}/file`;
+  // Carrega o PNG da evidência com autenticação (a tag <img> sozinha não envia o JWT)
+  const loadEvidence = async (details: RecordDetails) => {
+    setEvidenceUrl(null);
+    setEvidenceError('');
+
+    if (details.record.status !== 'COMPLETED') {
+      setEvidenceError('Esta captura não foi concluída, então não há imagem da evidência.');
+      return;
+    }
+
+    setEvidenceLoading(true);
+    try {
+      setEvidenceUrl(await fetchEvidenceBlobUrl(details.record.id));
+    } catch (err: any) {
+      setEvidenceError(err.message || 'Não foi possível carregar a evidência.');
+    } finally {
+      setEvidenceLoading(false);
+    }
+  };
+
+  // Baixa o PNG original da evidência (o mesmo arquivo cujo SHA-256 foi registrado)
+  const handleDownloadEvidence = () => {
+    if (!evidenceUrl || !selectedRecord) return;
+    const link = document.createElement('a');
+    link.href = evidenceUrl;
+    link.download = `evidencia_${selectedRecord.record.id}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   return (
@@ -132,6 +171,24 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
             </div>
 
             <div style={{ display: 'flex', gap: '1rem' }}>
+              <button
+                onClick={handleDownloadEvidence}
+                disabled={!evidenceUrl}
+                title={evidenceUrl ? 'Baixar o PNG original da evidência' : 'Evidência indisponível'}
+                style={{
+                  padding: '0.6rem 1.2rem',
+                  backgroundColor: evidenceUrl ? '#111827' : '#e5e7eb',
+                  border: '1px solid #111827',
+                  color: evidenceUrl ? '#ffffff' : '#6b7280',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  cursor: evidenceUrl ? 'pointer' : 'not-allowed'
+                }}
+              >
+                ↓ Baixar evidência (PNG)
+              </button>
               <button
                 onClick={() => setView('capture')}
                 style={{
@@ -185,11 +242,17 @@ export const DashboardPage: React.FC<DashboardProps> = ({ initialView = 'capture
                 </div>
 
                 <div style={{ maxHeight: '420px', overflowY: 'auto', backgroundColor: '#ffffff' }}>
-                  <img
-                    src={getEvidenceImageUrl(selectedRecord.record.id)}
-                    alt="Evidência Capturada"
-                    style={{ width: '100%', display: 'block' }}
-                  />
+                  {evidenceUrl ? (
+                    <img
+                      src={evidenceUrl}
+                      alt="Evidência Capturada"
+                      style={{ width: '100%', display: 'block' }}
+                    />
+                  ) : (
+                    <div style={{ padding: '3rem 1.5rem', textAlign: 'center', fontSize: '0.85rem', color: evidenceError ? '#991b1b' : '#6b7280' }}>
+                      {evidenceLoading ? 'Carregando evidência...' : evidenceError || 'Evidência indisponível.'}
+                    </div>
+                  )}
                 </div>
               </div>
 
