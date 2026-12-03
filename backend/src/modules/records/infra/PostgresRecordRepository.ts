@@ -21,7 +21,7 @@ export class PostgresRecordRepository implements IRecordRepository {
         record.serverIp || null,
         record.capturedAt || null,
         record.httpHeaders ? JSON.stringify(record.httpHeaders) : null,
-        record.metadata ? JSON.stringify(record.metadata) : null,
+        this.serializeMetadata(record),
         record.createdAt,
         record.updatedAt,
       ]
@@ -47,7 +47,7 @@ export class PostgresRecordRepository implements IRecordRepository {
         record.serverIp || null,
         record.capturedAt || null,
         record.httpHeaders ? JSON.stringify(record.httpHeaders) : null,
-        record.metadata ? JSON.stringify(record.metadata) : null,
+        this.serializeMetadata(record),
         record.updatedAt,
         record.id,
       ]
@@ -87,10 +87,29 @@ export class PostgresRecordRepository implements IRecordRepository {
       serverIp: row.server_ip || undefined,
       capturedAt: row.captured_at ? new Date(row.captured_at) : undefined,
       httpHeaders: row.http_headers ? (typeof row.http_headers === 'string' ? JSON.parse(row.http_headers) : row.http_headers) : undefined,
-      metadata: row.metadata ? (typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata) : undefined,
+      ...this.parseMetadata(row.metadata),
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),
     });
   }
-}
 
+  /**
+   * A referência interna é guardada na coluna JSONB `metadata` (chave internalReference),
+   * que já existe no schema: assim não é preciso migrar bancos já criados pelo init.sql.
+   */
+  private serializeMetadata(record: EvidenceRecord): string | null {
+    const metadata: Record<string, any> = { ...(record.metadata || {}) };
+    if (record.internalReference) metadata.internalReference = record.internalReference;
+    return Object.keys(metadata).length > 0 ? JSON.stringify(metadata) : null;
+  }
+
+  private parseMetadata(raw: unknown): { metadata?: Record<string, any>; internalReference?: string } {
+    if (!raw) return {};
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, any>);
+    const { internalReference, ...rest } = parsed;
+    return {
+      internalReference: typeof internalReference === 'string' ? internalReference : undefined,
+      metadata: Object.keys(rest).length > 0 ? rest : undefined,
+    };
+  }
+}

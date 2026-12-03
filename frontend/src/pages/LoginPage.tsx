@@ -35,13 +35,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '4rem auto', padding: '0 2rem' }}>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1.2fr 1fr',
-        gap: '4rem',
-        alignItems: 'start'
-      }}>
+    <div className="page" style={{ maxWidth: '1100px', margin: '4rem auto' }}>
+      <div className="split split--login">
         {/* Coluna da Esquerda (Editorial) */}
         <div>
           <span style={{

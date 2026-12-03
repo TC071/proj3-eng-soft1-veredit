@@ -51,13 +51,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '3.5rem auto', padding: '0 2rem' }}>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1.1fr 1.4fr',
-        gap: '4rem',
-        alignItems: 'start'
-      }}>
+    <div className="page" style={{ maxWidth: '1100px', margin: '3.5rem auto' }}>
+      <div className="split split--register">
         {/* Coluna da Esquerda */}
         <div>
           <span style={{

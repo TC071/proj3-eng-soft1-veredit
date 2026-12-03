@@ -21,7 +21,9 @@ export const Navbar: React.FC = () => {
         padding: '1.25rem 2rem',
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center'
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '0.75rem 1.5rem'
       }}>
         {/* Logotipo Veridit em Serifa */}
         <div
@@ -42,7 +44,7 @@ export const Navbar: React.FC = () => {
 
         {/* Navegação */}
         {isAuthenticated ? (
-          <nav style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
+          <nav style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem 2rem' }}>
             <span
               onClick={() => navigate(ROUTES.capture)}
               style={{
@@ -137,7 +139,9 @@ export const Navbar: React.FC = () => {
             padding: '0.5rem 2rem',
             display: 'flex',
             justifyContent: 'space-between',
-            alignItems: 'center'
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.25rem 1.5rem'
           }}>
             <div>
               Saldo: <strong style={{ color: '#000000' }}>12 créditos</strong>
