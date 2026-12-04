@@ -1,7 +1,8 @@
 import { Pool } from 'pg';
 import { ITokenRevocationList } from '../domain/ITokenRevocationList';
+import { VerifiedToken } from '../domain/TokenPayload';
 
-/** E-10: lista de bloqueio em identidade.revoked_tokens. */
+/** E-10 e D57: lista de bloqueio em identidade.revoked_tokens e versão das sessões em identidade.users. */
 export class PostgresTokenRevocationList implements ITokenRevocationList {
   constructor(private readonly pool: Pool) {}
 
@@ -24,8 +25,14 @@ export class PostgresTokenRevocationList implements ITokenRevocationList {
     }
   }
 
-  public async isRevoked(jti: string): Promise<boolean> {
-    const res = await this.pool.query('SELECT 1 FROM identidade.revoked_tokens WHERE jti = $1', [jti]);
-    return res.rowCount !== null && res.rowCount > 0;
+  /** Uma consulta só por requisição, as duas partes por chave primária. */
+  public async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion'>): Promise<boolean> {
+    const res = await this.pool.query(
+      `SELECT EXISTS (SELECT 1 FROM identidade.revoked_tokens WHERE jti = $1)
+           OR NOT EXISTS (SELECT 1 FROM identidade.users WHERE id = $2 AND session_version = $3)
+           AS revoked`,
+      [token.jti, token.userId, token.sessionVersion]
+    );
+    return res.rows[0].revoked === true;
   }
 }

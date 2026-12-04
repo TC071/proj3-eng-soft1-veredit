@@ -7,17 +7,20 @@ import { User } from './User';
  * - I (Interface Segregation): Contrato exclusivo de persistência de identidade.
  */
 export interface IUserRepository {
-  findByEmail(email: string): Promise<User | null>;
   findByCpf(cpf: string): Promise<User | null>;
   save(user: User): Promise<void>;
   findById(id: string): Promise<User | null>;
   /**
-   * REQ 02 (S13): busca sem diferenciar maiúsculas e minúsculas, para quem cadastrou
-   * "Fulano@..." e digita "fulano@..." ao pedir a redefinição. Se houver mais de uma conta
-   * que só difere por maiúsculas, prefere a grafia exata e, depois, a conta mais antiga.
+   * Busca pelo e-mail sem diferenciar maiúsculas e minúsculas, usada no cadastro, no login e
+   * no pedido de redefinição (S13, D49): "Fulano@..." e "fulano@..." são a mesma conta.
+   * O índice único em LOWER(email) impede duas contas assim; contas antigas gravadas com
+   * maiúsculas continuam sendo encontradas.
    */
   findByEmailIgnoringCase(email: string): Promise<User | null>;
-  /** REQ 02: grava o novo hash da senha e atualiza updated_at. */
+  /**
+   * REQ 02: grava o novo hash da senha e, no mesmo comando, sobe a versão das sessões (D57):
+   * todo token emitido antes deixa de valer. Atualiza updated_at.
+   */
   updatePassword(userId: string, passwordHash: string): Promise<void>;
 }
 

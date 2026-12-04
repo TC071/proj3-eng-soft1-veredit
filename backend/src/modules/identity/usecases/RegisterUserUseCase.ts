@@ -25,7 +25,9 @@ export class RegisterUserUseCase {
   ) {}
 
   public async execute(dto: RegisterUserDTO): Promise<User> {
-    const emailExists = await this.userRepository.findByEmail(dto.email);
+    // D49: o e-mail é gravado em minúsculas e comparado sem diferenciar maiúsculas
+    const email = dto.email.trim().toLowerCase();
+    const emailExists = await this.userRepository.findByEmailIgnoringCase(email);
     if (emailExists) {
       throw new Error('E-mail já cadastrado no sistema.');
     }
@@ -44,7 +46,7 @@ export class RegisterUserUseCase {
     const newUser = new User({
       id: uuidv4(),
       name: dto.name,
-      email: dto.email,
+      email,
       passwordHash,
       role: dto.role,
       cpf: dto.cpf,

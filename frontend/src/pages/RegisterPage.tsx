@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { apiRequest } from '../services/api';
+import { apiRequest, describeRequestError } from '../services/api';
+import { passwordRuleError } from '../services/passwordRule';
 
 interface RegisterPageProps {
   onSuccess: () => void;
@@ -22,6 +23,14 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
+
+    // Mesma regra do backend (D43): o limite de 72 é em bytes, e acentos contam mais de um
+    const passwordError = passwordRuleError(password);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -43,8 +52,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
       setTimeout(() => {
         onSuccess();
       }, 1500);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      // D51: falha de rede vira uma mensagem legível, não "Failed to fetch"
+      setError(describeRequestError(err));
     } finally {
       setLoading(false);
     }
@@ -295,7 +305,6 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
                 type="password"
                 required
                 minLength={8}
-                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 style={{

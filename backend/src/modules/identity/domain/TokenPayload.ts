@@ -5,6 +5,8 @@ export interface TokenPayload {
   userId: string;
   email: string;
   role: string;
+  /** D57: versão das sessões do usuário no momento do login */
+  sessionVersion: number;
 }
 
 /**

@@ -92,4 +92,16 @@ describe('ResetPasswordUseCase', () => {
 
     expect(tokens.tokens.every((t) => t.usedAt !== null)).toBe(true);
   });
+
+  it('sobe a versão das sessões: tokens de antes da troca deixam de valer (D57)', async () => {
+    const token = await requestToken();
+    expect(users.users[0].sessionVersion).toBe(0);
+    await reset.execute({ token, newPassword: 'nova-senha-123' });
+    expect(users.users[0].sessionVersion).toBe(1);
+  });
+
+  it('link inválido não mexe nas sessões', async () => {
+    await expect(reset.execute({ token: 'inexistente', newPassword: 'nova-senha-123' })).rejects.toBeInstanceOf(InvalidResetTokenError);
+    expect(users.users[0].sessionVersion).toBe(0);
+  });
 });

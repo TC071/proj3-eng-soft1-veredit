@@ -5,6 +5,8 @@ import {
   IPasswordResetTokenRepository,
   NewPasswordResetToken,
 } from '../../src/modules/identity/domain/IPasswordResetTokenRepository';
+import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRevocationList';
+import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { IUserRepository } from '../../src/modules/identity/domain/IUserRepository';
 import { User } from '../../src/modules/identity/domain/User';
 
@@ -12,7 +14,6 @@ import { User } from '../../src/modules/identity/domain/User';
 export class InMemoryUserRepository implements IUserRepository {
   users: User[] = [];
 
-  async findByEmail(email: string) { return this.users.find((u) => u.email === email) ?? null; }
   async findByCpf(cpf: string) { return this.users.find((u) => u.cpf === cpf) ?? null; }
   async findById(id: string) { return this.users.find((u) => u.id === id) ?? null; }
   async save(user: User) { this.users.push(user); }
@@ -22,7 +23,8 @@ export class InMemoryUserRepository implements IUserRepository {
   }
   async updatePassword(userId: string, passwordHash: string) {
     const index = this.users.findIndex((u) => u.id === userId);
-    this.users[index] = new User({ ...this.users[index], passwordHash });
+    const current = this.users[index];
+    this.users[index] = new User({ ...current, passwordHash, sessionVersion: current.sessionVersion + 1 });
   }
 }
 
@@ -92,4 +94,22 @@ export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0
     cpf: '123.456.789-09',
     ...overrides,
   });
+}
+
+/**
+ * Lista de bloqueio em memória: tokens revogados pelo jti e versão das sessões (D57),
+ * lida do repositório de usuários, como faz o Postgres.
+ */
+export class InMemoryRevocationList implements ITokenRevocationList {
+  revoked = new Map<string, { userId: string; expiresAt: Date }>();
+  failing = false;
+  constructor(private readonly users?: InMemoryUserRepository) {}
+  async revoke(jti: string, userId: string, expiresAt: Date) { this.revoked.set(jti, { userId, expiresAt }); }
+  async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion'>) {
+    if (this.failing) throw new Error('banco fora do ar');
+    if (this.revoked.has(token.jti)) return true;
+    if (!this.users) return false;
+    const user = await this.users.findById(token.userId);
+    return !user || user.sessionVersion !== token.sessionVersion;
+  }
 }

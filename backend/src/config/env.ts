@@ -148,6 +148,8 @@ export const env = {
   /** REQ 02 (S4): validade do link de redefinição de senha, em minutos */
   passwordResetTtlMinutes: positiveInt('PASSWORD_RESET_TTL_MINUTES', 30, 24 * 60),
   trustProxy: resolveTrustProxy(),
+  /** LGPD (D56): por quantos dias guardar links de redefinição, IPs e e-mails já enviados */
+  dataRetentionDays: positiveInt('DATA_RETENTION_DAYS', 30, 3650),
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),
