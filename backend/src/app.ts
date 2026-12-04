@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import { pool } from './config/database';
 import { env } from './config/env';
@@ -81,6 +81,21 @@ export function createApp() {
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, tokenService));
+
+  // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
+  // padrão do Express, que mostra a pilha de chamadas
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    if (err?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'O corpo da requisição não é um JSON válido.' });
+      return;
+    }
+    if (err?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'O corpo da requisição é grande demais.' });
+      return;
+    }
+    console.error('Erro não tratado:', err);
+    res.status(500).json({ error: 'Erro interno do servidor.' });
+  });
 
   return app;
 }
