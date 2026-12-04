@@ -28,6 +28,8 @@ RUN for tentativa in 1 2 3; do \
 
 COPY tsconfig.json ./
 COPY src/ ./src/
+# Migrações do banco (C-05): aplicadas na subida do container, antes do servidor
+COPY migrations/ ./migrations/
 
 RUN npm run build
 
@@ -37,5 +39,9 @@ ENV NODE_ENV=production
 
 EXPOSE 8000
 
-CMD ["npm", "start"]
+# Aplica as migrações pendentes e só então inicia o servidor. Num banco novo, o init.sql do
+# compose cria o esquema inicial e as migrações completam o resto (title, started_at,
+# finished_at...). Se a migração falhar, o container não sobe, em vez de rodar com o
+# esquema desatualizado. O exec faz o Node virar o processo principal e receber os sinais.
+CMD ["sh", "-c", "node dist/database/migrate.js && exec node dist/server.js"]
 
