@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { DatabaseError } from 'pg';
 import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
 import { CreateRecordUseCase } from '../usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from '../usecases/CaptureEvidenceUseCase';
@@ -9,6 +10,9 @@ import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { manifestDownloadName, readManifestInfo } from '../domain/EvidenceManifest';
+import { UpdateRecordAnnotationsUseCase } from '../usecases/UpdateRecordAnnotationsUseCase';
+import { RecordValidationError } from '../domain/RecordValidationError';
+import { RecordBusyError } from '../domain/RecordBusyError';
 
 export class RecordsController {
   constructor(
@@ -16,17 +20,19 @@ export class RecordsController {
     private readonly captureEvidenceUseCase: CaptureEvidenceUseCase,
     private readonly getRecordDetailsUseCase: GetRecordDetailsUseCase,
     private readonly recordRepository: IRecordRepository,
-    private readonly storageProvider: IStorageProvider
+    private readonly storageProvider: IStorageProvider,
+    private readonly updateRecordAnnotationsUseCase: UpdateRecordAnnotationsUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const userId = req.user!.userId;
-      const { targetUrl, captureType, internalReference } = req.body;
+      const { targetUrl, title, captureType, internalReference } = req.body;
 
       const record = await this.createRecordUseCase.execute({
         userId,
         targetUrl,
+        title,
         captureType,
         internalReference,
       });
@@ -36,6 +42,12 @@ export class RecordsController {
         record,
       });
     } catch (err: any) {
+      // C-03: erro do Postgres nunca vai para o cliente
+      if (err instanceof DatabaseError) {
+        console.error('Erro ao criar registro:', err);
+        res.status(500).json({ error: 'Não foi possível iniciar o registro.' });
+        return;
+      }
       res.status(400).json({ error: err.message });
     }
   };
@@ -60,6 +72,33 @@ export class RecordsController {
     }
   };
 
+  // C-13: editar título e referência interna (anotações fora do hash)
+  public updateAnnotations = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const { recordId } = req.params;
+      const userId = req.user!.userId;
+      const { title, internalReference } = req.body ?? {};
+      const record = await this.updateRecordAnnotationsUseCase.execute({
+        recordId,
+        userId,
+        title,
+        internalReference,
+      });
+
+      res.status(200).json({ message: 'Registro atualizado com sucesso.', record });
+    } catch (err: any) {
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else if (err instanceof RecordValidationError) {
+        res.status(400).json({ error: err.message });
+      } else if (err instanceof RecordBusyError) {
+        res.status(409).json({ error: err.message });
+      } else {
+        res.status(500).json({ error: 'Erro ao atualizar o registro.' });
+      }
+    }
+  };
+
   public getDetails = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
@@ -68,7 +107,12 @@ export class RecordsController {
 
       res.status(200).json(result);
     } catch (err: any) {
-      res.status(404).json({ error: err.message });
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else {
+        console.error('Erro ao carregar registro:', err);
+        res.status(500).json({ error: 'Erro ao carregar o registro.' });
+      }
     }
   };
 
@@ -78,7 +122,8 @@ export class RecordsController {
       const records = await this.recordRepository.findByUserId(userId);
       res.status(200).json({ records });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      console.error('Erro ao listar registros:', err);
+      res.status(500).json({ error: 'Erro ao carregar os registros.' });
     }
   };
 
