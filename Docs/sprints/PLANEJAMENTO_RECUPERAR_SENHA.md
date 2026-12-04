@@ -271,18 +271,16 @@ PR 4  docs/rs-decisoes               RS-06 → RS-05.3                          
 
 **Revisão de segurança (RS-06.3):** uma revisão independente do PR #24 encontrou seis pontos. Quatro foram corrigidos no próprio PR (D45, D46, validade máxima do link, `FRONTEND_URL` sem `?` nem `#`), um ficou como risco aceito (D45) e um foi documentado (D49).
 
-### Pendências que ficaram registradas
-- Cabeçalho `Referrer-Policy: no-referrer` no nginx para `/redefinir-senha` (D50).
-- Apagar periodicamente os links antigos e os IPs guardados (LGPD).
-- Regra de senha em bytes, por causa do limite de 72 bytes do bcrypt (D43).
-- Normalizar o e-mail no cadastro e no login (Q-RS7, D49).
-- Login e cadastro com a mesma mensagem de falha de rede das telas novas (D51).
-- Derrubar as sessões abertas ao redefinir a senha, junto com o E-10 (D48).
+### Pendências que ficaram registradas (todas resolvidas no PR #29)
+- [x] Cabeçalho `Referrer-Policy: no-referrer` no nginx para `/redefinir-senha` (D50): em todas as rotas, e também na `index.html` (D60).
+- [x] Apagar periodicamente os links antigos e os IPs guardados (LGPD): job a cada hora, com `DATA_RETENTION_DAYS` (D56).
+- [x] Regra de senha em bytes, por causa do limite de 72 bytes do bcrypt (D43): D59.
+- [x] Normalizar o e-mail no cadastro e no login (Q-RS7, D49): D58.
+- [x] Login e cadastro com a mesma mensagem de falha de rede das telas novas (D51).
+- [x] Derrubar as sessões abertas ao redefinir a senha, junto com o E-10 (D48): D57.
 
 ## 10. Fora deste plano
 
 - E-mails dos REQ 07, 10 e 11: vão usar a mesma caixa de saída, nos itens deles.
 - Fila Redis + BullMQ (R1): quando entrar, substitui a `PostgresEmailOutbox` sem mudar os casos de uso.
-- Revogação imediata das sessões (depende do E-10).
 - Limite de tentativas no **login** (C03): é parecido com o S7, mas é outro requisito (REQ 03).
-- Normalizar o e-mail no cadastro e no login (Q-RS7).

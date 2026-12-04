@@ -55,7 +55,7 @@
 | [D45](#d45--emissão-do-link-travada-por-usuário) | Emissão do link travada por usuário | Segurança / Dados | Implementada | PR #25 (E-12) |
 | [D46](#d46--limites-de-pedidos-e-trust_proxy) | Limites de pedidos e `TRUST_PROXY` | Segurança | Implementada | PRs #24, #25 (E-12) |
 | [D47](#d47--código-estável-nos-erros-da-recuperação-de-senha) | Código estável nos erros da recuperação de senha | API / Frontend | Implementada | PRs #25, #27 (E-12) |
-| [D48](#d48--sessões-abertas-não-são-derrubadas-ao-redefinir-a-senha) | Sessões abertas não são derrubadas ao redefinir a senha | Segurança | Adotada (revisar com o E-10) | — |
+| [D48](#d48--sessões-abertas-não-são-derrubadas-ao-redefinir-a-senha) | Sessões abertas não são derrubadas ao redefinir a senha | Segurança | Substituída pela D57 | — |
 | [D49](#d49--busca-do-e-mail-sem-diferenciar-maiúsculas-só-no-pedido-do-link) | Busca do e-mail sem diferenciar maiúsculas só no pedido do link | Dados | Implementada | PRs #24, #25 (E-12) |
 | [D50](#d50--token-fora-da-barra-de-endereço-antes-de-a-página-aparecer) | Token fora da barra de endereço antes de a página aparecer | Segurança / Frontend | Implementada | PR #22 (E-12) |
 | [D51](#d51--comportamento-das-telas-de-recuperação) | Comportamento das telas de recuperação | Frontend | Implementada | PR #22 (E-12) |
@@ -63,6 +63,11 @@
 | [D53](#d53--lista-de-bloqueio-de-tokens-no-postgres) | Lista de bloqueio de tokens no Postgres | Segurança / Arquitetura | Implementada | PR #28 (E-10) |
 | [D54](#d54--tokens-sem-jti-são-recusados) | Tokens sem `jti` são recusados | Segurança | Implementada | PR #28 (E-10) |
 | [D55](#d55--sair-revoga-na-api-e-limpa-o-navegador-mesmo-se-a-api-falhar) | "Sair" revoga na API e limpa o navegador mesmo se a API falhar | Frontend | Implementada | PR #28 (E-10) |
+| [D56](#d56--retenção-dos-dados-pessoais-da-identidade-lgpd) | Retenção dos dados pessoais da identidade (LGPD) | Dados / Segurança | Implementada | PR #29 |
+| [D57](#d57--redefinir-a-senha-derruba-as-sessões-abertas) | Redefinir a senha derruba as sessões abertas | Segurança | Implementada | PR #29 |
+| [D58](#d58--e-mail-em-minúsculas-no-cadastro-e-único-sem-diferenciar-maiúsculas) | E-mail em minúsculas no cadastro e único sem diferenciar maiúsculas | Dados | Implementada | PR #29 |
+| [D59](#d59--senha-limitada-a-72-bytes) | Senha limitada a 72 bytes | Segurança | Implementada | PR #29 |
+| [D60](#d60--referrer-policy-no-nginx-e-na-página) | `Referrer-Policy` no nginx e na página | Segurança / Frontend | Implementada | PR #29 |
 
 ---
 
@@ -677,7 +682,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Alternativas rejeitadas:**
   - **guardar o token puro:** quem lesse o banco poderia redefinir senhas;
   - **JWT como token de redefinição:** não dá para garantir o uso único sem guardar estado, e o link ficaria longo.
-- **Consequência:** a regra de 72 conta caracteres, mas o bcrypt trunca em 72 **bytes**: senhas com muitos acentos ou emojis são truncadas. A limitação vem do cadastro e fica pendente.
+- **Consequência:** a regra de 72 conta caracteres, mas o bcrypt trunca em 72 **bytes**: senhas com muitos acentos ou emojis são truncadas. A limitação vem do cadastro e foi resolvida na [D59](#d59--senha-limitada-a-72-bytes).
 
 ## D44 — Mesma resposta para qualquer e-mail, enviada antes do processamento
 
@@ -731,7 +736,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D48 — Sessões abertas não são derrubadas ao redefinir a senha
 
-**Status:** adotada (Q-RS3 do plano).
+**Status:** substituída pela [D57](#d57--redefinir-a-senha-derruba-as-sessões-abertas), depois do E-10. Era a decisão Q-RS3 do plano.
 
 - **Contexto:** o JWT vale 15 min e é validado sem consultar o banco (ADR 5).
 - **Decisão:** depois de redefinir a senha, um token emitido antes continua válido **até expirar**, no máximo 15 min.
@@ -748,7 +753,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - só o pedido do link ignora maiúsculas (`LOWER(email)`, com índice);
   - se houver duas contas que só diferem por maiúsculas, vale a grafia exata e, depois, a conta mais antiga. Hoje não há casos no banco.
-- **Consequência:** normalizar o e-mail no cadastro e no login é um item à parte, que deve começar conferindo se existem duplicatas.
+- **Consequência:** normalizar o e-mail no cadastro e no login é um item à parte, que deve começar conferindo se existem duplicatas. Feito na [D58](#d58--e-mail-em-minúsculas-no-cadastro-e-único-sem-diferenciar-maiúsculas).
 
 ## D50 — Token fora da barra de endereço antes de a página aparecer
 
@@ -759,7 +764,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - depois disso, o token fica só em memória (`useRef`) e nunca vai para o console;
   - uma meta `referrer` com `no-referrer` é aplicada enquanto a tela está aberta e removida ao sair.
 - **Alternativa rejeitada:** `window.history.replaceState` direto: deixaria o React Router com a URL antiga e mexeria no estado do histórico dele.
-- **Consequência:** a meta só vale depois de o JavaScript rodar. Um cabeçalho `Referrer-Policy` no nginx para essa rota fica pendente; hoje o único pedido anterior é o das fontes do Google, que pela política padrão recebe só a origem, sem o token.
+- **Consequência:** a meta só vale depois de o JavaScript rodar. Um cabeçalho `Referrer-Policy` no nginx para essa rota fica pendente; hoje o único pedido anterior é o das fontes do Google, que pela política padrão recebe só a origem, sem o token. Feito na [D60](#d60--referrer-policy-no-nginx-e-na-página).
 
 ## D51 — Comportamento das telas de recuperação
 
@@ -771,7 +776,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - a senha é validada no cliente **sem `maxLength`**, porque ele cortaria sem aviso uma senha colada com mais de 72 caracteres. O formulário usa `noValidate`, para as mensagens saírem sempre em português;
   - depois do 202, o formulário dá lugar à mensagem, a uma dica sobre a caixa de spam e ao "Voltar ao login";
   - as duas telas compartilham estilos em `components/authFormStyles.ts`, sem refatorar o login e o cadastro.
-- **Consequência:** o login e o cadastro ainda mostram "Failed to fetch" em falha de rede, porque não usam o `describeRequestError` das telas novas.
+- **Consequência:** o login e o cadastro ainda mostravam "Failed to fetch" em falha de rede, porque não usavam o `describeRequestError` das telas novas. Resolvido no PR #29: as duas telas passaram a usá-lo.
 
 ## D52 — PRs empilhados: trocar a base antes do merge
 
@@ -826,3 +831,68 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - se a chamada falhar ou demorar mais de **3 s** (API fora do ar, travada ou token já inválido), a sessão local é apagada assim mesmo, porque o usuário pediu para sair;
   - quando a sessão expira sozinha (a API recusou o token), só o navegador é limpo, porque não há o que revogar.
 - **Por que esperar:** indo para `/login` antes de apagar a sessão, a tela de login ainda veria o usuário logado e o mandaria de volta para `/capturar`.
+
+## D56 — Retenção dos dados pessoais da identidade (LGPD)
+
+**Status:** implementada (PR #29). Pendência do plano da recuperação de senha.
+
+- **Contexto:** os links de redefinição guardam o IP de quem pediu, e a caixa de saída guarda o destinatário de cada e-mail. Nada era apagado.
+- **Decisão:** um job no backend (`PostgresIdentityDataRetention`) roda ao iniciar e depois **a cada hora**, e apaga:
+  - links de redefinição criados há mais de `DATA_RETENTION_DAYS` dias (padrão **30**, no máximo 3650), com o IP junto;
+  - e-mails **SENT** ou **FAILED** parados há mais desse prazo. PENDING e SENDING nunca são apagados;
+  - tokens revogados que já expiraram (5 min de folga, como na D53);
+  - cortes de sessão gravados há mais desse prazo (D57). Os tokens de acesso duram minutos, então um corte tão antigo não tem mais token para barrar.
+- **Por quê 30 dias:** o limite de 3 links por hora só olha a última hora, e 30 dias deixam tempo para investigar um abuso.
+- **Alternativas rejeitadas:**
+  - **apagar só na hora de criar um link novo:** quem nunca mais pede um link ficaria com o IP guardado para sempre;
+  - **`pg_cron`:** exigiria uma extensão no Postgres do compose.
+- **Consequência:** com mais de uma réplica do backend, cada uma roda o job. Os `DELETE` são idempotentes, então isso só repete trabalho.
+
+## D57 — Redefinir a senha derruba as sessões abertas
+
+**Status:** implementada (PR #29). Substitui a D48.
+
+- **Contexto:** a D48 deixava uma sessão antiga valer até 15 min depois da troca de senha, à espera do E-10. Com a lista de bloqueio do E-10 (D53), o validador já consulta o banco a cada requisição.
+- **Decisão:**
+  - nova tabela `identidade.session_cutoffs` (`user_id`, `not_before`), uma linha por usuário;
+  - ao redefinir a senha, o corte recebe o instante da troca. Um corte mais antigo nunca recua o já gravado (`GREATEST`);
+  - o validador (C17) recusa, com 401 "Sessão encerrada", todo token do usuário com emissão (`iat`) **até** o corte, em qualquer dispositivo. A conferência vai **na mesma consulta** da lista de bloqueio, as duas por chave primária;
+  - o corte é gravado **antes** da nova senha: se a gravação da senha falhar, o pior caso é o usuário entrar de novo, e nunca uma sessão antiga sobreviver à senha nova;
+  - tokens sem `iat` passam a ser recusados, como os sem `jti` (D54). O `jsonwebtoken` sempre o inclui.
+- **Detalhe:** o `iat` tem precisão de segundos. Um login feito no mesmo segundo da troca, logo depois dela, também é derrubado; na prática, quem acabou de trocar a senha ainda vai abrir a tela de login.
+- **Alternativa rejeitada:** gravar um `jti` por sessão aberta: o backend não guarda a lista de tokens emitidos (ADR 5).
+- **Consequência:** "sair de todos os dispositivos" pode usar o mesmo corte no futuro.
+
+## D58 — E-mail em minúsculas no cadastro e único sem diferenciar maiúsculas
+
+**Status:** implementada (PR #29). Completa a D49 (Q-RS7).
+
+- **Contexto:** o cadastro aceitava `Maria@x.com` e `maria@x.com` como contas diferentes, e o login exigia a grafia exata do cadastro.
+- **Decisão:**
+  - o cadastro grava o e-mail **em minúsculas**;
+  - o cadastro (conferência de duplicado), o login e o pedido do link buscam **sem diferenciar maiúsculas** (`findByEmailIgnoringCase`). A busca que diferenciava (`findByEmail`) saiu do repositório;
+  - um índice **único** em `LOWER(email)` substitui o índice simples da D49. Dois cadastros simultâneos com grafias diferentes param no banco, com a mesma mensagem de "já cadastrado";
+  - contas antigas gravadas com maiúsculas continuam funcionando, porque toda busca ignora maiúsculas. Por isso a migration não reescreve os e-mails.
+- **Consequência:** a migration falha se o banco já tiver duas contas que só diferem por maiúsculas. Elas precisam ser unificadas à mão antes. No banco de desenvolvimento não havia nenhuma.
+
+## D59 — Senha limitada a 72 bytes
+
+**Status:** implementada (PR #29). Resolve a consequência da D43.
+
+- **Contexto:** o bcrypt só considera os primeiros 72 **bytes**. A regra contava 72 **caracteres**, então uma senha longa com acentos ou emojis tinha o final ignorado sem aviso.
+- **Decisão:**
+  - o limite passa a ser de **72 bytes em UTF-8**: no backend (zod, `Buffer.byteLength`) e nas telas de cadastro e redefinição (`TextEncoder`, em `services/passwordRule.ts`), com a mesma mensagem;
+  - a mensagem explica em linguagem simples: "use no máximo 72 caracteres sem acento (letras acentuadas e emojis contam como mais de um)".
+- **Alternativa rejeitada:** aplicar SHA-256 antes do bcrypt para aceitar qualquer tamanho: mudaria o hash das senhas existentes e exigiria migrar todas.
+- **Consequência:** as senhas que já existem não mudam. Quem tiver uma senha antiga acima do limite continua entrando com ela; a regra vale no próximo cadastro ou troca.
+
+## D60 — `Referrer-Policy` no nginx e na página
+
+**Status:** implementada (PR #29). Completa a D50.
+
+- **Decisão:**
+  - o nginx do Portal Web envia `Referrer-Policy: no-referrer` em **todas** as respostas (`always`), repetido no bloco `/assets/`, porque um `add_header` dentro de um `location` anula os do `server`;
+  - o `index.html` ganha a meta `referrer` com `no-referrer`, que vale também no servidor do Vite e antes de o JavaScript rodar. A meta da D50 continua na tela de redefinição, sem conflito;
+  - vale para todas as rotas, porque o SPA não depende do Referer em lugar nenhum.
+- **Alternativa rejeitada:** o cabeçalho só em `/redefinir-senha`: o SPA troca de rota no navegador, então a primeira página carregada pode ser outra.
+
