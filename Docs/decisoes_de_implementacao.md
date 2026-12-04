@@ -17,7 +17,7 @@
 | [D07](#d07--horários-de-coleta-exibidos-em-utc) | Horários de coleta exibidos em UTC | Frontend | Implementada | PR #4 |
 | [D08](#d08--rotas-com-react-router) | Rotas com React Router | Frontend | Implementada | PR #5 |
 | [D09](#d09--referência-interna-guardada-em-metadata-fora-do-hash) | Referência interna guardada em `metadata`, fora do hash | Dados | Implementada | PR #6 |
-| [D10](#d10--falhas-de-captura-detectar-e-avisar-sem-burlar-proteções-anti-robô) | Falhas de captura: detectar e avisar, sem burlar proteções anti-robô | Captura | Diretriz adotada — implementação pendente | — |
+| [D10](#d10--falhas-de-captura-detectar-e-avisar-sem-burlar-proteções-anti-robô) | Falhas de captura: detectar e avisar, sem burlar proteções anti-robô | Captura | Diretriz adotada — implementada em parte (D25–D30) | PRs #12, #15 (em revisão) |
 | [D11](#d11--escopo-da-sprint-de-novos-requisitos) | Escopo da sprint de novos requisitos | Escopo | Adotada (registrada pela equipe) | PR #3 |
 | [D12](#d12--ambiente-de-desenvolvimento-local) | Ambiente de desenvolvimento local | Ambiente | Adotada | — |
 | [D13](#d13--fluxo-de-trabalho-no-git) | Fluxo de trabalho no Git | Processo | Adotada | — |
@@ -29,6 +29,17 @@
 | [D19](#d19--contagem-de-imagens-e-vídeos-calculada-sem-coluna) | Contagem de imagens e vídeos calculada, sem coluna | Dados | Em revisão | PR #11 (C-15) |
 | [D20](#d20--edição-só-de-título-e-referência-só-pelo-dono-sem-tocar-na-prova) | Edição só de título e referência, só pelo dono, sem tocar na prova | Segurança / Dados | Em revisão | PR #13 (C-13) |
 | [D21](#d21--formato-dos-erros-de-validação-com-zod) | Formato dos erros de validação com zod | API | Em revisão | PR #14 (C-03) |
+| [D22](#d22--ssrf-como-detectar-endereço-interno) | SSRF: como detectar endereço interno | Segurança | Em revisão | PR #10 (C-01) |
+| [D23](#d23--ssrf-defesa-em-camadas) | SSRF: defesa em camadas | Segurança | Em revisão | PR #10 (C-01) |
+| [D24](#d24--código-http-url-final-e-motivo-em-metadatacapture) | Código HTTP, URL final e motivo em `metadata.capture` | Dados | Em revisão | PR #12 (C-02) |
+| [D25](#d25--só-resposta-2xx-é-captura-válida) | Só resposta 2xx é captura válida | Captura / Integridade | Em revisão | PR #12 (C-02) |
+| [D26](#d26--captura-com-erro-não-gera-png-nem-hash) | Captura com erro não gera PNG nem hash | Integridade | Em revisão | PR #12 (C-02) |
+| [D27](#d27--prova-garantida-calculada-no-backend) | "Prova garantida" calculada no backend | Integridade | Em revisão | PR #12 (C-02) |
+| [D28](#d28--códigos-de-resposta-para-falhas-de-captura) | Códigos de resposta para falhas de captura | API | Em revisão | PR #12 (C-02) |
+| [D29](#d29--esperas-e-rolagem-da-captura) | Esperas e rolagem da captura | Captura | Em revisão | PR #15 (C-07) |
+| [D30](#d30--idioma-pt-br-sem-esconder-a-automação) | Idioma pt-BR sem esconder a automação | Captura | Em revisão | PR #15 (C-07) |
+| [D31](#d31--formato-e-guarda-do-manifesto) | Formato e guarda do manifesto | Integridade | Em revisão | PR #16 (C-09) |
+| [D32](#d32--o-que-entra-e-o-que-fica-fora-do-manifesto) | O que entra e o que fica fora do manifesto | Integridade / Segurança | Em revisão | PR #16 (C-09) |
 
 ---
 
@@ -312,4 +323,172 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - CPF validado só no formato (11 dígitos, com ou sem pontuação), sem dígito verificador, porque as contas de teste usam CPFs fictícios;
   - `captureType` aceita só `SCREENSHOT` até existir a captura de vídeo.
 - **Pendência:** a rota de captura ainda devolve a mensagem crua da falha de captura; fica com o C-02.
+
+---
+
+## D22 — SSRF: como detectar endereço interno
+
+**Status:** em revisão (PR #10, item C-01).
+
+- **Contexto:** o componente C11 da arquitetura e a ADR 3 exigem que a captura não alcance a rede interna. Checar só o texto da URL não pega nomes que resolvem para um IP interno (por exemplo, `localtest.me`) nem formas alternativas de escrever um IP.
+- **Decisão:**
+  - aceitar só `http` e `https`, interpretando a URL com `new URL()`, que já normaliza formas como `2130706433` e `0x7f.1`;
+  - resolver o DNS de **todos** os endereços do nome; se **qualquer** um for interno, a URL é recusada;
+  - IPv4: recusar as faixas especiais da IANA (privadas, loopback, link-local como `169.254.169.254`, CGNAT, documentação, multicast e reservadas);
+  - IPv6: aceitar só o unicast global (`2000::/3`), menos as faixas de documentação e de transição; IPv4 escrito como IPv6 segue a regra do IPv4;
+  - tudo com o `net.BlockList` do próprio Node, sem dependência nova.
+- **Alternativas rejeitadas:**
+  - lista de nomes proibidos (`localhost`…): não pega nomes públicos que apontam para IPs internos;
+  - um pacote npm de SSRF: dependência a mais, e o Node já resolve;
+  - proxy de saída ou rede isolada para o Chrome: é a solução mais robusta, mas é infraestrutura e fica como evolução.
+- **Consequências:** nomes que não resolvem são recusados já na criação (400). Um IP que não dá para interpretar é bloqueado por segurança.
+
+## D23 — SSRF: defesa em camadas
+
+**Status:** em revisão (PR #10, C-01).
+
+- **Contexto:** uma URL pública pode redirecionar para um endereço interno, e o DNS pode mudar entre a checagem e o acesso (*DNS rebinding*).
+- **Decisão:** a política de endereços (`ITargetUrlPolicy`, interface do domínio injetada no `app.ts`) é aplicada em quatro pontos:
+  1. na criação do registro;
+  2. antes de iniciar a captura;
+  3. em **toda** requisição feita pelo navegador (redirecionamentos, navegação por JavaScript, iframes, imagens). Se a página principal for bloqueada, a captura falha; um recurso bloqueado só deixa de carregar;
+  4. no IP que de fato respondeu cada requisição: se for interno, a captura falha.
+- **Alternativas rejeitadas:**
+  - checar só na criação: não cobre redirecionamentos;
+  - falhar a captura inteira por qualquer recurso interno: páginas legítimas com um recurso mal configurado falhariam;
+  - fixar no Chrome o IP resolvido: complexo, e a checagem do IP que respondeu cobre o mesmo caso.
+- **Consequências:**
+  - **limitação conhecida:** conexões WebSocket (`ws://`) não passam pela interceptação do Puppeteer. A mitigação é isolar a rede do Chrome;
+  - futuras estratégias de captura (vídeo, navegador remoto da D01) reaproveitam a mesma política.
+- **Como foi verificado:**
+  - `localhost`, `127.0.0.1`, `10.0.0.1`, `169.254.169.254`, `[::1]`, `file://` e `localtest.me` são recusados;
+  - um redirecionamento público → `169.254.169.254` é recusado;
+  - num cenário simulado com um serviço interno que registrava acessos, ele recebeu **zero** acessos.
+
+## D24 — Código HTTP, URL final e motivo em `metadata.capture`
+
+**Status:** em revisão (PR #12, C-02).
+
+- **Contexto:** o C-02 precisava guardar dados novos enquanto o sistema de migrações (D14) estava sendo feito em paralelo, e o `EvidenceRecord` e o repositório estavam sendo alterados pelo C-15.
+- **Decisão:** chave `capture` na coluna JSONB `metadata`, com `httpStatus`, `httpStatusText`, `finalUrl` e `failureReason`, lida e escrita por funções do domínio (`CaptureInfo.ts`), no mesmo padrão da D09.
+- **Alternativas rejeitadas:** colunas novas, que exigiriam migração; campos novos no `EvidenceRecord`, que dariam conflito certo com o C-15.
+- **Consequências:** não dá para filtrar por esses campos via SQL de forma simples. Com as migrações já existentes, podem virar colunas se for preciso. A D20 garante que a edição de título e referência preserva essa chave.
+
+## D25 — Só resposta 2xx é captura válida
+
+**Status:** em revisão (PR #12, C-02).
+
+- **Contexto:** pela D10, uma página de erro não pode virar prova.
+- **Decisão:**
+  - respostas 4xx e 5xx, um redirecionamento não seguido (3xx final) e a ausência de resposta HTTP viram `FAILED`, com o motivo;
+  - vale o código da **última** resposta da página principal, o que cobre redirecionamentos HTTP e por JavaScript.
+- **Alternativas rejeitadas:**
+  - "concluída com alerta" para 4xx e 5xx: a página de erro continuaria com aparência de prova;
+  - usar só a primeira resposta: ignoraria redirecionamentos por JavaScript.
+- **Consequência:** bloqueios servidos com código 200 (como uma tela de CAPTCHA) continuam passando. Detectá-los exigiria analisar o conteúdo da página.
+
+## D26 — Captura com erro não gera PNG nem hash
+
+**Status:** em revisão (PR #12, C-02).
+
+- **Decisão:** quando a captura termina em `FAILED`, não se grava imagem nem hash; o usuário vê o motivo em texto.
+- **Alternativa rejeitada:** guardar o print da página de erro, para ajudar o usuário a entender a falha. A tela mostraria imagem e hash de algo que não é prova, que é justamente a confusão que a D10 quer evitar.
+- **Consequência:** o print da página de erro não fica disponível.
+
+## D27 — "Prova garantida" calculada no backend
+
+**Status:** em revisão (PR #12, C-02).
+
+- **Contexto:** a tela de detalhes mostrava o selo "AUTENTICADO" e "Garantida" em qualquer registro.
+- **Decisão:**
+  - o `GetRecordDetailsUseCase` devolve `isEvidenceGuaranteed` e `evidenceWarning`;
+  - a prova só é garantida com status `COMPLETED`, resposta HTTP 2xx registrada, PNG com hash conferido e, quando existe, manifesto com hash conferido (D31);
+  - nos outros casos, a tela mostra "FALHOU" ou "NÃO GARANTIDO", com o aviso, o código HTTP e a URL final.
+- **Alternativas rejeitadas:**
+  - regra no frontend: duplicaria a regra de negócio e não valeria para o relatório e o ZIP (REQ 14 e 15);
+  - tratar como 2xx os registros antigos sem código HTTP: afirmaria algo que não foi verificado.
+- **Consequência:** as capturas anteriores ao C-02 aparecem como "NÃO GARANTIDO" até serem recapturadas.
+
+## D28 — Códigos de resposta para falhas de captura
+
+**Status:** em revisão (PR #12, C-02).
+
+- **Contexto:** toda falha respondia 500 com o erro cru do Puppeteer.
+- **Decisão:**
+  - endereço bloqueado (SSRF) → **400**;
+  - captura sem prova válida → **422**, com o motivo em português;
+  - os erros mais comuns são traduzidos (DNS, conexão, certificado, tempo esgotado, ciclo de redirecionamentos, HTTP 4xx/5xx).
+- **Alternativa rejeitada:** responder 200 com status `FAILED` no corpo: o frontend trata erros pelo código da resposta.
+- **Pendência:** erros **desconhecidos** do Puppeteer ainda chegam com o texto original, e uma falha do banco dentro do fluxo de falha ainda cai num 500 com a mensagem crua (também apontado na D21).
+
+## D29 — Esperas e rolagem da captura
+
+**Status:** em revisão (PR #15, C-07).
+
+- **Contexto:** a espera por `networkidle2` estourava os 30 s em sites que nunca param de fazer requisições, e o conteúdo carregado sob demanda saía em branco.
+- **Decisão:** a captura segue etapas com limite de tempo, e uma etapa que estoura é ignorada, em vez de derrubar a captura:
+  1. carregar o HTML (`domcontentloaded`, até 30 s);
+  2. esperar o `load` (até 15 s);
+  3. rolar a página até o fim, uma tela por vez (até 30.000 px ou 15 s);
+  4. esperar a rede silenciar (até 5 s) e as imagens (até 5 s);
+  5. voltar ao topo e tirar o print.
+- **Alternativas rejeitadas:**
+  - aumentar o tempo do `networkidle2`: continuaria falhando nesses sites;
+  - esperar um tempo fixo: lento e sem garantia;
+  - rolar sem limite: não termina em páginas de rolagem infinita.
+- **Consequências:**
+  - páginas simples ficaram cerca de 5 s mais lentas, e o pior caso passou de cerca de 30 s para cerca de 70 s;
+  - áreas com rolagem própria, dentro da página, não são capturadas inteiras.
+- **Como foi verificado:**
+
+  | Cenário | Antes | Depois |
+  |---|---|---|
+  | Página com 30 imagens sob demanda | 2 de 30 imagens | 30 de 30 |
+  | Página que nunca para de fazer requisições | falha em 30 s | captura em 5,7 s |
+
+## D30 — Idioma pt-BR sem esconder a automação
+
+**Status:** em revisão (PR #15, C-07).
+
+- **Contexto:** o C-07 pede o idioma pt-BR, mas a D10 proíbe esconder que é um robô.
+- **Decisão:**
+  - o cabeçalho `Accept-Language` e o idioma do navegador (`navigator.language`, `Intl`) passam a ser pt-BR, configurados pelo protocolo do Chrome;
+  - o User-Agent continua sendo o mesmo, com `HeadlessChrome`, e `navigator.webdriver` continua `true`.
+- **Alternativas rejeitadas:**
+  - mudar só o cabeçalho: o idioma do navegador continuaria `en-US`;
+  - trocar o User-Agent por um de navegador comum: esconderia a automação (D10).
+- **Consequência:** alguns sites redirecionam para a versão em português; o GitHub, por exemplo, acrescenta `?locale=pt-br`, que aparece como URL final.
+
+## D31 — Formato e guarda do manifesto
+
+**Status:** em revisão (PR #16, C-09).
+
+- **Contexto:** a ADR 7 e o componente C12 preveem um manifesto da coleta, que também é a base do ZIP do REQ 15.
+- **Decisão:**
+  - um `manifest.json` gerado junto com o PNG, na versão 1, com chaves em inglês (como a API) e **ordem fixa**: versão, gerador, id do registro, tipo, URL pedida, URL final, código HTTP, data e hora em UTC, IP do servidor, navegador (User-Agent e tamanho da janela), cabeçalhos da requisição e da resposta (em ordem alfabética) e a evidência (nome, tipo, tamanho e SHA-256 do PNG);
+  - o arquivo é salvo pelo `IStorageProvider`, e o caminho e o SHA-256 dele ficam em `metadata.manifest`;
+  - nova rota `GET /api/records/:id/manifest`, só para o dono, que devolve os bytes exatos do arquivo;
+  - nos detalhes, o hash do manifesto é conferido; se ele foi alterado, a prova deixa de ser "Garantida" (D27). A tela ganhou o botão **"Baixar manifesto (JSON)"**.
+- **Alternativas rejeitadas:**
+  - guardar o hash do manifesto dentro dele mesmo: é circular;
+  - montar o manifesto na hora do download: não seria um registro imutável, e o hash mudaria;
+  - chaves em português: fugiria do padrão do código e da API;
+  - gerar manifesto para capturas `FAILED`: não há evidência para descrever (D26).
+- **Consequências:** registros antigos não têm manifesto, e o botão não aparece para eles. Mudanças futuras de formato devem aumentar a versão.
+
+## D32 — O que entra e o que fica fora do manifesto
+
+**Status:** em revisão (PR #16, C-09).
+
+- **Contexto:** o manifesto não pode mudar depois de gerado e não deve expor credenciais.
+- **Decisão:**
+  - **ficam fora:**
+    - título e referência interna, que são editáveis (D20) e não fazem parte da coleta;
+    - os cabeçalhos `cookie`, `authorization` e `proxy-authorization` da requisição, que na captura com sessão do usuário (D01) seriam credenciais;
+  - **ficam dentro:**
+    - os cabeçalhos realmente enviados, como `accept-language` e `user-agent`;
+    - os cabeçalhos da resposta completos, como a coluna `http_headers` já guardava;
+  - o IP registrado é o do **site capturado**. O valor inventado `127.0.0.1`, usado quando o IP não era conhecido, saiu da captura.
+- **Alternativa rejeitada:** incluir a referência interna: o hash do manifesto mudaria a cada edição.
+- **Consequência:** o IP público do próprio servidor do Veridit não é registrado, porque exigiria uma consulta a um serviço externo.
 
