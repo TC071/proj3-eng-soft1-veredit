@@ -9,6 +9,11 @@ import { JwtTokenService } from './modules/identity/infra/JwtTokenService';
 import { PostgresUserRepository } from './modules/identity/infra/PostgresUserRepository';
 import { RegisterUserUseCase } from './modules/identity/usecases/RegisterUserUseCase';
 import { LoginUseCase } from './modules/identity/usecases/LoginUseCase';
+import { RequestPasswordResetUseCase } from './modules/identity/usecases/RequestPasswordResetUseCase';
+import { ResetPasswordUseCase } from './modules/identity/usecases/ResetPasswordUseCase';
+import { CryptoResetTokenService } from './modules/identity/infra/CryptoResetTokenService';
+import { PostgresPasswordResetTokenRepository } from './modules/identity/infra/PostgresPasswordResetTokenRepository';
+import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmailOutbox';
 import { IdentityController } from './modules/identity/infra/IdentityController';
 import { createIdentityRoutes } from './modules/identity/infra/identityRoutes';
 
@@ -46,7 +51,36 @@ export function createApp() {
 
   const registerUserUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
   const loginUseCase = new LoginUseCase(userRepository, passwordHasher, tokenService);
-  const identityController = new IdentityController(registerUserUseCase, loginUseCase);
+
+  // REQ 02 (C04): recuperação de senha, com os e-mails pela caixa de saída do C05
+  const emailQueue = new PostgresEmailOutbox(pool);
+  const resetTokenRepository = new PostgresPasswordResetTokenRepository(pool);
+  const resetTokenService = new CryptoResetTokenService();
+  const requestPasswordResetUseCase = new RequestPasswordResetUseCase(
+    userRepository,
+    resetTokenRepository,
+    resetTokenService,
+    emailQueue,
+    {
+      resetPageUrl: `${env.frontendUrl}/redefinir-senha`,
+      tokenTtlMinutes: env.passwordResetTtlMinutes,
+      maxRequestsPerHour: 3,
+    }
+  );
+  const resetPasswordUseCase = new ResetPasswordUseCase(
+    userRepository,
+    resetTokenRepository,
+    resetTokenService,
+    passwordHasher,
+    emailQueue
+  );
+
+  const identityController = new IdentityController(
+    registerUserUseCase,
+    loginUseCase,
+    requestPasswordResetUseCase,
+    resetPasswordUseCase
+  );
 
   app.use('/api/identity', createIdentityRoutes(identityController));
 

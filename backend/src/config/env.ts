@@ -82,6 +82,32 @@ function resolveMail() {
   };
 }
 
+/**
+ * REQ 02 (S8): endereço do Portal Web, usado para montar o link de redefinição de senha.
+ * O link nunca usa o cabeçalho Host da requisição, que um atacante controla.
+ * Fora do desenvolvimento é obrigatório; em development, o padrão é o Vite local.
+ */
+function resolveFrontendUrl(): string {
+  const raw = process.env.FRONTEND_URL?.trim();
+  if (!raw) {
+    if (nodeEnv === 'development') return 'http://localhost:3000';
+    throw new Error(
+      `FRONTEND_URL não definido (NODE_ENV=${nodeEnv}). Informe o endereço do Portal Web ` +
+        '(ex.: https://veridit.exemplo.com.br), usado nos links de redefinição de senha.'
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`FRONTEND_URL inválido: "${raw}". Use um endereço completo, como http://localhost:3000.`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`FRONTEND_URL deve começar com http:// ou https:// (valor atual: "${raw}").`);
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
 export const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   nodeEnv,
@@ -89,6 +115,9 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   evidenceStoragePath: process.env.EVIDENCE_STORAGE_PATH || './evidence_storage',
   mail: resolveMail(),
+  frontendUrl: resolveFrontendUrl(),
+  /** REQ 02 (S4): validade do link de redefinição de senha, em minutos */
+  passwordResetTtlMinutes: positiveInt('PASSWORD_RESET_TTL_MINUTES', 30),
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),
