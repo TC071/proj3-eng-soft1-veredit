@@ -1,7 +1,8 @@
-import jwt from 'jsonwebtoken';
+import jwt, { JwtPayload } from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid';
 import { ITokenGenerator } from '../domain/ITokenGenerator';
 import { IAuthTokenVerifier } from '../domain/IAuthTokenVerifier';
-import { TokenPayload } from '../domain/TokenPayload';
+import { TokenPayload, VerifiedToken } from '../domain/TokenPayload';
 import { env } from '../../../config/env';
 
 /**
@@ -10,15 +11,24 @@ import { env } from '../../../config/env';
  */
 export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
   public generateToken(payload: TokenPayload): string {
-    return jwt.sign(payload, env.jwtSecret, {
+    // jwtid: identificador único, usado pela lista de bloqueio no logout (E-10)
+    return jwt.sign({ userId: payload.userId, email: payload.email, role: payload.role }, env.jwtSecret, {
       expiresIn: env.jwtExpiresIn as any,
+      jwtid: uuidv4(),
     });
   }
 
-  public verifyToken(token: string): TokenPayload | null {
+  public verifyToken(token: string): VerifiedToken | null {
     try {
-      const decoded = jwt.verify(token, env.jwtSecret) as TokenPayload;
-      return decoded;
+      const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload & TokenPayload;
+      if (typeof decoded.jti !== 'string' || typeof decoded.exp !== 'number') return null;
+      return {
+        userId: decoded.userId,
+        email: decoded.email,
+        role: decoded.role,
+        jti: decoded.jti,
+        expiresAt: new Date(decoded.exp * 1000),
+      };
     } catch {
       return null;
     }

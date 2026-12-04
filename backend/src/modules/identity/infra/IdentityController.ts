@@ -5,6 +5,8 @@ import { LoginUseCase } from '../usecases/LoginUseCase';
 import { RequestPasswordResetUseCase } from '../usecases/RequestPasswordResetUseCase';
 import { ResetPasswordUseCase } from '../usecases/ResetPasswordUseCase';
 import { InvalidResetTokenError } from '../domain/InvalidResetTokenError';
+import { LogoutUseCase } from '../usecases/LogoutUseCase';
+import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
 
 /** REQ 02 (S1): a mesma resposta para e-mail cadastrado ou não. */
 export const FORGOT_PASSWORD_MESSAGE =
@@ -15,7 +17,8 @@ export class IdentityController {
     private readonly registerUserUseCase: RegisterUserUseCase,
     private readonly loginUseCase: LoginUseCase,
     private readonly requestPasswordResetUseCase: RequestPasswordResetUseCase,
-    private readonly resetPasswordUseCase: ResetPasswordUseCase
+    private readonly resetPasswordUseCase: ResetPasswordUseCase,
+    private readonly logoutUseCase: LogoutUseCase
   ) {}
 
   public register = async (req: Request, res: Response): Promise<void> => {
@@ -96,6 +99,17 @@ export class IdentityController {
       // C-03: erro do Postgres (ou qualquer outro inesperado) nunca vai para o cliente
       console.error('Erro ao redefinir a senha:', err?.message ?? err);
       res.status(500).json({ error: 'Não foi possível redefinir a senha. Tente novamente.' });
+    }
+  };
+
+  /** REQ 04 (E-10): sair do sistema. O token da requisição deixa de valer na hora. */
+  public logout = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      await this.logoutUseCase.execute(req.user!);
+      res.status(204).send();
+    } catch (err: any) {
+      console.error('Erro no logout:', err?.message ?? err);
+      res.status(500).json({ error: 'Não foi possível encerrar a sessão. Tente novamente.' });
     }
   };
 }

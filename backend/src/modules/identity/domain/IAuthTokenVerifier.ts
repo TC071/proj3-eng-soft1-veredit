@@ -1,4 +1,4 @@
-import { TokenPayload } from './TokenPayload';
+import { VerifiedToken } from './TokenPayload';
 
 /**
  * Validação de tokens JWT sem consultar o banco (ADR 5), usada pelo C17.
@@ -7,5 +7,6 @@ import { TokenPayload } from './TokenPayload';
  * - D (Dependency Inversion): isola a biblioteca jsonwebtoken do domínio.
  */
 export interface IAuthTokenVerifier {
-  verifyToken(token: string): TokenPayload | null;
+  /** Assinatura e validade. Tokens sem jti (emitidos antes do E-10) são recusados. */
+  verifyToken(token: string): VerifiedToken | null;
 }

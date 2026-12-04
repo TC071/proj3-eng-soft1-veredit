@@ -16,7 +16,7 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | 01 | Cadastrar usuário (advogado e usuário comum; empresas depois, D1) | Alta | ✅ Campos do Apêndice A atendidos | C02 |
 | 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23, #25 e #27 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
 | 03 | Logar no sistema | Alta | ✅ | C03 |
-| 04 | Sair do sistema | Alta | 🟡 Só no frontend; sem revogação do token | C03 |
+| 04 | Sair do sistema | Alta | ✅ Com revogação do token (E-10, decisões D53 a D55) | C03 |
 | 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ | C06, C07, C09 |
 | 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ⬜ | C08 |
 | 07 | Confirmar pagamento por e-mail | Alta | ⬜ | C05, C08 |
@@ -82,7 +82,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
 | E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
 | E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
-| E-10 | Sair do sistema com revogação do token (REQ 04) | P | E-03 | C03 |
+| E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído em 04/12/2026**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
 | E-11 | Testes, documentação e demonstração | M | todos | — |
 | E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído em 04/12/2026** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
