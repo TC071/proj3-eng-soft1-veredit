@@ -60,6 +60,9 @@
 | [D50](#d50--token-fora-da-barra-de-endereço-antes-de-a-página-aparecer) | Token fora da barra de endereço antes de a página aparecer | Segurança / Frontend | Implementada | PR #22 (E-12) |
 | [D51](#d51--comportamento-das-telas-de-recuperação) | Comportamento das telas de recuperação | Frontend | Implementada | PR #22 (E-12) |
 | [D52](#d52--prs-empilhados-trocar-a-base-antes-do-merge) | PRs empilhados: trocar a base antes do merge | Processo | Adotada | PRs #25, #27 |
+| [D53](#d53--lista-de-bloqueio-de-tokens-no-postgres) | Lista de bloqueio de tokens no Postgres | Segurança / Arquitetura | Implementada | PR do E-10 |
+| [D54](#d54--tokens-sem-jti-são-recusados) | Tokens sem `jti` são recusados | Segurança | Implementada | PR do E-10 |
+| [D55](#d55--sair-revoga-na-api-e-limpa-o-navegador-mesmo-se-a-api-falhar) | "Sair" revoga na API e limpa o navegador mesmo se a API falhar | Frontend | Implementada | PR do E-10 |
 
 ---
 
@@ -786,3 +789,39 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - não se faz push numa branch cujo PR já foi mergeado: o ajuste vai num PR novo, e quem está trabalhando nela confere o estado do PR antes do push;
   - frentes que dependem uma da outra são integradas **por merge**, nunca por *rebase* com *force push*, para não reescrever o que já foi revisado.
 - **Alternativa:** apagar a branch do PR de baixo logo após o merge (o GitHub passa a trocar a base sozinho) ou evitar PRs empilhados quando a espera for curta.
+
+## D53 — Lista de bloqueio de tokens no Postgres
+
+**Status:** implementada (E-10, REQ 04, componente C03).
+
+- **Contexto:** o "Sair" só apagava o token no navegador. Quem tivesse uma cópia do token continuava usando a API por até 15 min.
+- **Decisão:**
+  - todo JWT ganha um identificador único (`jti`);
+  - `POST /api/identity/logout` coloca o `jti` do token da própria requisição na tabela `identidade.revoked_tokens` até ele expirar, e responde 204;
+  - o validador (C17) passa a conferir, além da assinatura, se o token não está na lista. É uma consulta por chave primária a cada requisição autenticada;
+  - se a lista não puder ser consultada, a requisição é **recusada com 503**: na dúvida, um token revogado não passa;
+  - a cada revogação, as entradas de tokens já expirados são apagadas.
+- **Alternativas rejeitadas:**
+  - **Redis**, como prevê a arquitetura: ainda não está no compose (R1). A interface `ITokenRevocationList` permite trocar depois, sem mudar o middleware;
+  - **lista em memória:** zeraria ao reiniciar e não seria dividida entre réplicas;
+  - **revogar todas as sessões do usuário** no logout: o REQ 04 pede para encerrar a sessão atual, e as outras sessões continuam valendo.
+- **Consequências:**
+  - a ADR 5 pedia validação sem estado compartilhado. Agora há uma consulta ao banco por requisição; é o preço da revogação imediata, previsto no C03 da arquitetura;
+  - com a mesma tabela dá para, no futuro, derrubar as sessões ao redefinir a senha (D48).
+
+## D54 — Tokens sem `jti` são recusados
+
+**Status:** implementada (E-10).
+
+- **Decisão:** um token sem `jti` (emitido antes desta mudança) é tratado como inválido.
+- **Por quê:** ele não poderia ser revogado. Como os tokens valem 15 min, o efeito é, no máximo, pedir um novo login uma vez depois da atualização.
+
+## D55 — "Sair" revoga na API e limpa o navegador mesmo se a API falhar
+
+**Status:** implementada (E-10).
+
+- **Decisão:**
+  - o botão "Sair" chama `POST /identity/logout`, **espera a resposta** e só então apaga a sessão local e vai para o login;
+  - se a chamada falhar (API fora do ar ou token já inválido), a sessão local é apagada assim mesmo, porque o usuário pediu para sair;
+  - quando a sessão expira sozinha (a API recusou o token), só o navegador é limpo, porque não há o que revogar.
+- **Por que esperar:** indo para `/login` antes de apagar a sessão, a tela de login ainda veria o usuário logado e o mandaria de volta para `/capturar`.

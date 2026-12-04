@@ -135,6 +135,8 @@ As decisões de arquitetura de software seguem as ADRs homologadas na documenta�
 
 > **Recuperação de senha (REQ 02):** na tela de login, "Esqueci minha senha" pede o e-mail e envia um link de redefinição, que vale por 30 minutos (`PASSWORD_RESET_TTL_MINUTES`) e só pode ser usado uma vez. No compose, o e-mail chega no Mailpit. O link é montado com `FRONTEND_URL` (padrão `http://localhost:3000`), que é obrigatório fora de `NODE_ENV=development`. Se houver um proxy reverso na frente do backend, defina `TRUST_PROXY` com o número de proxies, para o limite de pedidos por IP enxergar o IP real de cada cliente.
 
+> **Sair do sistema (REQ 04):** o "Sair" revoga o token na API (`POST /api/identity/logout`). A partir daí, qualquer requisição com aquele token recebe 401, mesmo antes de ele expirar. A lista de tokens revogados fica na tabela `identidade.revoked_tokens`.
+
 > O build do backend baixa o Chrome usado pelo Puppeteer. Em algumas redes esse download trava ou cai (`ECONNRESET`); se acontecer, rode o build de novo ou use outra rede.
 
 ---
