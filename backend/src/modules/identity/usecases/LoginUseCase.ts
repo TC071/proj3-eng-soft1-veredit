@@ -31,7 +31,7 @@ export class LoginUseCase {
   ) {}
 
   public async execute(dto: LoginDTO): Promise<LoginResult> {
-    const user = await this.userRepository.findByEmail(dto.email);
+    const user = await this.userRepository.findByEmailIgnoringCase(dto.email);
     if (!user) {
       throw new Error('Credenciais inválidas.');
     }

@@ -21,12 +21,13 @@ export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
   public verifyToken(token: string): VerifiedToken | null {
     try {
       const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload & TokenPayload;
-      if (typeof decoded.jti !== 'string' || typeof decoded.exp !== 'number') return null;
+      if (typeof decoded.jti !== 'string' || typeof decoded.iat !== 'number' || typeof decoded.exp !== 'number') return null;
       return {
         userId: decoded.userId,
         email: decoded.email,
         role: decoded.role,
         jti: decoded.jti,
+        issuedAt: new Date(decoded.iat * 1000),
         expiresAt: new Date(decoded.exp * 1000),
       };
     } catch {

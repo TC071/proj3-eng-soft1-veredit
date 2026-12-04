@@ -4,6 +4,7 @@ import { pool } from './config/database';
 import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmailOutbox';
 import { EmailOutboxWorker } from './modules/identity/infra/email/EmailOutboxWorker';
 import { createEmailSender } from './modules/identity/infra/email/createEmailSender';
+import { PostgresIdentityDataRetention } from './modules/identity/infra/PostgresIdentityDataRetention';
 
 const app = createApp();
 
@@ -11,6 +12,20 @@ const app = createApp();
 const emailWorker = new EmailOutboxWorker(new PostgresEmailOutbox(pool), createEmailSender(env.mail), {
   intervalMs: env.mail.workerIntervalMs,
 });
+
+// LGPD (D56): apaga os dados pessoais antigos ao iniciar e depois a cada hora
+const RETENTION_INTERVAL_MS = 60 * 60_000;
+const dataRetention = new PostgresIdentityDataRetention(pool);
+async function purgeOldData(): Promise<void> {
+  try {
+    const removed = await dataRetention.purge(env.dataRetentionDays);
+    const total = Object.values(removed).reduce((sum, count) => sum + count, 0);
+    if (total > 0) console.log(`Retenção de dados (${env.dataRetentionDays} dias): removidos ${JSON.stringify(removed)}`);
+  } catch (err: any) {
+    console.error('Erro na limpeza dos dados antigos:', err?.message ?? err);
+  }
+}
+let retentionTimer: NodeJS.Timeout | null = null;
 
 const server = app.listen(env.port, () => {
   console.log(`===============================================`);
@@ -20,6 +35,8 @@ const server = app.listen(env.port, () => {
   console.log(`📧 E-mails: ${env.mail.smtpHost ? `SMTP ${env.mail.smtpHost}:${env.mail.smtpPort}` : 'terminal (desenvolvimento)'}`);
   console.log(`===============================================`);
   emailWorker.start();
+  void purgeOldData();
+  retentionTimer = setInterval(() => void purgeOldData(), RETENTION_INTERVAL_MS);
 });
 
 // Encerramento ordenado (docker stop, Ctrl+C): para de aceitar requisições, espera o lote
@@ -30,6 +47,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`${signal} recebido: encerrando o backend...`);
   server.close();
+  if (retentionTimer) clearInterval(retentionTimer);
   await emailWorker.stop();
   await pool.end();
   process.exit(0);

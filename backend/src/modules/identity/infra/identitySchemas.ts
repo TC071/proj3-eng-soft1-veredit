@@ -7,9 +7,13 @@ import { z } from 'zod';
  */
 
 const CPF_PATTERN = /^(\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
-/** O bcrypt só considera os primeiros 72 bytes da senha. */
 const PASSWORD_MIN_LENGTH = 8;
-const PASSWORD_MAX_LENGTH = 72;
+/**
+ * O bcrypt só considera os primeiros 72 bytes da senha (D43). O limite é em bytes UTF-8,
+ * não em caracteres: "ç", "ã" e "é" ocupam 2 bytes e um emoji, 4. Com o limite em
+ * caracteres, uma senha acentuada longa teria o final ignorado sem aviso.
+ */
+const PASSWORD_MAX_BYTES = 72;
 
 /**
  * Regra da senha, a mesma no cadastro (REQ 01) e na redefinição (REQ 02, S11).
@@ -18,7 +22,10 @@ const PASSWORD_MAX_LENGTH = 72;
 export const passwordSchema = z
   .string({ required_error: 'Informe a senha.', invalid_type_error: 'A senha deve ser um texto.' })
   .min(PASSWORD_MIN_LENGTH, `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`)
-  .max(PASSWORD_MAX_LENGTH, `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`);
+  .refine(
+    (password) => Buffer.byteLength(password, 'utf8') <= PASSWORD_MAX_BYTES,
+    `A senha é longa demais: use no máximo ${PASSWORD_MAX_BYTES} caracteres sem acento (letras acentuadas e emojis contam como mais de um).`
+  );
 
 /** E-mail no cadastro (REQ 01) e no pedido de redefinição (REQ 02). */
 const emailSchema = z

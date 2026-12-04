@@ -5,6 +5,8 @@ import {
   IPasswordResetTokenRepository,
   NewPasswordResetToken,
 } from '../../src/modules/identity/domain/IPasswordResetTokenRepository';
+import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRevocationList';
+import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { IUserRepository } from '../../src/modules/identity/domain/IUserRepository';
 import { User } from '../../src/modules/identity/domain/User';
 
@@ -12,7 +14,6 @@ import { User } from '../../src/modules/identity/domain/User';
 export class InMemoryUserRepository implements IUserRepository {
   users: User[] = [];
 
-  async findByEmail(email: string) { return this.users.find((u) => u.email === email) ?? null; }
   async findByCpf(cpf: string) { return this.users.find((u) => u.cpf === cpf) ?? null; }
   async findById(id: string) { return this.users.find((u) => u.id === id) ?? null; }
   async save(user: User) { this.users.push(user); }
@@ -92,4 +93,21 @@ export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0
     cpf: '123.456.789-09',
     ...overrides,
   });
+}
+
+/** Lista de bloqueio em memória: tokens revogados pelo jti e cortes por usuário (D48). */
+export class InMemoryRevocationList implements ITokenRevocationList {
+  revoked = new Map<string, { userId: string; expiresAt: Date }>();
+  cutoffs = new Map<string, Date>();
+  failing = false;
+  async revoke(jti: string, userId: string, expiresAt: Date) { this.revoked.set(jti, { userId, expiresAt }); }
+  async revokeAllForUser(userId: string, issuedUpTo: Date) {
+    const current = this.cutoffs.get(userId);
+    if (!current || issuedUpTo > current) this.cutoffs.set(userId, issuedUpTo);
+  }
+  async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'issuedAt'>) {
+    if (this.failing) throw new Error('banco fora do ar');
+    const cutoff = this.cutoffs.get(token.userId);
+    return this.revoked.has(token.jti) || (cutoff !== undefined && token.issuedAt <= cutoff);
+  }
 }

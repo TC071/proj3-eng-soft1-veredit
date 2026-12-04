@@ -5,16 +5,6 @@ import { User } from '../domain/User';
 export class PostgresUserRepository implements IUserRepository {
   constructor(private readonly pool: Pool) {}
 
-  public async findByEmail(email: string): Promise<User | null> {
-    const res = await this.pool.query(
-      'SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at FROM identidade.users WHERE email = $1',
-      [email]
-    );
-
-    if (res.rows.length === 0) return null;
-    return this.mapToDomain(res.rows[0]);
-  }
-
   public async findByCpf(cpf: string): Promise<User | null> {
     const res = await this.pool.query(
       'SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at FROM identidade.users WHERE cpf = $1',
@@ -40,7 +30,6 @@ export class PostgresUserRepository implements IUserRepository {
       `SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at
          FROM identidade.users
         WHERE LOWER(email) = LOWER($1)
-        ORDER BY (email = $1) DESC, created_at ASC
         LIMIT 1`,
       [email]
     );

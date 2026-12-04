@@ -26,6 +26,7 @@ describe('JwtTokenService (E-10)', () => {
     expect(a.jti).toMatch(/^[0-9a-f-]{36}$/);
     expect(a.jti).not.toBe(b.jti);
     expect(a.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(Math.abs(a.issuedAt.getTime() - Date.now())).toBeLessThan(2000);
   });
 
   it('recusa um token sem jti (emitido antes do E-10), mesmo com assinatura válida', async () => {
