@@ -1,0 +1,45 @@
+import { EvidenceRecord } from './EvidenceRecord';
+
+/**
+ * Dados da tentativa de captura que não são colunas próprias do registro (ADR 7, D10).
+ * Ficam na coluna JSONB `metadata`, chave `capture`, como a referência interna (D09):
+ * assim não é preciso migrar bancos já criados.
+ */
+export interface CaptureInfo {
+  /** Código HTTP da resposta final da página principal. */
+  httpStatus?: number;
+  httpStatusText?: string;
+  /** Endereço exibido no momento do print, depois dos redirecionamentos. */
+  finalUrl?: string;
+  /** Motivo da falha, para mostrar ao usuário. */
+  failureReason?: string;
+}
+
+const CAPTURE_INFO_KEY = 'capture';
+
+export function readCaptureInfo(record: EvidenceRecord): CaptureInfo | undefined {
+  const info = record.metadata?.[CAPTURE_INFO_KEY];
+  return info && typeof info === 'object' ? (info as CaptureInfo) : undefined;
+}
+
+export function writeCaptureInfo(record: EvidenceRecord, info: CaptureInfo): void {
+  record.metadata = { ...(record.metadata || {}), [CAPTURE_INFO_KEY]: info };
+}
+
+/** Só uma resposta 2xx indica que a página pedida foi entregue (D10). */
+export function isSuccessfulHttpStatus(status?: number): boolean {
+  return typeof status === 'number' && status >= 200 && status <= 299;
+}
+
+/** Motivo de falha para uma resposta que não é 2xx, ou undefined se a resposta indica sucesso. */
+export function describeHttpFailure(status?: number, statusText?: string): string | undefined {
+  if (isSuccessfulHttpStatus(status)) return undefined;
+  if (typeof status !== 'number') {
+    return 'O servidor não devolveu uma resposta HTTP para a página, então não é possível confirmar o conteúdo capturado.';
+  }
+  const code = `${status}${statusText ? ` (${statusText})` : ''}`;
+  if (status >= 400) {
+    return `A página respondeu com o código HTTP ${code}. O conteúdo exibido é uma página de erro ou de bloqueio, não o conteúdo pedido.`;
+  }
+  return `A página terminou com o código HTTP ${code}, que não indica sucesso.`;
+}
