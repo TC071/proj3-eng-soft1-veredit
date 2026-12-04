@@ -1,0 +1,58 @@
+import { IRecordRepository } from '../domain/IRecordRepository';
+import { EvidenceRecord } from '../domain/EvidenceRecord';
+import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { RecordBusyError } from '../domain/RecordBusyError';
+import { RecordValidationError } from '../domain/RecordValidationError';
+import { normalizeInternalReference, normalizeTitle } from '../domain/RecordAnnotations';
+
+export interface UpdateRecordAnnotationsDTO {
+  recordId: string;
+  userId: string;
+  /** Ausente = manter o atual. Se enviado, não pode ser vazio (o título é obrigatório). */
+  title?: unknown;
+  /** Ausente = manter a atual. Texto vazio ou null = remover a referência. */
+  internalReference?: unknown;
+}
+
+/**
+ * C-13: editar o título e a referência interna depois da captura.
+ * Princípios SOLID:
+ * - S (Single Responsibility): altera só as anotações do usuário; a prova (arquivo, hash,
+ *   metadados da captura) não muda, porque nenhum dos dois campos entra no hash (ADR 7).
+ * - D (Dependency Inversion): depende apenas de IRecordRepository.
+ */
+export class UpdateRecordAnnotationsUseCase {
+  constructor(private readonly recordRepository: IRecordRepository) {}
+
+  public async execute(dto: UpdateRecordAnnotationsDTO): Promise<EvidenceRecord> {
+    const record = await this.recordRepository.findById(dto.recordId);
+    // D02: só o dono altera; registro de terceiro responde igual a inexistente
+    if (!record || record.userId !== dto.userId) {
+      throw new RecordNotFoundError();
+    }
+
+    const changesTitle = dto.title !== undefined;
+    const changesReference = dto.internalReference !== undefined;
+    if (!changesTitle && !changesReference) {
+      throw new RecordValidationError('Informe o título ou a referência interna a alterar.');
+    }
+
+    // Durante a captura, o fim dela regravaria o registro inteiro e desfaria a edição
+    if (record.status === 'CAPTURING') {
+      throw new RecordBusyError();
+    }
+
+    const title = changesTitle ? normalizeTitle(dto.title) : record.title;
+    const internalReference = changesReference
+      ? normalizeInternalReference(dto.internalReference)
+      : record.internalReference;
+
+    await this.recordRepository.updateAnnotations(record.id, { title, internalReference });
+
+    const updated = await this.recordRepository.findById(record.id);
+    if (!updated) {
+      throw new RecordNotFoundError();
+    }
+    return updated;
+  }
+}
