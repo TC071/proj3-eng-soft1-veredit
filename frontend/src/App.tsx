@@ -4,8 +4,10 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { ROUTES } from './routes';
+import { ROUTES, type LoginLocationState } from './routes';
 
 /**
  * Rota protegida: sem sessão válida, manda para /login guardando de onde a pessoa veio,
@@ -21,7 +23,10 @@ const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) =
   return children;
 };
 
-/** Login e cadastro: quem já está logado vai direto para a captura. */
+/**
+ * Login, cadastro e recuperação de senha: quem já está logado vai direto para a captura.
+ * Na redefinição, o redirecionamento usa replace e também tira o token da barra de endereço (S9).
+ */
 const PublicOnly: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const { isAuthenticated } = useAuth();
   return isAuthenticated ? <Navigate to={ROUTES.capture} replace /> : children;
@@ -34,7 +39,7 @@ const AppContent: React.FC = () => {
 
   // Depois do login, volta para a tela que a pessoa tentou abrir (ou vai para a captura)
   const redirectAfterLogin = () => {
-    const from = (location.state as { from?: string } | null)?.from;
+    const from = (location.state as LoginLocationState | null)?.from;
     navigate(from && from !== ROUTES.login ? from : ROUTES.capture, { replace: true });
   };
 
@@ -62,6 +67,23 @@ const AppContent: React.FC = () => {
                 <RegisterPage
                   onSuccess={() => navigate(ROUTES.login)}
                   onNavigateToLogin={() => navigate(ROUTES.login)}
+                />
+              </PublicOnly>
+            }
+          />
+          <Route
+            path={ROUTES.forgotPassword}
+            element={<PublicOnly><ForgotPasswordPage /></PublicOnly>}
+          />
+          <Route
+            path={ROUTES.resetPassword}
+            element={
+              <PublicOnly>
+                <ResetPasswordPage
+                  onSuccess={() => {
+                    const state: LoginLocationState = { passwordChanged: true };
+                    navigate(ROUTES.login, { replace: true, state });
+                  }}
                 />
               </PublicOnly>
             }

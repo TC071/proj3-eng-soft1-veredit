@@ -48,13 +48,15 @@
       .split--login { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
       .split--register { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr); }
       .aside { border-left: 1px solid #111827; padding-left: 3rem; }
+      /* Recuperação de senha: mesmo recuo da coluna do formulário de login */
+      .split--login > .aside { padding-left: 3.5rem; padding-top: 0.5rem; }
       .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
       .table-scroll { overflow-x: auto; }
 
       @media (max-width: 900px) {
         .page { padding: 0 1rem; }
         .split { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
-        .aside { border-left: none; padding-left: 0; border-top: 1px solid #111827; padding-top: 2rem; }
+        .aside, .split--login > .aside { border-left: none; padding-left: 0; border-top: 1px solid #111827; padding-top: 2rem; }
       }
     </style>
   </head>
