@@ -8,7 +8,7 @@
 
 | # | Decisão | Tipo | Status | Onde |
 |---|---|---|---|---|
-| [D01](#d01--captura-com-a-sessão-do-usuário-navegador-remoto-controlado-pelo-usuário) | Captura com a sessão do usuário: navegador remoto controlado pelo usuário | Arquitetura (proposta de ADR 12) | **Adotada pela equipe — pendente de aprovação em sala** | — |
+| [D01](#d01--captura-com-a-sessão-do-usuário-navegador-remoto-controlado-pelo-usuário) | Captura com a sessão do usuário: navegador remoto controlado pelo usuário | Captura (detalha o C10 da arquitetura) | **Adotada pela equipe — implementação futura** (roteiro R6) | — |
 | [D02](#d02--só-o-dono-acessa-o-registro-404-para-registros-de-terceiros) | Só o dono acessa o registro (404 para registros de terceiros) | Segurança | Implementada | PR #1 |
 | [D03](#d03--nomes-de-classes-alinhados-à-tabela-solid) | Nomes de classes alinhados à tabela SOLID | Código | Implementada | PR #2 |
 | [D04](#d04--interface-de-token-dividida-isp) | Interface de token dividida (ISP) | Código | Implementada | PR #2 |
@@ -26,7 +26,9 @@
 
 ## D01 — Captura com a sessão do usuário: navegador remoto controlado pelo usuário
 
-**Status:** adotada pela equipe em 03/12/2026. Por criar uma decisão arquitetural nova (afeta as ADRs 3 e 7), precisa ser **registrada como ADR 12 e aprovada em sala**. Não faz parte do escopo da sprint atual (ver D11).
+**Status:** adotada pela equipe em 03/12/2026. Implementação futura: item R6 do roteiro em `sprints/PLANEJAMENTO_SPRINT_EVOLUCAO.md`. Não faz parte do escopo da sprint atual (ver D11).
+
+**Não é uma decisão arquitetural nova.** A arquitetura de referência já prevê o navegador remoto. No componente **C10 (Gerenciador de Registros)**: *"O componente repassa a tela do navegador remoto e os cliques do usuário"*. No **C01 (Portal Web)**: *"acompanha capturas em tempo real"*. Esta decisão só **detalha como implementar** algo já previsto, e por isso não cria uma ADR.
 
 ### Contexto
 
@@ -57,7 +59,6 @@ Adotar um **navegador remoto controlado pelo usuário**:
 | **Latência da interação** | A navegação remota é menos fluida que a local | Qualidade e taxa de quadros ajustáveis; uso pontual (só para chegar ao conteúdo e capturar) |
 | **Credenciais trafegam pelo servidor** | A senha digitada passa pelo navegador remoto | Navegador efêmero, sem persistência de cookies, sem logs de teclado, conexão só por HTTPS/WSS |
 | **Sites podem bloquear o acesso a partir do servidor** | Logins vindos de IP de datacenter podem disparar verificações extras | O usuário resolve a verificação ele mesmo, na tela remota; o Veridit não burla proteções (ver D10) |
-| **Nova decisão arquitetural** | Afeta as ADRs 3 (segurança) e 7 (integridade e custódia) | Registrar como ADR 12 e aprovar em sala antes de implementar |
 
 ### Alternativas rejeitadas
 

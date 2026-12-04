@@ -2,6 +2,7 @@
 
 > **Sistema:** Veridit · **Stack:** Node.js 20 + TypeScript (backend), React 18 + Vite (frontend), PostgreSQL 15
 > **Duração sugerida:** 5 dias · **Início:** ___/___ · **Fim:** ___/___
+> **Requisitos:** `Docs/veridit-req.pdf` (documento de requisitos, arquivo local).
 > **Antecede:** `PLANEJAMENTO_SPRINT_EVOLUCAO.md`. Vários itens daqui (migrações, testes, manifesto) são pré-requisitos da evolução.
 
 ## 1. Objetivo
@@ -11,7 +12,8 @@ Consolidar o que já foi entregue na sprint de 30% (REQ 01, 03, 08, 11 e 13, al�
 1. **Segurança:** falhas que expõem a rede interna ou deixam entrar dados inválidos.
 2. **Valor de prova:** a evidência não pode ser marcada como "Garantida" quando a página não carregou.
 3. **Base técnica:** migrações de banco, testes automatizados e Docker funcionando de ponta a ponta.
-4. **Qualidade:** pontos de SOLID, documentação e limpeza.
+4. **Aderência aos requisitos:** os REQ 08, 12 e 13 não têm todos os campos do Apêndice A do documento de requisitos.
+5. **Qualidade:** pontos de SOLID, documentação e limpeza.
 
 ## 2. Ponto de partida
 
@@ -23,6 +25,8 @@ Já corrigido nos PRs anteriores:
 - layout responsivo e referência interna (PR #6, **aguardando merge**).
 
 As decisões estão em `Docs/decisoes_de_implementacao.md`.
+
+Ao comparar o que foi entregue com o documento de requisitos, a principal lacuna é o **título do registro**, exigido pelo Apêndice A e inexistente no sistema. Também faltam a data/hora de início e fim, o número de imagens e vídeos e o usuário responsável (item C-15).
 
 ## 3. Backlog
 
@@ -40,10 +44,11 @@ As decisões estão em `Docs/decisoes_de_implementacao.md`.
 | C-07 | Captura mais robusta (rolagem, espera, idioma) | P1 | M | C11 | |
 | C-08 | Testes automatizados (unidade + ponta a ponta) | P1 | G | ADR 3 | |
 | C-09 | Manifesto de metadados da evidência | P1 | M | C12, ADR 7 | |
+| C-15 | Campos do Apêndice A nos registros (título, início/fim, imagens, responsável) | P1 | M | REQ 08, 12, 13 | |
 | C-10 | Ajustes de SOLID no módulo de registros | P2 | M | SOLID (S, O) | |
 | C-11 | Saldo "12 créditos" fixo na interface | P2 | P | — | |
 | C-12 | Atualizar o README | P2 | P | ADR 9 | |
-| C-13 | Editar a referência interna depois da captura | P2 | P–M | D09 | |
+| C-13 | Editar o título e a referência interna depois da captura | P2 | P–M | D09, C-15 | |
 | C-14 | Organização do repositório | P2 | P | D13 | |
 
 ## 4. Detalhamento
@@ -144,9 +149,11 @@ O valor está escrito direto no `Navbar.tsx` e engana na demonstração. A corre
 - Nota sobre o `example.com`, que não resolve em algumas redes; usar outro site para testar.
 - Atualizar a tabela SOLID com os nomes reais das classes.
 
-### C-13 — Editar a referência interna depois da captura · P2
+### C-13 — Editar o título e a referência interna depois da captura · P2
 
-Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** a referência interna, que não entra no hash. Resolve os registros criados antes do PR #6, em que o texto digitado foi descartado.
+Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** o título (C-15) e a referência interna. Nenhum dos dois entra no hash, então a prova não muda. Isso resolve:
+- os registros criados antes do PR #6, em que a referência digitada foi descartada;
+- os registros criados antes do C-15, que ficaram sem título.
 
 ### C-14 — Organização do repositório · P2
 
@@ -155,6 +162,25 @@ Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** a referên
 - Ligar a opção "apagar branch após o merge" no GitHub.
 - Adicionar um favicon, que hoje dá 404 no console.
 
+### C-15 — Campos do Apêndice A nos registros · P1
+
+- **Problema:** o Apêndice A do documento de requisitos define os campos de três telas, e o sistema não atende todos:
+
+  | Requisito | Campos do Apêndice A | Faltando hoje |
+  |---|---|---|
+  | REQ 08 (registro de conteúdo) | Endereço do site, **título** | Título |
+  | REQ 12 (registros realizados) | **Título**, data/hora início, **data/hora fim**, detalhes, status | Título e data/hora de fim |
+  | REQ 13 (detalhes) | Id, **título**, **data/hora início**, **data/hora fim**, tipos de dados registrados, **número de imagens e vídeos**, **usuário responsável** | Título, início e fim da captura, contagem de imagens e vídeos, usuário responsável |
+
+- **Correção:**
+  - criar, por migração (C-05), os campos `title`, `started_at` (quando a captura começa) e `finished_at` (quando termina, com sucesso ou falha);
+  - o **título é obrigatório** no formulário de captura; a referência interna continua opcional;
+  - a listagem mostra título, início, fim e status;
+  - os detalhes mostram título, início, fim, tipo de dado, quantidade de imagens e vídeos (hoje sempre "1 imagem") e o nome do usuário responsável;
+  - **o título não entra no hash**, assim como a referência interna.
+- **Aceite:** as três telas mostram todos os campos do Apêndice A. Os registros antigos aparecem com "Sem título" até serem editados (C-13).
+- **Depende de:** C-05.
+
 ## 5. Cronograma sugerido
 
 | Dia | Itens | Observação |
@@ -162,17 +188,19 @@ Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** a referên
 | 1 | C-14, C-06, C-04, C-11 | Itens rápidos que destravam o ambiente |
 | 2 | C-05, C-03 | Migrações primeiro: a evolução depende delas |
 | 3 | C-01, C-02 | Os dois P0 de segurança e de valor de prova |
-| 4 | C-07, C-09 | Captura e manifesto, que mexem no mesmo fluxo |
-| 5 | C-08, C-10, C-12, C-13 | Testes cobrindo tudo acima; revisão e demonstração |
+| 4 | C-09, C-15 | Manifesto e campos do Apêndice A, que mexem nos mesmos dados do registro |
+| 5 | C-07, C-08, C-10, C-12, C-13 | Captura, testes cobrindo tudo acima, revisão e demonstração |
 
 **Dependências:**
-- C-05 → toda a sprint de evolução;
+- C-05 → C-15 e toda a sprint de evolução;
+- C-15 → C-13 (editar o título);
 - C-02 e C-09 → relatório e ZIP (REQ 14 e 15);
 - C-08 deve acompanhar C-01, C-02 e C-03, e não ficar só para o fim.
 
 ## 6. Critério de pronto da sprint
 
 - [ ] Todos os itens P0 e P1 com os critérios de aceite atendidos.
+- [ ] REQ 08, 12 e 13 mostrando todos os campos do Apêndice A.
 - [ ] `npm test` e `npm run test:e2e` passando.
 - [ ] `docker compose up --build` num clone novo roda o fluxo completo.
 - [ ] Cada item com PR revisado e mergeado, e as decisões novas registradas em `Docs/decisoes_de_implementacao.md`.

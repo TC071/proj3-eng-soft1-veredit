@@ -2,31 +2,35 @@
 
 > **Sistema:** Veridit · **Stack:** Node.js 20 + TypeScript em **todos** os serviços (ADR 9), React 18, PostgreSQL 15
 > **Duração:** 9 dias, conforme a decisão da equipe em `Docs/ADRs Atualizadas.md` · **Início:** ___/___ · **Fim:** ___/___
-> **Pré-requisito:** `PLANEJAMENTO_SPRINT_CORRECOES.md`, principalmente C-05 (migrações), C-08 (testes) e C-03 (validação).
+> **Pré-requisito:** `PLANEJAMENTO_SPRINT_CORRECOES.md`, principalmente C-05 (migrações), C-15 (campos do Apêndice A), C-08 (testes) e C-03 (validação).
+> **Requisitos:** `Docs/veridit-req.pdf` (documento de requisitos, arquivo local) e `Docs/novos_requisitos.md`.
 
 ## 1. Onde estamos
 
-### 1.1 Requisitos originais (arquitetura de referência, Tabela 1)
+### 1.1 Requisitos originais (`Docs/veridit-req.pdf`)
 
-| REQ | Descrição | Situação | Componentes |
-|---|---|---|---|
-| 01 | Cadastrar usuário | ✅ Implementado | C02 |
-| 02 | Recuperar senha | ⬜ | C04, C05 |
-| 03 | Logar no sistema | ✅ Implementado | C03 |
-| 04 | Sair do sistema | 🟡 Só no frontend; sem revogação do token | C03 |
-| 05 | Comprar créditos (pacotes básico, médio e premium) | ⬜ | C06, C07, C09 |
-| 06 | Efetuar pagamento (Mercado Pago ou PIX) | ⬜ | C08 |
-| 07 | Confirmar pagamento por e-mail | ⬜ | C05, C08 |
-| 08 | Iniciar registro de conteúdo | ✅ Implementado (só tela) | C10 |
-| 09 | Concluir gravação de conteúdo (vídeo) | ⬜ | C11, C12 |
-| 10 | Confirmar gravação por e-mail | ⬜ | C05 |
-| 11 | Concluir captura de tela / confirmar por e-mail | 🟡 Captura ✅; e-mail ⬜ | C11, C12, C05 |
-| 12 | Listar registros realizados | ✅ Implementado (livro de registros) | C14 |
-| 13 | Visualizar detalhes do registro | ✅ Implementado | C14, C12 |
-| 14 | Gerar relatório do registro (PDF) | ⬜ | C15 |
-| 15 | Gerar arquivo zip do registro | ⬜ | C16 |
+Situação conferida com o **documento de requisitos**, incluindo os campos do **Apêndice A**:
 
-**Resumo:** 6 de 15 requisitos implementados (os 5 dos 30%, mais o REQ 12), e 2 parcialmente (REQ 04 e 11).
+| REQ | Descrição | Prioridade | Situação | Componentes |
+|---|---|---|---|---|
+| 01 | Cadastrar usuário (advogado e usuário comum; empresas depois, D1) | Alta | ✅ Campos do Apêndice A atendidos | C02 |
+| 02 | Recuperar senha | **Média** | ⬜ | C04, C05 |
+| 03 | Logar no sistema | Alta | ✅ | C03 |
+| 04 | Sair do sistema | Alta | 🟡 Só no frontend; sem revogação do token | C03 |
+| 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ | C06, C07, C09 |
+| 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ⬜ | C08 |
+| 07 | Confirmar pagamento por e-mail | Alta | ⬜ | C05, C08 |
+| 08 | Iniciar registro de conteúdo (tela ou vídeo) | Alta | 🟡 Só tela; **falta o título** do Apêndice A (C-15) | C10 |
+| 09 | Concluir gravação de conteúdo (vídeo) | Alta | ⬜ | C11, C12 |
+| 10 | Confirmar gravação por e-mail | Alta | ⬜ | C05 |
+| 11 | Concluir captura de tela | Alta | ✅ | C11, C12 |
+| 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ⬜ | C05 |
+| 12 | Listar registros realizados | Alta | 🟡 Faltam título e data/hora de fim (C-15) | C14 |
+| 13 | Visualizar detalhes do registro | Alta | 🟡 Faltam título, início/fim, nº de imagens e vídeos e usuário responsável (C-15) | C14, C12 |
+| 14 | Gerar relatório do registro (PDF) | Alta | ⬜ | C15 |
+| 15 | Gerar arquivo zip do registro | Alta | ⬜ | C16 |
+
+**Resumo:** os 5 requisitos dos 30% foram entregues, mas, comparando com o Apêndice A, os **REQ 08, 12 e 13 têm campos faltando**. Isso é corrigido pelo item **C-15** da sprint de correções. Depois dele, ficam completos os REQ 01, 03, 08 (tela), 11 (captura), 12 e 13; o REQ 04 fica parcial; os demais não foram iniciados.
 
 ### 1.2 Requisitos novos (`Docs/novos_requisitos.md`) e decisão da equipe
 
@@ -57,12 +61,13 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 
 | # | Pergunta | Sugestão |
 |---|---|---|
-| Q1 | Quantos créditos cada captura consome? (A arquitetura não define) | 1 crédito por captura de tela, até existirem os pacotes |
+| Q1 | Quantos créditos cada captura consome? (Nem a arquitetura nem o documento de requisitos definem; o Apêndice A só traz a quantidade e o valor de cada pacote) | 1 crédito por captura de tela, até existirem os pacotes |
 | Q2 | Nomes dos papéis | Administrador, Membro registrador, Membro consulta |
 | Q3 | O que acontece com os usuários atuais? | Cada um ganha uma **organização pessoal** e vira administrador dela |
 | Q4 | Sem pagamento (REQ 05 e 06 ficam no roteiro), como os créditos entram na carteira no piloto? | O administrador concede créditos manualmente, e cada concessão vira um lançamento |
 | Q5 | Compartilhar evidência com um **membro** ou com a **organização inteira**? | Com membros específicos; "toda a organização" como opção |
-| Q6 | O registro pertence ao usuário ou à organização? | À organização, guardando também quem capturou |
+| Q6 | O registro pertence ao usuário ou à organização? | À organização, guardando também quem capturou (é o "usuário responsável pelo registro" do Apêndice A) |
+| Q7 | A organização (N1) é o mesmo que o cadastro de **empresas** previsto em D1 ("empresas depois")? | Não: organização é um grupo de usuários; o cadastro de empresa como tipo de usuário continua para uma versão futura |
 
 ## 4. Backlog da sprint
 
@@ -133,6 +138,7 @@ Regras:
 - **Todas** as consultas de registros filtram por `organization_id` do token.
 - A regra "só o dono" (D02) passa a ser "**membro da organização dona, ou alguém com quem o registro foi compartilhado**".
 - Um registro de outra organização continua respondendo 404.
+- Os detalhes passam a mostrar o **usuário responsável pelo registro** (Apêndice A), ou seja, quem capturou, já que outros membros também veem o registro.
 - **Aceite:** testes automatizados com duas organizações provam que uma nunca vê, lista ou baixa os dados da outra.
 
 ### E-06 — Carteira de créditos por organização
@@ -216,9 +222,9 @@ Em ordem de dependência:
 | # | Entrega | Requisitos | Componentes | Observação |
 |---|---|---|---|---|
 | R1 | Filas e captura assíncrona (Redis + BullMQ), com status em tempo real no Portal | — | C10, C11, C18, C01 | Hoje a requisição fica presa até 30 s. É pré-requisito de R2, R3, R5 e R6 |
-| R2 | E-mails por fila (Mailpit em desenvolvimento) | 02, 07, 10, 11 (e-mail) | C04, C05 | ADR 8: sem anexos, só link de acesso |
-| R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Usa o manifesto (C-09). Campos do relatório no Apêndice A do documento de requisitos (`Docs/veridit-req.pdf`, local) |
-| R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06, 07 | C06, C07, C08 | Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
+| R2 | E-mails por fila (Mailpit em desenvolvimento) | 02, 07, 10, 11 (e-mail) | C04, C05 | ADR 8: sem anexos, só link de acesso. REQ 02 tem prioridade **média**; os e-mails de confirmação (07, 10, 11) são **alta** |
+| R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Campos do relatório pelo Apêndice A: título, id do relatório, usuário, CPF, id do registro, início, fim, duração, imagens capturadas, site da imagem, URL navegada, nome e tamanho do arquivo. O ZIP traz os arquivos capturados, mais o manifesto (C-09) e o relatório (C16) |
+| R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06, 07 | C06, C07, C08 | Pelo Apêndice A, o pacote tem nome, quantidade, valor por crédito e benefícios; a compra pede nome, e-mail, telefone, CPF e endereço completo. O PIX "pela plataforma" exibe o QR Code ou o código. Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
 | R5 | Gravação de vídeo | 09, 10 | C11, C12 | `VideoCaptureStrategy` (princípio O) e hash por partes (ADR 7) |
 | R6 | Navegador remoto controlado pelo usuário | — | C10, C11 | D01; o C10 da arquitetura já prevê repassar a tela e os cliques |
 | R7 | Armazenamento em nuvem e URLs temporárias | 08–11, 15 | C13 | `CloudStorageProvider` via `IStorageProvider` (princípio L) |
