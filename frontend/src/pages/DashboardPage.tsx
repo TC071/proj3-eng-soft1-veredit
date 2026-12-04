@@ -631,7 +631,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                       <td style={{ padding: '1rem 1.25rem', color: '#4b5563', whiteSpace: 'nowrap' }}>
                         {formatUtc(rec.finishedAt)}
                       </td>
-                      <td style={{ padding: '1rem 1.25rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                         <span style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -643,7 +643,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                           {rec.status === 'COMPLETED' ? '● Concluído' : rec.status === 'FAILED' ? '● Falhou' : '● Em andamento'}
                         </span>
                       </td>
-                      <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: 600, color: '#000000' }}>
+                      <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: 600, color: '#000000', whiteSpace: 'nowrap' }}>
                         Ver detalhes →
                       </td>
                     </tr>
