@@ -84,6 +84,30 @@ export class PostgresRecordRepository implements IRecordRepository {
     return res.rows.map((row) => this.mapToDomain(row));
   }
 
+  /**
+   * C-13: atualiza só o título e a chave internalReference de `metadata`, com operadores JSONB,
+   * para não sobrescrever as outras chaves nem as colunas da prova (status, arquivo, hash).
+   */
+  public async updateAnnotations(
+    recordId: string,
+    annotations: { title?: string; internalReference?: string }
+  ): Promise<void> {
+    await this.pool.query(
+      `UPDATE registros.evidence_records SET
+        title = $2,
+        metadata = NULLIF(
+          CASE WHEN $3::text IS NULL
+            THEN COALESCE(metadata, '{}'::jsonb) - 'internalReference'
+            ELSE COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('internalReference', $3::text)
+          END,
+          '{}'::jsonb
+        ),
+        updated_at = NOW()
+      WHERE id = $1`,
+      [recordId, annotations.title || null, annotations.internalReference || null]
+    );
+  }
+
   private mapToDomain(row: any): EvidenceRecord {
     return new EvidenceRecord({
       id: row.id,

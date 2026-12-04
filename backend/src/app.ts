@@ -20,6 +20,7 @@ import { PostgresRecordRepository } from './modules/records/infra/PostgresRecord
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
+import { UpdateRecordAnnotationsUseCase } from './modules/records/usecases/UpdateRecordAnnotationsUseCase';
 import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
@@ -75,7 +76,8 @@ export function createApp() {
     captureEvidenceUseCase,
     getRecordDetailsUseCase,
     recordRepository,
-    storageProvider
+    storageProvider,
+    new UpdateRecordAnnotationsUseCase(recordRepository)
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, tokenService));

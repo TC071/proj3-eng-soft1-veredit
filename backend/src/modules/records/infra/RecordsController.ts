@@ -6,6 +6,9 @@ import { GetRecordDetailsUseCase } from '../usecases/GetRecordDetailsUseCase';
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { IStorageProvider } from '../domain/IStorageProvider';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { UpdateRecordAnnotationsUseCase } from '../usecases/UpdateRecordAnnotationsUseCase';
+import { RecordValidationError } from '../domain/RecordValidationError';
+import { RecordBusyError } from '../domain/RecordBusyError';
 
 export class RecordsController {
   constructor(
@@ -13,7 +16,8 @@ export class RecordsController {
     private readonly captureEvidenceUseCase: CaptureEvidenceUseCase,
     private readonly getRecordDetailsUseCase: GetRecordDetailsUseCase,
     private readonly recordRepository: IRecordRepository,
-    private readonly storageProvider: IStorageProvider
+    private readonly storageProvider: IStorageProvider,
+    private readonly updateRecordAnnotationsUseCase: UpdateRecordAnnotationsUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -51,6 +55,33 @@ export class RecordsController {
     } catch (err: any) {
       const status = err instanceof RecordNotFoundError ? 404 : 500;
       res.status(status).json({ error: err.message });
+    }
+  };
+
+  // C-13: editar título e referência interna (anotações fora do hash)
+  public updateAnnotations = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const { recordId } = req.params;
+      const userId = req.user!.userId;
+      const { title, internalReference } = req.body ?? {};
+      const record = await this.updateRecordAnnotationsUseCase.execute({
+        recordId,
+        userId,
+        title,
+        internalReference,
+      });
+
+      res.status(200).json({ message: 'Registro atualizado com sucesso.', record });
+    } catch (err: any) {
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else if (err instanceof RecordValidationError) {
+        res.status(400).json({ error: err.message });
+      } else if (err instanceof RecordBusyError) {
+        res.status(409).json({ error: err.message });
+      } else {
+        res.status(500).json({ error: 'Erro ao atualizar o registro.' });
+      }
     }
   };
 

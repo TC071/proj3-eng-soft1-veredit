@@ -63,6 +63,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const [evidenceError, setEvidenceError] = useState('');
   const [recordsError, setRecordsError] = useState('');
   const [detailsError, setDetailsError] = useState('');
+  // C-13: edição do título e da referência interna na tela de detalhes
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editReference, setEditReference] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
 
   const fetchRecords = async () => {
     try {
@@ -149,6 +155,42 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     } catch (err: any) {
       // Inclui registro inexistente ou de outro usuário (o backend responde 404 nos dois casos)
       setDetailsError(err.message || 'Não foi possível carregar o registro.');
+    }
+  };
+
+  const startEditing = () => {
+    if (!selectedRecord) return;
+    setEditTitle(selectedRecord.record.title || '');
+    setEditReference(selectedRecord.record.internalReference || '');
+    setEditError('');
+    setEditing(true);
+  };
+
+  // C-13: PATCH só altera título e referência; nenhum dos dois entra no hash, então a prova não muda
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRecord || !editTitle.trim()) return;
+
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      const res = await apiRequest(`/records/${selectedRecord.record.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: editTitle, internalReference: editReference }),
+      });
+      setSelectedRecord({
+        ...selectedRecord,
+        record: {
+          ...selectedRecord.record,
+          title: res.record.title,
+          internalReference: res.record.internalReference,
+        },
+      });
+      setEditing(false);
+    } catch (err: any) {
+      setEditError(err.message || 'Não foi possível salvar as alterações.');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -277,13 +319,80 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </span>
               </div>
 
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280', marginBottom: '0.35rem' }}>
-                Registro Nº {selectedRecord.record.id.substring(0, 8)}
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem', marginBottom: '0.35rem' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280' }}>
+                  Registro Nº {selectedRecord.record.id.substring(0, 8)}
+                </span>
+                {!editing && (
+                  <button
+                    type="button"
+                    onClick={startEditing}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#111827', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
+                  >
+                    Editar título e referência
+                  </button>
+                )}
               </div>
 
-              <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: selectedRecord.record.title ? '#000000' : '#9ca3af', fontStyle: selectedRecord.record.title ? 'normal' : 'italic', marginBottom: '0.5rem', overflowWrap: 'anywhere' }}>
-                {selectedRecord.record.title || UNTITLED}
-              </h1>
+              {editing ? (
+                <form onSubmit={handleSaveEdit} style={{ border: '1px solid #111827', padding: '1.25rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  {editError && (
+                    <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.6rem 0.85rem', borderLeft: '3px solid #991b1b', fontSize: '0.85rem' }}>
+                      {editError}
+                    </div>
+                  )}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.35rem', color: '#111827', textTransform: 'uppercase' }}>
+                      Título do registro
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={editTitle}
+                      maxLength={200}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.35rem', color: '#111827', textTransform: 'uppercase' }}>
+                      Referência interna (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={editReference}
+                      maxLength={120}
+                      onChange={(e) => setEditReference(e.target.value)}
+                      style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #d1d5db', backgroundColor: 'transparent', color: '#000000', fontSize: '0.9rem', outline: 'none' }}
+                    />
+                  </div>
+                  <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>
+                    O título e a referência não fazem parte da prova: alterá-los não muda a imagem nem o hash SHA-256.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    <button
+                      type="submit"
+                      disabled={savingEdit}
+                      style={{ padding: '0.6rem 1.2rem', backgroundColor: '#111827', border: '1px solid #111827', color: '#ffffff', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer', opacity: savingEdit ? 0.7 : 1 }}
+                    >
+                      {savingEdit ? 'Salvando...' : 'Salvar'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingEdit}
+                      onClick={() => setEditing(false)}
+                      style={{ padding: '0.6rem 1.2rem', backgroundColor: '#ffffff', border: '1px solid #111827', color: '#111827', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer' }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: selectedRecord.record.title ? '#000000' : '#9ca3af', fontStyle: selectedRecord.record.title ? 'normal' : 'italic', marginBottom: '0.5rem', overflowWrap: 'anywhere' }}>
+                  {selectedRecord.record.title || UNTITLED}
+                </h1>
+              )}
 
               <div style={{ fontSize: '0.95rem', color: '#4b5563', marginBottom: selectedRecord.record.internalReference ? '0.75rem' : '2rem', wordBreak: 'break-all' }}>
                 {selectedRecord.record.targetUrl}
