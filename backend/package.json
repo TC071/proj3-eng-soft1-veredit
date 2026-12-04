@@ -7,6 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "migrate": "tsx src/database/migrate.ts",
     "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql"
   },
@@ -17,6 +19,7 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "node-pg-migrate": "^7.9.1",
+    "nodemailer": "^10.6.3",
     "pg": "^8.12.0",
     "puppeteer": "^22.14.0",
     "uuid": "^10.0.0",
@@ -31,6 +34,7 @@
     "@types/pg": "^8.11.6",
     "@types/uuid": "^10.0.0",
     "tsx": "^4.16.2",
-    "typescript": "^5.5.3"
+    "typescript": "^5.5.3",
+    "vitest": "^3.2.7"
   }
 }
