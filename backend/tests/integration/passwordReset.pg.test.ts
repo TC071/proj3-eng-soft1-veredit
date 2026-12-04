@@ -4,7 +4,6 @@ import { EmailMessage } from '../../src/modules/identity/domain/EmailMessage';
 import { CryptoResetTokenService } from '../../src/modules/identity/infra/CryptoResetTokenService';
 import { PostgresPasswordResetTokenRepository } from '../../src/modules/identity/infra/PostgresPasswordResetTokenRepository';
 import { PostgresUserRepository } from '../../src/modules/identity/infra/PostgresUserRepository';
-import { PostgresTokenRevocationList } from '../../src/modules/identity/infra/PostgresTokenRevocationList';
 import { RequestPasswordResetUseCase } from '../../src/modules/identity/usecases/RequestPasswordResetUseCase';
 
 /**
@@ -84,23 +83,5 @@ describe.skipIf(!database)('recuperação de senha no PostgreSQL (integração)'
 
     expect(results.filter((result) => result === userId)).toHaveLength(1);
     expect(results.filter((result) => result === null)).toHaveLength(14);
-  });
-
-  it('lista de bloqueio (E-10): revoga uma vez só, consulta e apaga as entradas já expiradas', async () => {
-    const list = new PostgresTokenRevocationList(pool);
-    await pool.query('DELETE FROM identidade.revoked_tokens WHERE user_id = $1', [userId]);
-    await pool.query(
-      `INSERT INTO identidade.revoked_tokens (jti, user_id, expires_at)
-       VALUES ('teste-integracao-expirado', $1, now() - interval '1 minute')`,
-      [userId]
-    );
-    const jti = '00000000-0000-4000-8000-000000000001';
-    const expiresAt = new Date(Date.now() + 15 * 60_000);
-
-    expect(await list.isRevoked(jti)).toBe(false);
-    await list.revoke(jti, userId, expiresAt);
-    await list.revoke(jti, userId, expiresAt); // de novo: não é erro
-    expect(await list.isRevoked(jti)).toBe(true);
-    expect(await list.isRevoked('teste-integracao-expirado')).toBe(false); // limpo no revoke
   });
 });

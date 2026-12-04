@@ -87,11 +87,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * local. A sessão local é apagada mesmo se a API falhar: o usuário pediu para sair.
    */
   const logout = useCallback(async (): Promise<void> => {
+    // Espera a API no máximo 3 s: com o backend travado, o "Sair" não pode ficar sem resposta
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 3000);
     try {
-      await apiRequest('/identity/logout', { method: 'POST' });
+      await apiRequest('/identity/logout', { method: 'POST', signal: controller.signal });
     } catch {
-      // Token já inválido ou API fora do ar: o token expira sozinho em até 15 min
+      // Token já inválido, API fora do ar ou demora: o token expira sozinho
     } finally {
+      window.clearTimeout(timeout);
       clearSession();
     }
   }, [clearSession]);

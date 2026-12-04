@@ -60,9 +60,9 @@
 | [D50](#d50--token-fora-da-barra-de-endereço-antes-de-a-página-aparecer) | Token fora da barra de endereço antes de a página aparecer | Segurança / Frontend | Implementada | PR #22 (E-12) |
 | [D51](#d51--comportamento-das-telas-de-recuperação) | Comportamento das telas de recuperação | Frontend | Implementada | PR #22 (E-12) |
 | [D52](#d52--prs-empilhados-trocar-a-base-antes-do-merge) | PRs empilhados: trocar a base antes do merge | Processo | Adotada | PRs #25, #27 |
-| [D53](#d53--lista-de-bloqueio-de-tokens-no-postgres) | Lista de bloqueio de tokens no Postgres | Segurança / Arquitetura | Implementada | PR do E-10 |
-| [D54](#d54--tokens-sem-jti-são-recusados) | Tokens sem `jti` são recusados | Segurança | Implementada | PR do E-10 |
-| [D55](#d55--sair-revoga-na-api-e-limpa-o-navegador-mesmo-se-a-api-falhar) | "Sair" revoga na API e limpa o navegador mesmo se a API falhar | Frontend | Implementada | PR do E-10 |
+| [D53](#d53--lista-de-bloqueio-de-tokens-no-postgres) | Lista de bloqueio de tokens no Postgres | Segurança / Arquitetura | Implementada | PR #28 (E-10) |
+| [D54](#d54--tokens-sem-jti-são-recusados) | Tokens sem `jti` são recusados | Segurança | Implementada | PR #28 (E-10) |
+| [D55](#d55--sair-revoga-na-api-e-limpa-o-navegador-mesmo-se-a-api-falhar) | "Sair" revoga na API e limpa o navegador mesmo se a API falhar | Frontend | Implementada | PR #28 (E-10) |
 
 ---
 
@@ -800,7 +800,8 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - `POST /api/identity/logout` coloca o `jti` do token da própria requisição na tabela `identidade.revoked_tokens` até ele expirar, e responde 204;
   - o validador (C17) passa a conferir, além da assinatura, se o token não está na lista. É uma consulta por chave primária a cada requisição autenticada;
   - se a lista não puder ser consultada, a requisição é **recusada com 503**: na dúvida, um token revogado não passa;
-  - a cada revogação, as entradas de tokens já expirados são apagadas.
+  - a cada revogação, as entradas de tokens expirados há mais de 5 min são apagadas. A folga cobre a diferença entre o relógio do banco e o do Node, e uma falha na limpeza não desfaz a revogação;
+  - a tabela **não tem chave estrangeira para `users`**. Com `ON DELETE CASCADE`, apagar o usuário apagaria as revogações e reativaria os tokens dele; sem cascata, o logout de um usuário já apagado daria erro (achado da revisão do PR #28).
 - **Alternativas rejeitadas:**
   - **Redis**, como prevê a arquitetura: ainda não está no compose (R1). A interface `ITokenRevocationList` permite trocar depois, sem mudar o middleware;
   - **lista em memória:** zeraria ao reiniciar e não seria dividida entre réplicas;
@@ -822,6 +823,6 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:**
   - o botão "Sair" chama `POST /identity/logout`, **espera a resposta** e só então apaga a sessão local e vai para o login;
-  - se a chamada falhar (API fora do ar ou token já inválido), a sessão local é apagada assim mesmo, porque o usuário pediu para sair;
+  - se a chamada falhar ou demorar mais de **3 s** (API fora do ar, travada ou token já inválido), a sessão local é apagada assim mesmo, porque o usuário pediu para sair;
   - quando a sessão expira sozinha (a API recusou o token), só o navegador é limpo, porque não há o que revogar.
 - **Por que esperar:** indo para `/login` antes de apagar a sessão, a tela de login ainda veria o usuário logado e o mandaria de volta para `/capturar`.

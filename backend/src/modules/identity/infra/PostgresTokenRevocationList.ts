@@ -12,8 +12,16 @@ export class PostgresTokenRevocationList implements ITokenRevocationList {
        ON CONFLICT (jti) DO NOTHING`,
       [jti, userId, expiresAt]
     );
-    // Limpeza oportunista: entradas de tokens que já expirariam de qualquer forma não servem mais
-    await this.pool.query('DELETE FROM identidade.revoked_tokens WHERE expires_at < now()');
+    // Limpeza oportunista das entradas de tokens já expirados. A folga de 5 min cobre diferença
+    // entre o relógio do banco e o do Node (que confere o exp do JWT). Uma falha aqui não
+    // desfaz a revogação, que já foi gravada: só vai para o log.
+    try {
+      await this.pool.query(
+        "DELETE FROM identidade.revoked_tokens WHERE expires_at < now() - interval '5 minutes'"
+      );
+    } catch (err: any) {
+      console.error('Erro ao limpar a lista de bloqueio de tokens:', err?.message ?? err);
+    }
   }
 
   public async isRevoked(jti: string): Promise<boolean> {
