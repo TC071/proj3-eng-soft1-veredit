@@ -1,6 +1,6 @@
 # Registro de Decisões — Veridit
 
-> Última atualização: 03/12/2026
+> Última atualização: 04/12/2026
 >
 > Este documento reúne as decisões técnicas tomadas durante a implementação, com o contexto, as alternativas avaliadas e as consequências de cada uma. Ele **complementa** as ADRs da arquitetura de referência (`Referência_Arquitetura_Veredit.pdf`) e a lista atualizada (`ADRs Atualizadas.md`), sem substituí-las. Decisões que alteram ou criam ADRs precisam ser **aprovadas presencialmente em sala**.
 
@@ -21,6 +21,14 @@
 | [D11](#d11--escopo-da-sprint-de-novos-requisitos) | Escopo da sprint de novos requisitos | Escopo | Adotada (registrada pela equipe) | PR #3 |
 | [D12](#d12--ambiente-de-desenvolvimento-local) | Ambiente de desenvolvimento local | Ambiente | Adotada | — |
 | [D13](#d13--fluxo-de-trabalho-no-git) | Fluxo de trabalho no Git | Processo | Adotada | — |
+| [D14](#d14--migrações-com-node-pg-migrate-em-sql) | Migrações com node-pg-migrate, em SQL | Dados | Em revisão | PR #9 (C-05) |
+| [D15](#d15--migração-inicial-idempotente-convivendo-com-o-initsql) | Migração inicial idempotente, convivendo com o `init.sql` | Dados | Em revisão | PR #9 (C-05) |
+| [D16](#d16--título-início-e-fim-em-colunas-próprias) | Título, início e fim em colunas próprias | Dados | Em revisão | PR #11 (C-15) |
+| [D17](#d17--início-e-fim-definidos-pela-captura-registros-antigos-sem-valor) | Início e fim definidos pela captura; registros antigos sem valor | Dados | Em revisão | PR #11 (C-15) |
+| [D18](#d18--usuário-responsável-por-uma-porta-do-módulo-de-registros) | Usuário responsável por uma porta do módulo de registros | Código / Arquitetura | Em revisão | PR #11 (C-15) |
+| [D19](#d19--contagem-de-imagens-e-vídeos-calculada-sem-coluna) | Contagem de imagens e vídeos calculada, sem coluna | Dados | Em revisão | PR #11 (C-15) |
+| [D20](#d20--edição-só-de-título-e-referência-só-pelo-dono-sem-tocar-na-prova) | Edição só de título e referência, só pelo dono, sem tocar na prova | Segurança / Dados | Em revisão | PR #13 (C-13) |
+| [D21](#d21--formato-dos-erros-de-validação-com-zod) | Formato dos erros de validação com zod | API | Em revisão | PR #14 (C-03) |
 
 ---
 
@@ -178,3 +186,130 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - Mensagens de commit no padrão *conventional commits*, em português.
 - **Sem a linha `Co-Authored-By: Claude`** nas mensagens de commit nem o rodapé "Generated with Claude Code" nos PRs. Em 01/12/2026, o histórico da `master` foi reescrito (force push) para remover essa linha de 4 commits. O código não mudou, só as mensagens e os hashes.
 - Quando um PR depende de outro ainda aberto, a branch nova parte da branch do PR anterior, para evitar conflitos.
+
+---
+
+## D14 — Migrações com node-pg-migrate, em SQL
+
+**Status:** em revisão (PR #9, item C-05 da sprint de correções).
+
+- **Contexto:** o `init.sql` só roda na primeira subida do banco; colunas e tabelas novas não chegavam a quem já tinha o banco criado. Isso bloqueava a sprint de evolução.
+- **Decisão:**
+  - `node-pg-migrate` 7.x, com migrações em arquivos **SQL** (`-- Up Migration` / `-- Down Migration`) em `backend/migrations/`;
+  - script `npm run migrate` (`src/database/migrate.ts`), que usa as mesmas variáveis `POSTGRES_*` do backend;
+  - o controle das migrações aplicadas fica na tabela `public.pgmigrations`, e cada migração roda numa transação.
+- **Alternativas rejeitadas:**
+  - node-pg-migrate 9.x: só ESM e exige Node ≥ 20.11, enquanto a `master` ainda tinha Dockerfile com Node 18;
+  - Knex, Prisma ou TypeORM: trariam um query builder ou ORM que o projeto não usa (ele usa `pg` direto);
+  - migrações em JS/TS: SQL puro é mais legível e reaproveita o `init.sql` sem tradução.
+- **Consequências:**
+  - depois de cada merge com migração nova, é preciso rodar `npm run migrate`;
+  - **falta** rodar as migrações na subida do container. O `backend/Dockerfile` também precisa passar a copiar `migrations/`.
+
+## D15 — Migração inicial idempotente, convivendo com o `init.sql`
+
+**Status:** em revisão (PR #9, C-05).
+
+- **Contexto:** já existem bancos criados pelo `init.sql`, com dados, e o `docker-compose.yml` ainda monta esse arquivo.
+- **Decisão:**
+  - a migração inicial é o `init.sql` com `IF NOT EXISTS` em tudo. Num banco vazio ela cria o esquema; num banco existente não muda nada e só fica registrada como aplicada;
+  - o `init.sql` continua no compose, com um aviso de que não deve mais receber mudanças, até o container rodar as migrações sozinho;
+  - desfazer a migração inicial é **recusado**, porque apagaria usuários e provas.
+- **Alternativas rejeitadas:**
+  - apagar o `init.sql` agora: o compose montaria um caminho inexistente e um banco novo ficaria sem tabelas;
+  - marcar a migração como aplicada à mão (`--fake`) nos bancos existentes: exigiria um passo manual diferente para cada caso;
+  - desfazer com `DROP SCHEMA … CASCADE`: arrisca perder dados.
+- **Consequências:** a migração inicial e o `init.sql` repetem o mesmo conteúdo por um tempo. Se alguém alterou o esquema à mão, o `IF NOT EXISTS` não corrige.
+- **Como foi verificado:** num banco vazio e numa cópia do banco de desenvolvimento, o esquema final ficou idêntico, e os dados da cópia ficaram iguais antes e depois.
+
+## D16 — Título, início e fim em colunas próprias
+
+**Status:** em revisão (PR #11, C-15).
+
+- **Contexto:** o Apêndice A do documento de requisitos exige título e data/hora de início e fim nos REQ 08, 12 e 13. A D09 guardou a referência interna em `metadata` porque ainda não havia migrações; a D14 resolveu isso.
+- **Decisão:** colunas `title VARCHAR(200)`, `started_at` e `finished_at` (`TIMESTAMPTZ`), criadas por migração. A referência interna continua em `metadata`. O título é **obrigatório** na criação e **não entra no hash**.
+- **Alternativa rejeitada:** guardar tudo em `metadata`. São campos obrigatórios, exibidos e ordenáveis na listagem, e o banco não garantiria tipo nem tamanho.
+- **Consequência:** colunas próprias e `metadata` convivem. A referência interna pode migrar para uma coluna depois.
+
+## D17 — Início e fim definidos pela captura; registros antigos sem valor
+
+**Status:** em revisão (PR #11, C-15).
+
+- **Contexto:** já existiam `created_at` (criação do registro) e `captured_at` (momento do print), mas o Apêndice A pede o início e o fim do registro.
+- **Decisão:**
+  - `started_at` é preenchido quando a captura **começa** (status `CAPTURING`);
+  - `finished_at` é preenchido quando ela **termina**, com sucesso ou falha;
+  - recapturar zera o fim;
+  - os horários aparecem em UTC (D07);
+  - registros antigos ficam sem valor e aparecem como "—".
+- **Alternativas rejeitadas:**
+  - usar `created_at` como início: é a criação do registro, não a captura, e os dois momentos podem ficar distantes;
+  - preencher os registros antigos com `created_at`/`updated_at`: o início seria aproximado, e numa prova não se apresenta horário estimado como se fosse auditado.
+- **Consequência:** os registros anteriores ao C-15 ficam permanentemente sem início e fim.
+
+## D18 — Usuário responsável por uma porta do módulo de registros
+
+**Status:** em revisão (PR #11, C-15).
+
+- **Contexto:** os detalhes precisam do nome do usuário responsável (Apêndice A), que está em `identidade.users`. A ADR 4 isola os esquemas por serviço.
+- **Decisão:**
+  - o domínio de registros define a interface `IUserDirectory` (`findUserName`);
+  - o adaptador `IdentityUserDirectory` usa o `IUserRepository` do módulo de identidade, ligado no `app.ts`;
+  - a resposta traz `responsibleUser: { id, name }`; se o usuário não existir mais, a tela mostra "Usuário removido".
+- **Alternativas rejeitadas:**
+  - JOIN com `identidade.users` no repositório de registros: quebra o isolamento por esquema da ADR 4;
+  - pegar o nome do JWT: o token não tem o nome e, com o compartilhamento previsto (D11), quem vê o registro pode não ser o dono.
+- **Consequências:** uma consulta a mais nos detalhes. Se os serviços forem separados (ADR 1), só o adaptador muda. Também segue o princípio D do SOLID.
+
+## D19 — Contagem de imagens e vídeos calculada, sem coluna
+
+**Status:** em revisão (PR #11, C-15).
+
+- **Decisão:** a contagem exibida nos detalhes ("informações dos dados" do Apêndice A) é **calculada** no caso de uso:
+  - 1 imagem quando a captura concluiu, tem arquivo e é do tipo `SCREENSHOT`;
+  - 1 vídeo quando o tipo é `VIDEO`;
+  - 0 nos outros casos.
+- **Alternativa rejeitada:** guardar a contagem numa coluna. Hoje cada registro gera no máximo um arquivo, então a coluna seria redundante.
+- **Consequência:** quando um registro puder ter vários arquivos (vídeo, ZIP), o cálculo muda.
+
+## D20 — Edição só de título e referência, só pelo dono, sem tocar na prova
+
+**Status:** em revisão (PR #13, C-13).
+
+- **Contexto:** registros antigos ficaram sem título (C-15) ou sem referência (antes do PR #6). Os dois campos estão fora do hash.
+- **Decisão:**
+  - `PATCH /api/records/:id`, só para o dono, com a regra no caso de uso. Registro de outro usuário responde **404**, como na D02;
+  - campo ausente mantém o valor; o título não pode ficar vazio; referência vazia ou nula remove a referência;
+  - o repositório tem um método próprio, `updateAnnotations`, que altera **só** o título e a chave `internalReference` da `metadata`, preservando as demais chaves;
+  - registro em captura (`CAPTURING`) responde **409**.
+- **Alternativas rejeitadas:**
+  - reaproveitar o `update()` completo: regravaria status, arquivo e hash a partir de uma cópia antiga e poderia desfazer a ligação com a evidência se a captura terminasse no meio. Também apagaria outras chaves da `metadata`, como o código HTTP e o manifesto (C-02 e C-09);
+  - responder 403 a terceiros: revelaria que o registro existe;
+  - permitir edição durante a captura: o fim da captura desfaria a edição.
+- **Consequências:** `updated_at` passa a mudar também na edição; o horário de fim da captura é o `finished_at` (D17). Ainda não há histórico das edições, o que pode virar uma trilha de auditoria no futuro.
+
+## D21 — Formato dos erros de validação com zod
+
+**Status:** em revisão (PR #14, C-03).
+
+- **Contexto:** a API não validava as entradas. O cadastro sem `role` devolvia o erro cru do Postgres. O `zod` já era dependência, mas não era usado, e gera mensagens em inglês.
+- **Decisão:**
+  - um middleware `validateBody(schema)` nas rotas, que substitui o corpo da requisição pelos dados validados e normalizados (com `trim`);
+  - resposta **400** no formato `{ error, fields }`: `error` junta as mensagens (o frontend já mostra esse campo) e `fields` traz a primeira mensagem de cada campo;
+  - mensagens em português nos esquemas, mais um mapa de erros global em português para os demais casos;
+  - o `PATCH` do C-13 recusa campos extras;
+  - erros do Postgres viram uma mensagem genérica (500) e vão para o log. Violação de unicidade no cadastro vira 400. JSON malformado vira 400, por um tratador de erros no `app.ts`.
+  - os casos de uso continuam validando as regras de domínio, com os mesmos limites.
+- **Alternativas rejeitadas:**
+  - validar dentro de cada controller: duplicaria código, e o `RecordsController` está sendo alterado por outros PRs;
+  - devolver só um texto em `error`: o frontend não conseguiria marcar o campo com problema;
+  - passar o mapa de erros em cada validação: no zod 3.25, isso anula as mensagens definidas nos esquemas.
+- **Consequências:**
+  - o mapa de erros global vale para qualquer uso do zod no processo;
+  - os limites ficam definidos em dois lugares (zod e domínio), com os mesmos valores;
+  - cadastro sem `role` passa a dar 400 em vez de usar um padrão, porque o tipo de conta tem consequências (OAB);
+  - senha de 8 a 72 caracteres só no cadastro: contas antigas com senha curta continuam conseguindo entrar;
+  - CPF validado só no formato (11 dígitos, com ou sem pontuação), sem dígito verificador, porque as contas de teste usam CPFs fictícios;
+  - `captureType` aceita só `SCREENSHOT` até existir a captura de vídeo.
+- **Pendência:** a rota de captura ainda devolve a mensagem crua da falha de captura; fica com o C-02.
+
