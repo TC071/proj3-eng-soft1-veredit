@@ -138,14 +138,15 @@ export const Navbar: React.FC = () => {
             margin: '0 auto',
             padding: '0.5rem 2rem',
             display: 'flex',
-            justifyContent: 'space-between',
+            // Sem o saldo, os dados do usuário ficam à direita, onde já estavam.
+            // Com a carteira (E-06), voltar para 'space-between'.
+            justifyContent: 'flex-end',
             alignItems: 'center',
             flexWrap: 'wrap',
             gap: '0.25rem 1.5rem'
           }}>
-            <div>
-              Saldo: <strong style={{ color: '#000000' }}>12 créditos</strong>
-            </div>
+            {/* C-11: o saldo de créditos fica oculto até existir a carteira (E-06 da sprint de
+                evolução). Antes era um valor fixo ("12 créditos") que não vinha do backend. */}
             <div>
               {user?.role === 'lawyer' ? 'Dr(a). ' : ''}
               <strong style={{ color: '#000000' }}>{user?.name}</strong> ·{' '}

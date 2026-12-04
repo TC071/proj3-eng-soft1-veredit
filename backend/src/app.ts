@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import { pool } from './config/database';
 import { env } from './config/env';
@@ -17,9 +17,12 @@ import { Sha256IntegrityHasher } from './modules/records/infra/Sha256IntegrityHa
 import { LocalStorageProvider } from './modules/records/infra/LocalStorageProvider';
 import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
+import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrlPolicy';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
+import { UpdateRecordAnnotationsUseCase } from './modules/records/usecases/UpdateRecordAnnotationsUseCase';
+import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
@@ -52,20 +55,23 @@ export function createApp() {
   // ==========================================
   const integrityHasher = new Sha256IntegrityHasher();
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
-  const captureStrategy = new ScreenshotCaptureStrategy();
+  const targetUrlPolicy = new PublicNetworkUrlPolicy();
+  const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
   const recordRepository = new PostgresRecordRepository(pool);
 
-  const createRecordUseCase = new CreateRecordUseCase(recordRepository);
+  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
     captureStrategy,
     integrityHasher,
-    storageProvider
+    storageProvider,
+    targetUrlPolicy
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
     storageProvider,
-    integrityHasher
+    integrityHasher,
+    new IdentityUserDirectory(userRepository)
   );
 
   const recordsController = new RecordsController(
@@ -73,10 +79,26 @@ export function createApp() {
     captureEvidenceUseCase,
     getRecordDetailsUseCase,
     recordRepository,
-    storageProvider
+    storageProvider,
+    new UpdateRecordAnnotationsUseCase(recordRepository)
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, tokenService));
+
+  // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
+  // padrão do Express, que mostra a pilha de chamadas
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    if (err?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'O corpo da requisição não é um JSON válido.' });
+      return;
+    }
+    if (err?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'O corpo da requisição é grande demais.' });
+      return;
+    }
+    console.error('Erro não tratado:', err);
+    res.status(500).json({ error: 'Erro interno do servidor.' });
+  });
 
   return app;
 }

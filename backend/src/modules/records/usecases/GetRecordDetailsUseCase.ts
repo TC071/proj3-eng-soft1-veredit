@@ -1,12 +1,22 @@
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { IStorageProvider } from '../domain/IStorageProvider';
 import { IIntegrityHasher } from '../domain/IIntegrityHasher';
+import { IUserDirectory } from '../domain/IUserDirectory';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { isSuccessfulHttpStatus, readCaptureInfo } from '../domain/CaptureInfo';
 
 export interface RecordDetailsResult {
   record: EvidenceRecord;
   isIntegrityValid: boolean;
+  /** D10: só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash. */
+  isEvidenceGuaranteed: boolean;
+  /** Motivo para mostrar quando a prova não é garantida. */
+  evidenceWarning?: string;
+  /** Usuário responsável pelo registro (Apêndice A, REQ 13). name é null se o usuário não existir mais. */
+  responsibleUser: { id: string; name: string | null };
+  /** Informações dos dados registrados (Apêndice A, REQ 13): arquivos de evidência guardados. */
+  evidenceSummary: { imageCount: number; videoCount: number };
 }
 
 /**
@@ -19,7 +29,8 @@ export class GetRecordDetailsUseCase {
   constructor(
     private readonly recordRepository: IRecordRepository,
     private readonly storageProvider: IStorageProvider,
-    private readonly integrityHasher: IIntegrityHasher
+    private readonly integrityHasher: IIntegrityHasher,
+    private readonly userDirectory: IUserDirectory
   ) {}
 
   public async execute(recordId: string, userId: string): Promise<RecordDetailsResult> {
@@ -38,10 +49,60 @@ export class GetRecordDetailsUseCase {
       }
     }
 
+    const { isEvidenceGuaranteed, evidenceWarning } = this.assessEvidence(record, isIntegrityValid);
+    const responsibleName = await this.userDirectory.findUserName(record.userId);
+
     return {
       record,
       isIntegrityValid,
+      isEvidenceGuaranteed,
+      evidenceWarning,
+      responsibleUser: { id: record.userId, name: responsibleName },
+      evidenceSummary: this.summarizeEvidence(record),
     };
+  }
+
+  /** Hoje cada captura gera no máximo um arquivo: um PNG (SCREENSHOT) ou, no futuro, um vídeo (VIDEO). */
+  private summarizeEvidence(record: EvidenceRecord): { imageCount: number; videoCount: number } {
+    const hasFile = record.status === 'COMPLETED' && Boolean(record.filePath);
+    return {
+      imageCount: hasFile && record.captureType === 'SCREENSHOT' ? 1 : 0,
+      videoCount: hasFile && record.captureType === 'VIDEO' ? 1 : 0,
+    };
+  }
+
+  private assessEvidence(
+    record: EvidenceRecord,
+    isIntegrityValid: boolean
+  ): { isEvidenceGuaranteed: boolean; evidenceWarning?: string } {
+    const capture = readCaptureInfo(record);
+
+    if (record.status === 'FAILED') {
+      return { isEvidenceGuaranteed: false, evidenceWarning: capture?.failureReason || 'A captura falhou.' };
+    }
+    if (record.status !== 'COMPLETED') {
+      return { isEvidenceGuaranteed: false, evidenceWarning: 'A captura ainda não foi concluída.' };
+    }
+    if (!isIntegrityValid) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning: 'O arquivo da evidência não foi encontrado ou não confere com o hash SHA-256 registrado.',
+      };
+    }
+    if (capture?.httpStatus === undefined) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning:
+          'Captura feita antes do registro do código HTTP: não é possível confirmar que a página respondeu sem erro.',
+      };
+    }
+    if (!isSuccessfulHttpStatus(capture.httpStatus)) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning: `A página respondeu com o código HTTP ${capture.httpStatus}, que não indica sucesso.`,
+      };
+    }
+    return { isEvidenceGuaranteed: true };
   }
 }
 
