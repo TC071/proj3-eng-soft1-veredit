@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { DatabaseError } from 'pg';
 import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
 import { CreateRecordUseCase } from '../usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from '../usecases/CaptureEvidenceUseCase';
@@ -38,6 +39,12 @@ export class RecordsController {
         record,
       });
     } catch (err: any) {
+      // C-03: erro do Postgres nunca vai para o cliente
+      if (err instanceof DatabaseError) {
+        console.error('Erro ao criar registro:', err);
+        res.status(500).json({ error: 'Não foi possível iniciar o registro.' });
+        return;
+      }
       res.status(400).json({ error: err.message });
     }
   };
@@ -93,7 +100,12 @@ export class RecordsController {
 
       res.status(200).json(result);
     } catch (err: any) {
-      res.status(404).json({ error: err.message });
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else {
+        console.error('Erro ao carregar registro:', err);
+        res.status(500).json({ error: 'Erro ao carregar o registro.' });
+      }
     }
   };
 
@@ -103,7 +115,8 @@ export class RecordsController {
       const records = await this.recordRepository.findByUserId(userId);
       res.status(200).json({ records });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      console.error('Erro ao listar registros:', err);
+      res.status(500).json({ error: 'Erro ao carregar os registros.' });
     }
   };
 
