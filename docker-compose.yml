@@ -46,6 +46,8 @@ services:
       # Recuperação de senha (REQ 02): endereço do Portal Web usado no link do e-mail e validade do link
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
+      # Número de proxies reversos na frente do backend (vazio = nenhum); ver .env.example
+      TRUST_PROXY: ${TRUST_PROXY:-}
     ports:
       - "8000:8000"
     volumes:

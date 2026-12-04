@@ -33,6 +33,8 @@ import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
 export function createApp() {
   const app = express();
+  // Proxies reversos na frente do backend (TRUST_PROXY); sem proxy, req.ip é o da conexão
+  app.set('trust proxy', env.trustProxy);
 
   app.use(cors());
   app.use(express.json());
