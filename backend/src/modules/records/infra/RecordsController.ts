@@ -19,11 +19,12 @@ export class RecordsController {
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const userId = req.user!.userId;
-      const { targetUrl, captureType, internalReference } = req.body;
+      const { targetUrl, title, captureType, internalReference } = req.body;
 
       const record = await this.createRecordUseCase.execute({
         userId,
         targetUrl,
+        title,
         captureType,
         internalReference,
       });

@@ -20,6 +20,7 @@ import { PostgresRecordRepository } from './modules/records/infra/PostgresRecord
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
+import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
@@ -65,7 +66,8 @@ export function createApp() {
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
     storageProvider,
-    integrityHasher
+    integrityHasher,
+    new IdentityUserDirectory(userRepository)
   );
 
   const recordsController = new RecordsController(
