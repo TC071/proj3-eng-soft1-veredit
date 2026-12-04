@@ -7,6 +7,16 @@ import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 /** Esquemas que não saem para a rede e podem ser carregados pela página. */
 const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:']);
 
+/** Tempos e limites da captura (C-07). */
+const NAVIGATION_TIMEOUT_MS = 30_000; // até o HTML principal chegar (DOMContentLoaded)
+const LOAD_TIMEOUT_MS = 15_000; // espera pelo evento load; se não vier, segue assim mesmo
+const NETWORK_IDLE_TIMEOUT_MS = 5_000; // espera a rede silenciar; páginas que nunca param não travam a captura
+const IMAGES_TIMEOUT_MS = 5_000; // espera as imagens que começaram a carregar na rolagem
+const SCROLL_MAX_HEIGHT_PX = 30_000; // limite para páginas com rolagem infinita
+const SCROLL_MAX_TIME_MS = 15_000;
+// Lista sem pesos: o Chrome acrescenta os q=... sozinho no cabeçalho Accept-Language
+const ACCEPT_LANGUAGE = 'pt-BR,pt,en-US,en';
+
 /** Erros de rede do Chrome traduzidos para o motivo mostrado ao usuário (D10). */
 const NAVIGATION_ERRORS: Array<[RegExp, string]> = [
   [/ERR_NAME_NOT_RESOLVED/, 'Não foi possível encontrar o endereço (falha de DNS).'],
@@ -46,12 +56,22 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
         '--disable-gpu',
+        '--lang=pt-BR',
       ],
     });
 
     try {
       const page = await browser.newPage();
       await page.setViewport({ width: 1280, height: 800 });
+      // Idioma pt-BR (C-07): cabeçalho Accept-Language, navigator.language e formatos do Intl.
+      // O User-Agent é repassado sem mudança (continua "HeadlessChrome"): o Veridit não esconde
+      // que é automatizado (D10).
+      const cdp = await page.createCDPSession();
+      await cdp.send('Network.setUserAgentOverride', {
+        userAgent: await browser.userAgent(),
+        acceptLanguage: ACCEPT_LANGUAGE,
+      });
+      await cdp.send('Emulation.setLocaleOverride', { locale: 'pt-BR' });
 
       const guard = await this.guardRequests(page);
 
@@ -69,9 +89,11 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
 
       let response: HTTPResponse | null;
       try {
+        // Não depende de a rede silenciar (networkidle2 estourava 30 s em sites que nunca param):
+        // espera só o HTML principal e, depois, o load e a rede com limites próprios
         response = await page.goto(url, {
-          waitUntil: 'networkidle2',
-          timeout: 30000,
+          waitUntil: 'domcontentloaded',
+          timeout: NAVIGATION_TIMEOUT_MS,
         });
       } catch (err) {
         // Navegação abortada pela política: devolve o motivo em vez de net::ERR_BLOCKED_BY_CLIENT
@@ -79,6 +101,8 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
         throw new Error(describeNavigationError(err));
       }
 
+      guard.throwIfBlocked();
+      await this.waitForPageToSettle(page);
       guard.throwIfBlocked();
       response = mainResponse ?? response;
 
@@ -114,6 +138,64 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
     } finally {
       await browser.close();
     }
+  }
+
+  /**
+   * Prepara a página para o print (C-07):
+   * 1. espera o evento load (até LOAD_TIMEOUT_MS);
+   * 2. rola até o fim, em passos de uma tela, para carregar imagens e blocos sob demanda (lazy loading);
+   * 3. espera a rede silenciar e as imagens terminarem, com limite: se não acontecer, captura assim mesmo;
+   * 4. volta ao topo, para o cabeçalho fixo aparecer na posição normal.
+   */
+  private async waitForPageToSettle(page: Page): Promise<void> {
+    await page
+      .waitForFunction(() => document.readyState === 'complete', { timeout: LOAD_TIMEOUT_MS })
+      .catch(() => undefined);
+
+    await page
+      .evaluate(
+        async (maxHeight: number, maxTime: number) => {
+          const started = Date.now();
+          const step = Math.max(window.innerHeight - 100, 200);
+          let position = 0;
+          while (Date.now() - started < maxTime) {
+            const pageHeight = Math.min(document.documentElement.scrollHeight, maxHeight);
+            if (position + window.innerHeight >= pageHeight) break;
+            position += step;
+            window.scrollTo(0, position);
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+        },
+        SCROLL_MAX_HEIGHT_PX,
+        SCROLL_MAX_TIME_MS
+      )
+      .catch(() => undefined); // página navegou durante a rolagem: segue com o que tem
+
+    await page.waitForNetworkIdle({ idleTime: 500, timeout: NETWORK_IDLE_TIMEOUT_MS }).catch(() => undefined);
+
+    await page
+      .evaluate(
+        (timeout: number) =>
+          Promise.race([
+            Promise.all(
+              Array.from(document.images)
+                .filter((image) => !image.complete)
+                .map(
+                  (image) =>
+                    new Promise((resolve) => {
+                      image.addEventListener('load', resolve, { once: true });
+                      image.addEventListener('error', resolve, { once: true });
+                    })
+                )
+            ),
+            new Promise((resolve) => setTimeout(resolve, timeout)),
+          ]),
+        IMAGES_TIMEOUT_MS
+      )
+      .catch(() => undefined);
+
+    await page.evaluate(() => window.scrollTo(0, 0)).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 300));
   }
 
   /**
