@@ -1,0 +1,95 @@
+import { EmailMessage } from '../../src/modules/identity/domain/EmailMessage';
+import { IEmailQueue } from '../../src/modules/identity/domain/IEmailQueue';
+import { IPasswordHasher } from '../../src/modules/identity/domain/IPasswordHasher';
+import {
+  IPasswordResetTokenRepository,
+  NewPasswordResetToken,
+} from '../../src/modules/identity/domain/IPasswordResetTokenRepository';
+import { IUserRepository } from '../../src/modules/identity/domain/IUserRepository';
+import { User } from '../../src/modules/identity/domain/User';
+
+/** Usuários em memória. */
+export class InMemoryUserRepository implements IUserRepository {
+  users: User[] = [];
+
+  async findByEmail(email: string) { return this.users.find((u) => u.email === email) ?? null; }
+  async findByCpf(cpf: string) { return this.users.find((u) => u.cpf === cpf) ?? null; }
+  async findById(id: string) { return this.users.find((u) => u.id === id) ?? null; }
+  async save(user: User) { this.users.push(user); }
+  async findByEmailIgnoringCase(email: string) {
+    const matches = this.users.filter((u) => u.email.toLowerCase() === email.toLowerCase());
+    return matches.find((u) => u.email === email) ?? matches[0] ?? null;
+  }
+  async updatePassword(userId: string, passwordHash: string) {
+    const index = this.users.findIndex((u) => u.id === userId);
+    this.users[index] = new User({ ...this.users[index], passwordHash });
+  }
+}
+
+interface StoredToken {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: number;
+  usedAt: number | null;
+  createdAt: number;
+  requestedIp?: string;
+}
+
+/** Tokens em memória, com um relógio controlado pelo teste. */
+export class InMemoryResetTokenRepository implements IPasswordResetTokenRepository {
+  tokens: StoredToken[] = [];
+  nowMs = Date.parse('2026-12-04T15:00:00Z');
+
+  advanceMinutes(minutes: number) { this.nowMs += minutes * 60_000; }
+
+  async issue(token: NewPasswordResetToken, maxPerHour: number) {
+    const recent = this.tokens.filter((t) => t.userId === token.userId && t.createdAt > this.nowMs - 60 * 60_000);
+    if (recent.length >= maxPerHour) return false;
+    await this.invalidateAllForUser(token.userId);
+    this.tokens.push({
+      id: token.id,
+      userId: token.userId,
+      tokenHash: token.tokenHash,
+      expiresAt: this.nowMs + token.ttlMinutes * 60_000,
+      usedAt: null,
+      createdAt: this.nowMs,
+      requestedIp: token.requestedIp,
+    });
+    return true;
+  }
+
+  async consume(tokenHash: string) {
+    const token = this.tokens.find((t) => t.tokenHash === tokenHash && t.usedAt === null && t.expiresAt > this.nowMs);
+    if (!token) return null;
+    token.usedAt = this.nowMs;
+    return token.userId;
+  }
+
+  async invalidateAllForUser(userId: string) {
+    this.tokens.filter((t) => t.userId === userId && t.usedAt === null).forEach((t) => (t.usedAt = this.nowMs));
+  }
+}
+
+export class FakeEmailQueue implements IEmailQueue {
+  messages: EmailMessage[] = [];
+  async enqueue(message: EmailMessage) { this.messages.push(message); }
+}
+
+/** "Hash" legível nos testes: hash(x) = "hashed:x". */
+export class FakePasswordHasher implements IPasswordHasher {
+  async hash(plainText: string) { return `hashed:${plainText}`; }
+  async compare(plainText: string, hashed: string) { return hashed === `hashed:${plainText}`; }
+}
+
+export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0]> = {}): User {
+  return new User({
+    id: 'user-1',
+    name: 'Maria Souza',
+    email: 'Maria@Exemplo.com.br',
+    passwordHash: 'hashed:senha-antiga',
+    role: 'common',
+    cpf: '123.456.789-09',
+    ...overrides,
+  });
+}

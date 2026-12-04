@@ -47,14 +47,36 @@ function resolveJwtSecret(): string {
 }
 
 /** Inteiro positivo de uma variável de ambiente, ou o padrão. Valor inválido impede a subida. */
-function positiveInt(name: string, fallback: number): number {
+function positiveInt(name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
   const raw = process.env[name]?.trim();
   if (!raw) return fallback;
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
     throw new Error(`${name} deve ser um número inteiro positivo (valor atual: "${raw}").`);
   }
+  if (value > max) {
+    throw new Error(`${name} deve ser no máximo ${max} (valor atual: "${raw}").`);
+  }
   return value;
+}
+
+/**
+ * Quantos proxies reversos ficam na frente do backend (valor do "trust proxy" do Express).
+ * Sem proxy (padrão), req.ip é o endereço da conexão e um X-Forwarded-For forjado é ignorado.
+ * Atrás de um proxy, sem este ajuste, todos os clientes teriam o IP do proxy: o limite de
+ * pedidos por IP da recuperação de senha (S7) viraria um limite global.
+ * Nunca use "true" sem conhecer a topologia: qualquer cliente poderia escolher o próprio IP.
+ */
+function resolveTrustProxy(): number | false {
+  const raw = process.env.TRUST_PROXY?.trim().toLowerCase();
+  if (!raw || raw === 'false' || raw === '0') return false;
+  const hops = Number(raw);
+  if (!Number.isInteger(hops) || hops <= 0 || hops > 10) {
+    throw new Error(
+      `TRUST_PROXY deve ser o número de proxies reversos na frente do backend, de 1 a 10, ou vazio sem proxy (valor atual: "${raw}").`
+    );
+  }
+  return hops;
 }
 
 /**
@@ -82,6 +104,39 @@ function resolveMail() {
   };
 }
 
+/**
+ * REQ 02 (S8): endereço do Portal Web, usado para montar o link de redefinição de senha.
+ * O link nunca usa o cabeçalho Host da requisição, que um atacante controla.
+ * Fora do desenvolvimento é obrigatório; em development, o padrão é o Vite local.
+ */
+function resolveFrontendUrl(): string {
+  const raw = process.env.FRONTEND_URL?.trim();
+  if (!raw) {
+    if (nodeEnv === 'development') return 'http://localhost:3000';
+    throw new Error(
+      `FRONTEND_URL não definido (NODE_ENV=${nodeEnv}). Informe o endereço do Portal Web ` +
+        '(ex.: https://veridit.exemplo.com.br), usado nos links de redefinição de senha.'
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`FRONTEND_URL inválido: "${raw}". Use um endereço completo, como http://localhost:3000.`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`FRONTEND_URL deve começar com http:// ou https:// (valor atual: "${raw}").`);
+  }
+  // O link é FRONTEND_URL + "/redefinir-senha?token=...": com "?", "#" ou usuário e senha no
+  // endereço, ele sairia quebrado (ou exporia credenciais no e-mail)
+  if (url.search || url.hash || url.username || url.password) {
+    throw new Error(
+      `FRONTEND_URL deve ser só o endereço do Portal Web, sem "?", "#" nem usuário e senha (valor atual: "${raw}").`
+    );
+  }
+  return url.toString().replace(/\/+$/, '');
+}
+
 export const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   nodeEnv,
@@ -89,6 +144,10 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   evidenceStoragePath: process.env.EVIDENCE_STORAGE_PATH || './evidence_storage',
   mail: resolveMail(),
+  frontendUrl: resolveFrontendUrl(),
+  /** REQ 02 (S4): validade do link de redefinição de senha, em minutos */
+  passwordResetTtlMinutes: positiveInt('PASSWORD_RESET_TTL_MINUTES', 30, 24 * 60),
+  trustProxy: resolveTrustProxy(),
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),
