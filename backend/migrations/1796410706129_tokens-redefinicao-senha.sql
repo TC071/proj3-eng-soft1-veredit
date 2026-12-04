@@ -28,6 +28,16 @@ CREATE TABLE identidade.password_reset_tokens (
 CREATE INDEX idx_password_reset_tokens_user_created
     ON identidade.password_reset_tokens (user_id, created_at);
 
+-- S6 garantido pelo próprio banco: no máximo um link não usado por usuário
+CREATE UNIQUE INDEX uq_password_reset_tokens_one_unused_per_user
+    ON identidade.password_reset_tokens (user_id)
+    WHERE used_at IS NULL;
+
+-- S13: a busca do pedido compara LOWER(email); sem este índice, ela percorreria a tabela inteira
+CREATE INDEX IF NOT EXISTS idx_users_email_lower
+    ON identidade.users (LOWER(email));
+
 -- Down Migration
 
+DROP INDEX IF EXISTS identidade.idx_users_email_lower;
 DROP TABLE IF EXISTS identidade.password_reset_tokens;

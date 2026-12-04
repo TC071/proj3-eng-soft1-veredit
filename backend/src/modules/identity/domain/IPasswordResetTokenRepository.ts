@@ -12,9 +12,15 @@ export interface NewPasswordResetToken {
  * Só o hash do token é guardado (S3).
  */
 export interface IPasswordResetTokenRepository {
-  create(token: NewPasswordResetToken): Promise<void>;
-  /** Quantos links o usuário pediu nos últimos `windowMinutes` minutos (limite por e-mail, S7). */
-  countRecentByUser(userId: string, windowMinutes: number): Promise<number>;
+  /**
+   * Emite um link novo, se o usuário ainda não pediu `maxPerHour` links na última hora (S7):
+   * invalida os links anteriores (S6) e grava o novo. Devolve false, sem gravar nada, quando o
+   * limite já foi atingido.
+   *
+   * Tudo acontece de forma atômica e serializada por usuário: pedidos simultâneos do mesmo
+   * e-mail não furam o limite nem deixam dois links válidos ao mesmo tempo.
+   */
+  issue(token: NewPasswordResetToken, maxPerHour: number): Promise<boolean>;
   /**
    * Usa o token, se ele existir, não tiver sido usado e não tiver expirado, e devolve o
    * id do usuário. Atômico: com dois pedidos simultâneos, só um recebe o usuário (S5).

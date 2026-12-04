@@ -43,7 +43,10 @@ export class InMemoryResetTokenRepository implements IPasswordResetTokenReposito
 
   advanceMinutes(minutes: number) { this.nowMs += minutes * 60_000; }
 
-  async create(token: NewPasswordResetToken) {
+  async issue(token: NewPasswordResetToken, maxPerHour: number) {
+    const recent = this.tokens.filter((t) => t.userId === token.userId && t.createdAt > this.nowMs - 60 * 60_000);
+    if (recent.length >= maxPerHour) return false;
+    await this.invalidateAllForUser(token.userId);
     this.tokens.push({
       id: token.id,
       userId: token.userId,
@@ -53,10 +56,7 @@ export class InMemoryResetTokenRepository implements IPasswordResetTokenReposito
       createdAt: this.nowMs,
       requestedIp: token.requestedIp,
     });
-  }
-
-  async countRecentByUser(userId: string, windowMinutes: number) {
-    return this.tokens.filter((t) => t.userId === userId && t.createdAt > this.nowMs - windowMinutes * 60_000).length;
+    return true;
   }
 
   async consume(tokenHash: string) {

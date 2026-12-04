@@ -8,22 +8,48 @@ import {
 export class PostgresPasswordResetTokenRepository implements IPasswordResetTokenRepository {
   constructor(private readonly pool: Pool) {}
 
-  public async create(token: NewPasswordResetToken): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO identidade.password_reset_tokens (id, user_id, token_hash, expires_at, requested_ip)
-       VALUES ($1, $2, $3, now() + make_interval(mins => $4::integer), $5)`,
-      [token.id, token.userId, token.tokenHash, token.ttlMinutes, token.requestedIp ?? null]
-    );
-  }
+  public async issue(token: NewPasswordResetToken, maxPerHour: number): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Trava por usuário até o fim da transação: pedidos simultâneos do mesmo e-mail esperam
+      // um pelo outro, e cada um vê a contagem e a invalidação do anterior (S6, S7)
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtext('identidade.password_reset_tokens'), hashtext($1))`,
+        [token.userId]
+      );
 
-  public async countRecentByUser(userId: string, windowMinutes: number): Promise<number> {
-    const res = await this.pool.query(
-      `SELECT count(*)::integer AS total
-         FROM identidade.password_reset_tokens
-        WHERE user_id = $1 AND created_at > now() - make_interval(mins => $2::integer)`,
-      [userId, windowMinutes]
-    );
-    return res.rows[0].total;
+      const recent = await client.query(
+        `SELECT count(*)::integer AS total
+           FROM identidade.password_reset_tokens
+          WHERE user_id = $1 AND created_at > now() - interval '1 hour'`,
+        [token.userId]
+      );
+      if (recent.rows[0].total >= maxPerHour) {
+        await client.query('COMMIT');
+        return false;
+      }
+
+      await client.query(
+        `UPDATE identidade.password_reset_tokens
+            SET used_at = now()
+          WHERE user_id = $1 AND used_at IS NULL`,
+        [token.userId]
+      );
+      await client.query(
+        `INSERT INTO identidade.password_reset_tokens (id, user_id, token_hash, expires_at, requested_ip)
+         VALUES ($1, $2, $3, now() + make_interval(mins => $4::integer), $5)`,
+        [token.id, token.userId, token.tokenHash, token.ttlMinutes, token.requestedIp ?? null]
+      );
+
+      await client.query('COMMIT');
+      return true;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   public async consume(tokenHash: string): Promise<string | null> {

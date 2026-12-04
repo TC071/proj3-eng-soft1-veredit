@@ -41,20 +41,20 @@ export class RequestPasswordResetUseCase {
     const user = await this.userRepository.findByEmailIgnoringCase(dto.email);
     if (!user) return;
 
-    const recentRequests = await this.tokenRepository.countRecentByUser(user.id, 60);
-    if (recentRequests >= this.config.maxRequestsPerHour) return;
-
-    // Só o link mais recente vale (S6)
-    await this.tokenRepository.invalidateAllForUser(user.id);
-
+    // Confere o limite por hora (S7), invalida os links anteriores (S6) e grava o novo,
+    // tudo de uma vez: pedidos simultâneos não furam o limite
     const { token, tokenHash } = this.tokenService.generate();
-    await this.tokenRepository.create({
-      id: uuidv4(),
-      userId: user.id,
-      tokenHash,
-      ttlMinutes: this.config.tokenTtlMinutes,
-      requestedIp: dto.requestedIp,
-    });
+    const issued = await this.tokenRepository.issue(
+      {
+        id: uuidv4(),
+        userId: user.id,
+        tokenHash,
+        ttlMinutes: this.config.tokenTtlMinutes,
+        requestedIp: dto.requestedIp,
+      },
+      this.config.maxRequestsPerHour
+    );
+    if (!issued) return;
 
     const resetUrl = new URL(this.config.resetPageUrl);
     resetUrl.searchParams.set('token', token);
