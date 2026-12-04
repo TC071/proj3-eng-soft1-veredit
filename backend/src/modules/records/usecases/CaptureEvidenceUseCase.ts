@@ -2,6 +2,8 @@ import { IRecordRepository } from '../domain/IRecordRepository';
 import { ICaptureStrategy } from '../domain/ICaptureStrategy';
 import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { IStorageProvider } from '../domain/IStorageProvider';
+import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
+import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 
@@ -23,7 +25,8 @@ export class CaptureEvidenceUseCase {
     private readonly recordRepository: IRecordRepository,
     private readonly captureStrategy: ICaptureStrategy,
     private readonly integrityHasher: IIntegrityHasher,
-    private readonly storageProvider: IStorageProvider
+    private readonly storageProvider: IStorageProvider,
+    private readonly targetUrlPolicy: ITargetUrlPolicy
   ) {}
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
@@ -37,6 +40,9 @@ export class CaptureEvidenceUseCase {
     await this.recordRepository.update(record);
 
     try {
+      // 0. C11 (ADR 3): confere de novo o destino (registros antigos, DNS que mudou desde a criação)
+      await this.targetUrlPolicy.assertAllowed(record.targetUrl);
+
       // 1. Executa a captura através da estratégia selecionada
       const captureResult = await this.captureStrategy.capture(record.targetUrl);
 
@@ -61,6 +67,7 @@ export class CaptureEvidenceUseCase {
     } catch (err: any) {
       record.markAsFailed();
       await this.recordRepository.update(record);
+      if (err instanceof TargetUrlNotAllowedError) throw err;
       throw new Error(`Falha durante a captura da evidência: ${err.message}`);
     }
   }
