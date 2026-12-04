@@ -15,6 +15,33 @@ function handleUnauthorized(endpoint: string, status: number): void {
   }
 }
 
+/**
+ * Erro devolvido pela API (resposta fora da faixa 2xx). Guarda o status HTTP para que a tela
+ * trate casos como o 429 (excesso de pedidos) sem depender do texto da mensagem.
+ * Como estende Error, quem só lê err.message continua funcionando.
+ */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const TOO_MANY_REQUESTS_MESSAGE = 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente de novo.';
+const NETWORK_ERROR_MESSAGE = 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.';
+
+/**
+ * Texto para mostrar ao usuário a partir de um erro de apiRequest:
+ * 429 vira um aviso amigável, falha de rede (o fetch nem obteve resposta) vira uma
+ * mensagem em português e os demais erros mostram o "error" enviado pela API.
+ */
+export function describeRequestError(err: unknown): string {
+  if (err instanceof ApiError) {
+    return err.status === 429 ? TOO_MANY_REQUESTS_MESSAGE : err.message;
+  }
+  return NETWORK_ERROR_MESSAGE;
+}
+
 export async function apiRequest(endpoint: string, options: RequestInit = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
 
@@ -36,7 +63,7 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
 
   if (!response.ok) {
     handleUnauthorized(endpoint, response.status);
-    throw new Error(data.error || 'Erro na requisição à API.');
+    throw new ApiError(data.error || 'Erro na requisição à API.', response.status);
   }
 
   return data;
