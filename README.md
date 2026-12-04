@@ -133,6 +133,8 @@ As decisões de arquitetura de software seguem as ADRs homologadas na documenta�
 
 > **E-mails (C05, ADR 8):** no compose, todos os e-mails do sistema vão para o **Mailpit**, um servidor de e-mail de desenvolvimento que não entrega nada para a internet. Para ver o que foi enviado, abra `http://localhost:8025`. Para usar um provedor real, defina `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` e `MAIL_FROM` no `.env`. Fora de `NODE_ENV=development`, o backend não sobe sem `SMTP_HOST`.
 
+> **Recuperação de senha (REQ 02):** na tela de login, "Esqueci minha senha" pede o e-mail e envia um link de redefinição, que vale por 30 minutos (`PASSWORD_RESET_TTL_MINUTES`) e só pode ser usado uma vez. No compose, o e-mail chega no Mailpit. O link é montado com `FRONTEND_URL` (padrão `http://localhost:3000`), que é obrigatório fora de `NODE_ENV=development`.
+
 > O build do backend baixa o Chrome usado pelo Puppeteer. Em algumas redes esse download trava ou cai (`ECONNRESET`); se acontecer, rode o build de novo ou use outra rede.
 
 ---
