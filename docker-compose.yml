@@ -36,6 +36,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       EVIDENCE_STORAGE_PATH: /app/evidence_storage
+      # E-mails (C05, ADR 8): no compose, enviados para o Mailpit (caixa web em http://localhost:8025)
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-Veridit <nao-responda@veridit.local>}
     ports:
       - "8000:8000"
     volumes:
@@ -43,6 +50,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Servidor de e-mail de desenvolvimento (RS-00.3): recebe todos os e-mails e não entrega
+  # nada para a internet. SMTP na porta 1025; caixa de entrada web em http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: veridit-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_WEB_PORT:-8025}:8025"
 
   frontend:
     build:
