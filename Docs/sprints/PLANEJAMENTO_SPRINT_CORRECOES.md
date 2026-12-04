@@ -22,7 +22,7 @@ Já corrigido nos PRs anteriores:
 - rotas (PR #5);
 - layout responsivo e referência interna (PR #6, **aguardando merge**).
 
-As decisões estão em `decisoes_de_implementacao.md`.
+As decisões estão em `Docs/decisoes_de_implementacao.md`.
 
 ## 3. Backlog
 
@@ -175,4 +175,4 @@ Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** a referên
 - [ ] Todos os itens P0 e P1 com os critérios de aceite atendidos.
 - [ ] `npm test` e `npm run test:e2e` passando.
 - [ ] `docker compose up --build` num clone novo roda o fluxo completo.
-- [ ] Cada item com PR revisado e mergeado, e as decisões novas registradas em `decisoes_de_implementacao.md`.
+- [ ] Cada item com PR revisado e mergeado, e as decisões novas registradas em `Docs/decisoes_de_implementacao.md`.

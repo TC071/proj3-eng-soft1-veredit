@@ -88,7 +88,7 @@ Adotar um **navegador remoto controlado pelo usuário**:
   - `PuppeteerCaptureStrategy` → **`ScreenshotCaptureStrategy`**: combina com `CaptureType = 'SCREENSHOT'` e com o exemplo do princípio O (`VideoCaptureStrategy`).
   - **`Sha256IntegrityHasher` mantém o nome.** Ele deixa explícito o algoritmo da ADR 7. Um comentário na classe explica que no README ela aparece como `HashIntegrityService`.
   - `CaptureService`, `EvidenceStorageService`, `CloudStorageProvider` e `IEvidenceRepository` **continuam no README**: são classes que ainda serão implementadas.
-- **Também:** o link do README para o planejamento apontava para um caminho local (`file:///c:/...`) e passou a usar `Docs/PLANEJAMENTO_SPRINT_30.md`.
+- **Também:** o link do README para o planejamento apontava para um caminho local (`file:///c:/...`) e passou a usar o caminho relativo do repositório (hoje `Docs/sprints/PLANEJAMENTO_SPRINT_30.md`).
 
 ## D04 — Interface de token dividida (ISP)
 

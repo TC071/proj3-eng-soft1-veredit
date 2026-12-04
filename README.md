@@ -151,8 +151,12 @@ Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
 
 ## 📑 Documento de Planejamento da Sprint
 
-Para mais detalhes sobre as justificativas de engenharia, cronograma e estratégia de defesa na aula supervisionada, consulte o documento:
-* [Planejamento de Implementação — Sprint 30% dos Requisitos](Docs/PLANEJAMENTO_SPRINT_30.md)
+Para mais detalhes sobre as justificativas de engenharia, cronograma e estratégia de defesa na aula supervisionada, consulte os documentos em [`Docs/sprints/`](Docs/sprints/):
+* [Planejamento de Implementação — Sprint 30% dos Requisitos](Docs/sprints/PLANEJAMENTO_SPRINT_30.md) (concluído)
+* [Planejamento — Sprint de Correções](Docs/sprints/PLANEJAMENTO_SPRINT_CORRECOES.md)
+* [Planejamento — Sprint de Evolução (além dos 30%)](Docs/sprints/PLANEJAMENTO_SPRINT_EVOLUCAO.md)
+
+As decisões de implementação estão em [`Docs/decisoes_de_implementacao.md`](Docs/decisoes_de_implementacao.md).
 
 ---
 

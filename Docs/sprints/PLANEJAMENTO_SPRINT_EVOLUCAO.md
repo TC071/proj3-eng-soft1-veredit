@@ -1,7 +1,7 @@
 # Planejamento — Sprint de Evolução (além dos 30%)
 
 > **Sistema:** Veridit · **Stack:** Node.js 20 + TypeScript em **todos** os serviços (ADR 9), React 18, PostgreSQL 15
-> **Duração:** 9 dias, conforme a decisão da equipe em `ADRs Atualizadas.md` · **Início:** ___/___ · **Fim:** ___/___
+> **Duração:** 9 dias, conforme a decisão da equipe em `Docs/ADRs Atualizadas.md` · **Início:** ___/___ · **Fim:** ___/___
 > **Pré-requisito:** `PLANEJAMENTO_SPRINT_CORRECOES.md`, principalmente C-05 (migrações), C-08 (testes) e C-03 (validação).
 
 ## 1. Onde estamos
@@ -28,7 +28,7 @@
 
 **Resumo:** 6 de 15 requisitos implementados (os 5 dos 30%, mais o REQ 12), e 2 parcialmente (REQ 04 e 11).
 
-### 1.2 Requisitos novos (`novos_requisitos.md`) e decisão da equipe
+### 1.2 Requisitos novos (`Docs/novos_requisitos.md`) e decisão da equipe
 
 | Novo | Descrição | Decisão da equipe |
 |---|---|---|
@@ -182,7 +182,7 @@ A arquitetura prevê o Redis para isso. Se ele ainda não estiver no compose, um
 
 - Testes de unidade das regras de papel, carteira (concorrência e estorno) e isolamento.
 - Testes de ponta a ponta do fluxo do escritório: o administrador cria a organização, convida um registrador e alguém de consulta, concede créditos; o registrador captura e compartilha; quem consulta vê e não captura.
-- Registrar as decisões em `decisoes_de_implementacao.md` e preparar o roteiro de demonstração.
+- Registrar as decisões em `Docs/decisoes_de_implementacao.md` e preparar o roteiro de demonstração.
 
 ## 5. Cronograma (9 dias)
 
@@ -217,7 +217,7 @@ Em ordem de dependência:
 |---|---|---|---|---|
 | R1 | Filas e captura assíncrona (Redis + BullMQ), com status em tempo real no Portal | — | C10, C11, C18, C01 | Hoje a requisição fica presa até 30 s. É pré-requisito de R2, R3, R5 e R6 |
 | R2 | E-mails por fila (Mailpit em desenvolvimento) | 02, 07, 10, 11 (e-mail) | C04, C05 | ADR 8: sem anexos, só link de acesso |
-| R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Usa o manifesto (C-09). Faltam os campos do "Apêndice A" do documento de requisitos |
+| R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Usa o manifesto (C-09). Campos do relatório no Apêndice A do documento de requisitos (`Docs/veridit-req.pdf`, local) |
 | R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06, 07 | C06, C07, C08 | Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
 | R5 | Gravação de vídeo | 09, 10 | C11, C12 | `VideoCaptureStrategy` (princípio O) e hash por partes (ADR 7) |
 | R6 | Navegador remoto controlado pelo usuário | — | C10, C11 | D01; o C10 da arquitetura já prevê repassar a tela e os cliques |
