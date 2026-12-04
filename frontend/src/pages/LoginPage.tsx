@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { ROUTES, type LoginLocationState } from '../routes';
+import { successAlertStyle, textLinkStyle } from '../components/authFormStyles';
 
 interface LoginPageProps {
   onSuccess: () => void;
@@ -13,6 +16,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login, sessionMessage } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // REQ 02: aviso de senha trocada, vindo da tela de redefinição pelo state do React Router.
+  // Guardado no estado do componente e apagado do histórico logo em seguida: o state do
+  // React Router sobrevive ao recarregar a página, e o aviso não deve reaparecer.
+  const [passwordChanged] = useState(
+    () => (location.state as LoginLocationState | null)?.passwordChanged === true
+  );
+
+  useEffect(() => {
+    if (passwordChanged) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // Só na montagem
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +106,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
             Entrar
           </h2>
 
-          {sessionMessage && !error && (
+          {passwordChanged && !error && (
+            <div role="status" style={successAlertStyle}>
+              Senha alterada. Entre com a nova senha.
+            </div>
+          )}
+
+          {sessionMessage && !passwordChanged && !error && (
             <div style={{
               backgroundColor: '#fef3c7',
               color: '#92400e',
@@ -158,6 +183,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
                 }}
                 placeholder="••••••••••••"
               />
+              <div style={{ marginTop: '0.75rem', textAlign: 'right' }}>
+                <Link to={ROUTES.forgotPassword} style={textLinkStyle}>
+                  Esqueci minha senha
+                </Link>
+              </div>
             </div>
 
             <button
