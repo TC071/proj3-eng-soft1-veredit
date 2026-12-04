@@ -1,7 +1,7 @@
 # Planejamento — Recuperar senha (REQ 02)
 
 > **Sistema:** Veridit · **Stack:** Node.js 20 + TypeScript, React 18 + Vite, PostgreSQL 15
-> **Sprint:** Evolução (item **E-12** de `PLANEJAMENTO_SPRINT_EVOLUCAO.md`) · **Duração sugerida:** 3 dias · **Início:** ___/___ · **Fim:** ___/___
+> **Sprint:** Evolução (item **E-12** de `PLANEJAMENTO_SPRINT_EVOLUCAO.md`) · **Duração sugerida:** 3 dias · **Início:** 04/12/2026 · **Fim:** ___/___
 > **Requisito:** REQ 02 — *"O sistema deve permitir que o usuário possa recuperar a senha de acesso ao sistema."* Prioridade **média** (`Docs/veridit-req.pdf`).
 > **Arquitetura:** componentes **C04** (Recuperação de Senha) e **C05** (Notificações por E-mail), **ADR 8** (e-mails assíncronos, centralizados na Identidade, sem anexos).
 
@@ -92,66 +92,7 @@ A troca de A para B não muda os casos de uso: eles dependem só da interface `I
 
 `passwordReset` (link e validade) e `passwordChanged` (aviso, data e hora). Texto e HTML simples, **sem anexos** (ADR 8), com remetente `MAIL_FROM`.
 
-## 6. Itens
-
-| ID | Item | Estimativa | Depende de |
-|---|---|---|---|
-| RS-01 | Migração: tabelas de tokens e da caixa de saída | P | — |
-| RS-02 | C05: fila de e-mails, worker, SMTP, templates e Mailpit | M | RS-01 |
-| RS-03 | C04: casos de uso, rotas, validação e limite de pedidos | M | RS-01 (usa a interface de RS-02) |
-| RS-04 | Frontend: link no login e as duas telas | P | contrato da seção 3 |
-| RS-05 | Configuração e documentação | P | RS-02, RS-03 |
-| RS-06 | Testes e validação de ponta a ponta | M | todos |
-
-### RS-01 — Migração
-
-Nova migração SQL em `backend/migrations/` (C-05):
-
-| Tabela | Campos |
-|---|---|
-| `identidade.password_reset_tokens` | `id`, `user_id` (FK para `users`, `ON DELETE CASCADE`), `token_hash` CHAR(64) **único**, `expires_at`, `used_at` (nulo enquanto válido), `requested_ip`, `created_at` · índice em (`user_id`, `created_at`) |
-| `identidade.email_outbox` | `id`, `recipient`, `template`, `payload` JSONB, `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `attempts`, `next_attempt_at`, `last_error`, `created_at`, `sent_at` · índice em (`status`, `next_attempt_at`) |
-
-### RS-02 — Notificações por e-mail (C05)
-
-No módulo `identity`, onde a ADR 8 centraliza os e-mails:
-
-| Camada | Arquivo | Papel |
-|---|---|---|
-| `domain` | `IEmailQueue` | `enqueue(mensagem)`: o que os casos de uso conhecem |
-| `domain` | `IEmailSender` | `send(e-mail renderizado)`: o que o worker conhece |
-| `infra/email` | `PostgresEmailOutbox` | Implementa `IEmailQueue` gravando na `email_outbox` |
-| `infra/email` | `EmailOutboxWorker` | Lê os pendentes, renderiza, envia, tenta de novo (até 5 vezes, com espera crescente), marca `SENT` ou `FAILED` e apaga o link do `payload` |
-| `infra/email` | `SmtpEmailSender` (nodemailer) e `ConsoleEmailSender` | Implementações de `IEmailSender` (princípio L) |
-| `infra/email/templates` | `passwordReset`, `passwordChanged` | Assunto, texto e HTML |
-
-- O worker sobe junto com o servidor (`server.ts`) e para junto com ele.
-- `docker-compose.yml` ganha o serviço `mailpit`.
-
-### RS-03 — Recuperação de senha (C04)
-
-| Camada | Arquivo | Papel |
-|---|---|---|
-| `domain` | `IPasswordResetTokenRepository` | Criar, contar pedidos recentes, consumir (S5) e invalidar os tokens do usuário |
-| `domain` | `IResetTokenService` | Gerar o token e o hash dele (S2, S3) |
-| `domain` | `IUserRepository` | + `findByEmailIgnoringCase` (S13) e `updatePassword(userId, hash)` |
-| `usecases` | `RequestPasswordResetUseCase` | Busca o usuário; se existir e estiver dentro do limite, invalida os tokens antigos, cria o novo e coloca o e-mail na fila. Sempre termina igual para quem chamou (S1) |
-| `usecases` | `ResetPasswordUseCase` | Consome o token, grava o novo hash (bcrypt), invalida os outros tokens e enfileira o aviso (S12) |
-| `infra` | `PostgresPasswordResetTokenRepository`, `CryptoResetTokenService` | Implementações |
-| `infra` | `identitySchemas.ts` | `forgotPasswordSchema`, `resetPasswordSchema` e o esquema de senha compartilhado com o cadastro (S11) |
-| `infra` | `identityRoutes.ts` | As duas rotas, com o limitador por IP (`express-rate-limit`) |
-
-Os erros seguem o padrão do C-03: nenhum erro do Postgres chega ao cliente.
-
-### RS-04 — Frontend
-
-- Link **"Esqueci minha senha"** na `LoginPage`.
-- Rotas novas em `routes.ts`: `/recuperar-senha` e `/redefinir-senha`, as duas públicas.
-- **Recuperar senha:** campo de e-mail. Ao enviar, mostra a mensagem genérica do backend e o botão "Voltar ao login".
-- **Redefinir senha:** lê o token, tira-o da URL (S9), pede a senha nova e a confirmação, e valida 8 a 72 caracteres antes de enviar. Se der certo, vai para `/login` com a mensagem de sucesso; com o link inválido, mostra o erro e um atalho para pedir outro link.
-- Mesmo visual das telas de login e cadastro.
-
-### RS-05 — Configuração e documentação
+### Variáveis de ambiente
 
 | Variável | Exemplo | Observação |
 |---|---|---|
@@ -160,52 +101,150 @@ Os erros seguem o padrão do C-03: nenhum erro do Postgres chega ao cliente.
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | vazios | Para provedores reais |
 | `MAIL_FROM` | `Veridit <nao-responda@veridit.local>` | Remetente |
 | `PASSWORD_RESET_TTL_MINUTES` | `30` | Validade do link (Q-RS1) |
+| `EMAIL_WORKER_INTERVAL_MS` | `5000` | De quanto em quanto tempo o worker lê a caixa de saída |
 
-- Atualizar `.env.example`, `docker-compose.yml`, `backend/src/config/env.ts` e o README (como abrir o Mailpit).
-- Registrar as decisões em `Docs/decisoes_de_implementacao.md` (a partir da D39).
-- Atualizar a situação da ADR 8 para "implementada em parte".
+## 6. Itens e subtarefas
 
-### RS-06 — Testes e validação
+Visão geral (estimativa: **P** até 2 h · **M** de 2 a 4 h · **G** mais de 4 h):
 
-Se o C-08 (testes automatizados) ainda não tiver entrado, este item cria só a base mínima no backend (Vitest) para os testes abaixo.
+| ID | Item | Subtarefas | Estimativa | PR |
+|---|---|---|---|---|
+| RS-00 | Preparação: ambiente, base de testes e Mailpit | 3 | M | PR 1 |
+| RS-01 | Migrações | 3 | P | PR 1 e PR 2 |
+| RS-02 | C05: notificações por e-mail | 7 | G | PR 1 |
+| RS-03 | C04: recuperação de senha no backend | 8 | G | PR 2 |
+| RS-04 | Frontend | 5 | M | PR 3 |
+| RS-05 | Configuração e documentação | 3 | P | PR 1, 2 e 4 |
+| RS-06 | Validação de ponta a ponta e revisão de segurança | 3 | M | PR 4 |
 
-**Unidade (casos de uso com repositórios falsos):**
+Cada subtarefa diz **onde mexe** e **quando está pronta**.
+
+### RS-00 — Preparação
+
+| # | Subtarefa | Onde | Pronta quando |
+|---|---|---|---|
+| RS-00.1 | Atualizar o ambiente local: `npm install` e `npm run migrate` no banco `veridit` (pendente desde os PRs #16 e #17) | `backend/` | `npm run migrate` diz "nenhuma migração pendente" e o app sobe |
+| RS-00.2 | Base de testes do backend com **Vitest 3.2** (o Vitest 5 exige Node 22; o projeto usa Node 20), script `npm test` e um primeiro teste dos esquemas zod de identidade | `backend/package.json`, `backend/vitest.config.ts`, `backend/tests/` | `npm test` passa. Vira a base do C-08 |
+| RS-00.3 | Serviço `mailpit` (`axllent/mailpit:v1.21`) no `docker-compose.yml`: SMTP na porta 1025 e caixa web na 8025 | `docker-compose.yml` | `http://localhost:8025` abre a caixa de entrada vazia |
+
+### RS-01 — Migrações
+
+| # | Subtarefa | Onde | Pronta quando |
+|---|---|---|---|
+| RS-01.1 | Migração da `identidade.email_outbox` (seção 5), com índice em (`status`, `next_attempt_at`) | `backend/migrations/` | Aplicada e desfeita (*down*) sem erro |
+| RS-01.2 | Migração da `identidade.password_reset_tokens`: FK para `users` com `ON DELETE CASCADE`, `token_hash` único, índice em (`user_id`, `created_at`) | `backend/migrations/` | Idem |
+| RS-01.3 | Conferir as duas migrações num banco criado só pelo `init.sql` e no banco atual | — | As duas tabelas existem nos dois bancos, sem perda de dados |
+
+As duas migrações ficam separadas para que o PR 1 (e-mails) não dependa do PR 2 (recuperação de senha).
+
+### RS-02 — C05: notificações por e-mail
+
+| # | Subtarefa | Onde | Pronta quando |
+|---|---|---|---|
+| RS-02.1 | **Contratos**: `EmailMessage` (destinatário, template e dados), `RenderedEmail` (assunto, texto e HTML), `IEmailQueue.enqueue()` e `IEmailSender.send()` | `identity/domain/` | Compila. É o contrato que o RS-03 usa, por isso vem primeiro |
+| RS-02.2 | Templates `passwordReset` e `passwordChanged` (texto e HTML, **dados escapados no HTML**, sem anexos) e um registro de templates: um template novo não exige mudar o worker (princípio O) | `identity/infra/email/templates/` | Testes conferem o assunto, o link e o escape de `<script>` no nome |
+| RS-02.3 | `PostgresEmailOutbox`: implementa `IEmailQueue` com um `INSERT` na caixa de saída | `identity/infra/email/` | O e-mail fica `PENDING` na tabela |
+| RS-02.4 | `SmtpEmailSender` (nodemailer) e `ConsoleEmailSender` (só em `development` sem `SMTP_HOST`) | `identity/infra/email/` | Um e-mail de teste chega no Mailpit |
+| RS-02.5 | `EmailOutboxWorker`: pega um lote com `FOR UPDATE SKIP LOCKED` e marca `SENDING`. Envia e marca `SENT`; se falhar, tenta de novo em 1, 2, 4 e 8 min e, na 5ª falha, marca `FAILED`. Libera os `SENDING` presos há mais de 5 min (processo que caiu no meio). Ao enviar, **apaga o link do `payload`**. Logs sem token | `identity/infra/email/` | Os testes do RS-02.7 passam |
+| RS-02.6 | Ligar o worker: começa com o servidor (`server.ts`) e para no `SIGTERM`. Variáveis `SMTP_*`, `MAIL_FROM` e `EMAIL_WORKER_INTERVAL_MS` validadas no `env.ts` | `server.ts`, `app.ts`, `config/env.ts` | O backend sobe com e sem Mailpit e encerra sem deixar o worker rodando |
+| RS-02.7 | Testes de unidade do worker com um `IEmailSender` falso: sucesso, falha seguida de nova tentativa, desistência na 5ª e o link apagado depois do envio | `backend/tests/` | `npm test` passa |
+
+### RS-03 — C04: recuperação de senha no backend
+
+| # | Subtarefa | Onde | Pronta quando |
+|---|---|---|---|
+| RS-03.1 | `IUserRepository` + `findByEmailIgnoringCase` (S13) e `updatePassword(userId, hash)`, que também atualiza `updated_at` | `identity/domain/`, `PostgresUserRepository` | Compila e a consulta usa `LOWER(email)` |
+| RS-03.2 | `IResetTokenService` e `CryptoResetTokenService`: 32 bytes aleatórios em base64url e o hash SHA-256 em hexadecimal (S2, S3) | `identity/domain/`, `identity/infra/` | Testes: tokens diferentes a cada chamada, e o hash é determinístico |
+| RS-03.3 | `IPasswordResetTokenRepository` e a implementação Postgres: `create`, `countRecentByUser`, `consume` (o `UPDATE … RETURNING` do S5) e `invalidateAllForUser` | `identity/domain/`, `identity/infra/` | Dois `consume` simultâneos do mesmo token: só um devolve o usuário |
+| RS-03.4 | `RequestPasswordResetUseCase`: busca o usuário; se existir e estiver dentro do limite (S7), invalida os tokens antigos (S6), cria o novo com validade (S4), monta o link com `FRONTEND_URL` (S8) e coloca o e-mail na fila. Termina igual nos dois casos (S1) | `identity/usecases/` | Testes do RS-03.8 |
+| RS-03.5 | `ResetPasswordUseCase`: consome o token (S5), grava o novo hash com bcrypt, invalida os outros tokens (S6) e enfileira o aviso (S12) | `identity/usecases/` | Testes do RS-03.8 |
+| RS-03.6 | Esquemas zod: extrair o `passwordSchema` do cadastro e usá-lo também na redefinição (S11); criar `forgotPasswordSchema` e `resetPasswordSchema` | `identitySchemas.ts` | O cadastro continua com as mesmas mensagens |
+| RS-03.7 | Controller e rotas `POST /password/forgot` e `/password/reset`, limitador por IP (`express-rate-limit`, 10 a cada 15 min, resposta 429 em português), injeção no `app.ts` e erros do Postgres escondidos (C-03) | `IdentityController`, `identityRoutes.ts`, `app.ts` | Respostas iguais às da tabela da seção 3, testadas com `curl` |
+| RS-03.8 | Testes de unidade dos dois casos de uso (lista do RS-06 abaixo) com repositórios e fila falsos | `backend/tests/` | `npm test` passa |
+
+**Sobre a atomicidade do RS-03.5:** o token é consumido antes de a senha ser gravada. Se a gravação falhar, o link fica gasto e o usuário pede outro. É mais simples que uma transação entre os dois repositórios e nunca deixa o mesmo link funcionar duas vezes.
+
+### RS-04 — Frontend
+
+| # | Subtarefa | Onde | Pronta quando |
+|---|---|---|---|
+| RS-04.1 | Rotas públicas `/recuperar-senha` e `/redefinir-senha` | `routes.ts`, `App.tsx` | As duas abrem sem login |
+| RS-04.2 | Link "Esqueci minha senha" na tela de login e a mensagem "Senha alterada. Entre com a nova senha." vinda da navegação | `LoginPage.tsx` | O link aparece e a mensagem some ao recarregar |
+| RS-04.3 | `ForgotPasswordPage`: campo de e-mail, botão desabilitado durante o envio, a mensagem genérica do backend e "Voltar ao login"; trata o 429 | `pages/` | Mesma mensagem para e-mail cadastrado ou não |
+| RS-04.4 | `ResetPasswordPage`: lê o token e tira-o da URL (S9), `Referrer-Policy: no-referrer`, nova senha e confirmação (8 a 72 caracteres, iguais), vai para o login quando dá certo e, com link inválido, oferece pedir outro | `pages/` | A barra de endereço fica sem o token depois de abrir a página |
+| RS-04.5 | Conferir no celular e no computador, com o mesmo visual do login e do cadastro | — | Sem quebra de layout em 360 px |
+
+### RS-05 — Configuração e documentação
+
+| # | Subtarefa | Onde | PR |
+|---|---|---|---|
+| RS-05.1 | Variáveis da seção 5 em `.env.example` e `docker-compose.yml` (`SMTP_HOST=mailpit` e `FRONTEND_URL` no backend) e validação no `env.ts` | raiz, `config/env.ts` | PR 1 (SMTP) e PR 2 (`FRONTEND_URL`, `PASSWORD_RESET_TTL_MINUTES`) |
+| RS-05.2 | README: fluxo de recuperação, como abrir o Mailpit e as variáveis novas | `README.md` | PR 1 e PR 2 |
+| RS-05.3 | Decisões D39 em diante em `decisoes_de_implementacao.md`, a situação da ADR 8 e do REQ 02 nos planejamentos | `Docs/` | PR 4 |
+
+### RS-06 — Validação e revisão de segurança
+
+| # | Subtarefa | Pronta quando |
+|---|---|---|
+| RS-06.1 | Roteiro de ponta a ponta local (backend, Postgres e Mailpit) com os 5 passos abaixo | Os 5 passos funcionam |
+| RS-06.2 | O mesmo roteiro no `docker compose`, com outro nome de projeto, para não mexer nos containers que já estão rodando | Idem |
+| RS-06.3 | Revisão das regras S1 a S13, uma a uma, com evidência (teste ou `curl`) | Todas conferidas |
+
+**Testes de unidade (RS-02.7 e RS-03.8):**
 - e-mail cadastrado e não cadastrado devolvem a mesma resposta, e só o primeiro enfileira e-mail;
 - acima de 3 pedidos por hora, nada é enfileirado;
 - token expirado, já usado ou inexistente → "link inválido ou expirado";
 - depois da redefinição, o token antigo não funciona mais, e um pedido novo invalida o anterior;
 - o banco nunca recebe o token puro, só o hash.
 
-**Ponta a ponta (backend + Postgres + Mailpit):**
+**Roteiro de ponta a ponta:**
 1. pedir o link → o e-mail chega no Mailpit;
 2. abrir o link e trocar a senha → o login com a senha antiga falha e com a nova funciona;
 3. usar o mesmo link de novo → 400;
 4. o aviso "sua senha foi alterada" chega;
-5. com o Mailpit parado, o pedido continua respondendo 202 e o e-mail sai quando o Mailpit volta (novas tentativas).
+5. com o Mailpit parado, o pedido continua respondendo 202 e o e-mail sai quando o Mailpit volta.
 
-## 7. Decisões da equipe antes de começar
+### Dependências novas
 
-| # | Pergunta | Sugestão |
+| Pacote | Versão | Uso |
 |---|---|---|
-| Q-RS1 | Quanto tempo o link vale? | **30 minutos** |
-| Q-RS2 | Como enviar e-mails de forma assíncrona antes do R1? | **Opção A**, caixa de saída no Postgres (seção 5) |
-| Q-RS3 | Derrubar as sessões abertas ao redefinir a senha? | **Não agora**: aceitar a janela de até 15 min do JWT e revisar junto com o E-10 |
-| Q-RS4 | Enviar o aviso "sua senha foi alterada"? | **Sim** (S12) |
-| Q-RS5 | Entrar automaticamente depois de redefinir? | **Não**: volta para o login. Assim, entrar sempre passa pela senha |
-| Q-RS6 | Qual provedor de e-mail em produção? | Fora do piloto. O código aceita qualquer SMTP; na demonstração, Mailpit |
-| Q-RS7 | Normalizar o e-mail para minúsculas também no cadastro e no login? | **Sim, num item à parte**: antes, verificar se já existem e-mails que só diferem por maiúsculas no banco |
+| `nodemailer` e `@types/nodemailer` | 10.x / 8.x | Envio por SMTP (exige Node ≥ 20) |
+| `express-rate-limit` | 8.x | Limite por IP |
+| `vitest` (dev) | 3.2.x | Testes de unidade, compatível com Node 20 |
 
-## 8. Cronograma (3 dias)
+## 7. Decisões da equipe
 
-| Dia | Itens |
-|---|---|
-| 1 | Decisões Q-RS1 a Q-RS7 · RS-01 (migração) · RS-02 (caixa de saída, worker, Mailpit) |
-| 2 | RS-03 (casos de uso e rotas) · RS-04 (telas), em paralelo a partir do contrato da seção 3 |
-| 3 | RS-05 (configuração e documentação) · RS-06 (testes e validação de ponta a ponta) |
+As sugestões abaixo foram **adotadas para começar**. Se a equipe decidir diferente, o ajuste é localizado (o item afetado está na última coluna).
 
-**Em paralelo:** RS-02 e RS-03 podem ser feitos por pessoas (ou worktrees) diferentes depois do RS-01, desde que a interface `IEmailQueue` seja combinada antes. O RS-04 só depende do contrato da API.
+| # | Pergunta | Adotado | Afeta |
+|---|---|---|---|
+| Q-RS1 | Quanto tempo o link vale? | **30 minutos**, configurável em `PASSWORD_RESET_TTL_MINUTES` | RS-03.4 |
+| Q-RS2 | Como enviar e-mails de forma assíncrona antes do R1? | **Opção A**, caixa de saída no Postgres (seção 5) | RS-01.1, RS-02 |
+| Q-RS3 | Derrubar as sessões abertas ao redefinir a senha? | **Não agora**: janela de até 15 min do JWT, revisar com o E-10 | — |
+| Q-RS4 | Enviar o aviso "sua senha foi alterada"? | **Sim** (S12) | RS-02.2, RS-03.5 |
+| Q-RS5 | Entrar automaticamente depois de redefinir? | **Não**: volta para o login | RS-04.4 |
+| Q-RS6 | Qual provedor de e-mail em produção? | Fora do piloto. Qualquer SMTP; na demonstração, Mailpit | RS-05.1 |
+| Q-RS7 | Normalizar o e-mail para minúsculas no cadastro e no login? | **Item à parte**, depois de conferir se há e-mails que só diferem por maiúsculas. Aqui, só a busca do pedido ignora maiúsculas (S13) | RS-03.1 |
 
-**Entrega:** um PR por item ou dois PRs (backend e frontend), sempre a partir da `master`.
+## 8. Ordem de execução e PRs
+
+```
+PR 1  feat/rs-base-emails            RS-00 → RS-01.1 → RS-02.1 … RS-02.7 → RS-05 (SMTP)
+PR 2  feat/rs-recuperar-senha-api    RS-01.2 → RS-03.1 … RS-03.8 → RS-05 (FRONTEND_URL)   ← depende do PR 1
+PR 3  feat/rs-recuperar-senha-telas  RS-04.1 … RS-04.5                                     ← só depende do contrato
+PR 4  docs/rs-decisoes               RS-06 → RS-05.3                                       ← depois dos três
+```
+
+- **Começo pelo PR 1**, nesta ordem: RS-00.1 → RS-00.2 → RS-00.3 → RS-01.1 → **RS-02.1 (contratos)**. Os contratos do RS-02.1 são o que destrava o PR 2.
+- O **PR 2** sai da branch do PR 1 (PR empilhado). Quando o PR 1 for mergeado, o PR 2 é atualizado com a `master` por merge, sem *force push*.
+- O **PR 3** pode correr em paralelo numa worktree desde o Dia 1, porque só depende do contrato da seção 3.
+- Todos com "Create a merge commit".
+
+| Dia | Backend | Frontend |
+|---|---|---|
+| 1 | PR 1: RS-00, RS-01.1, RS-02 | PR 3: RS-04.1 a RS-04.3 (em paralelo, opcional) |
+| 2 | PR 2: RS-01.2, RS-03 | PR 3: RS-04.4 e RS-04.5 |
+| 3 | PR 4: RS-06 (ponta a ponta e revisão) e RS-05.3 | — |
 
 ## 9. Critério de pronto
 
@@ -214,7 +253,7 @@ Se o C-08 (testes automatizados) ainda não tiver entrado, este item cria só a 
 - [ ] Link de uso único, com validade, e só o hash no banco.
 - [ ] Limite de pedidos por e-mail e por IP funcionando.
 - [ ] E-mail enviado de forma assíncrona e com novas tentativas (ADR 8).
-- [ ] Testes de unidade dos dois casos de uso passando.
+- [ ] `npm test` passando, com os testes dos dois casos de uso e do worker.
 - [ ] Decisões registradas em `decisoes_de_implementacao.md`, e README e `.env.example` atualizados.
 
 ## 10. Fora deste plano
@@ -223,3 +262,4 @@ Se o C-08 (testes automatizados) ainda não tiver entrado, este item cria só a 
 - Fila Redis + BullMQ (R1): quando entrar, substitui a `PostgresEmailOutbox` sem mudar os casos de uso.
 - Revogação imediata das sessões (depende do E-10).
 - Limite de tentativas no **login** (C03): é parecido com o S7, mas é outro requisito (REQ 03).
+- Normalizar o e-mail no cadastro e no login (Q-RS7).
