@@ -43,6 +43,23 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
 }
 
 
+/** Baixa um arquivo protegido com o token no cabeçalho Authorization (ADR 5) e devolve uma URL blob:. */
+async function fetchProtectedBlobUrl(endpoint: string, fallbackError: string): Promise<string> {
+  const token = localStorage.getItem(TOKEN_KEY);
+
+  const response = await fetch(`${BASE_URL}${endpoint}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    handleUnauthorized(endpoint, response.status);
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || fallbackError);
+  }
+
+  return URL.createObjectURL(await response.blob());
+}
+
 /**
  * Baixa o PNG da evidência com o token no cabeçalho Authorization (ADR 5) e
  * devolve uma URL local (blob:) para usar em <img> e no download.
@@ -50,17 +67,10 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
  * Quem chama deve liberar a URL com URL.revokeObjectURL quando não precisar mais.
  */
 export async function fetchEvidenceBlobUrl(recordId: string): Promise<string> {
-  const token = localStorage.getItem(TOKEN_KEY);
+  return fetchProtectedBlobUrl(`/records/${recordId}/file`, 'Não foi possível carregar a evidência.');
+}
 
-  const response = await fetch(`${BASE_URL}/records/${recordId}/file`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-
-  if (!response.ok) {
-    handleUnauthorized('/records', response.status);
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || 'Não foi possível carregar a evidência.');
-  }
-
-  return URL.createObjectURL(await response.blob());
+/** C-09: baixa o manifesto da coleta (JSON) com os mesmos bytes cujo SHA-256 está no registro. */
+export async function fetchManifestBlobUrl(recordId: string): Promise<string> {
+  return fetchProtectedBlobUrl(`/records/${recordId}/manifest`, 'Não foi possível baixar o manifesto.');
 }

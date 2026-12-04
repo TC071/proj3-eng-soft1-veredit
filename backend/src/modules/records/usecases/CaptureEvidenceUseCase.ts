@@ -6,6 +6,13 @@ import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { CaptureInfo, describeHttpFailure, writeCaptureInfo } from '../domain/CaptureInfo';
+import { CaptureResult } from '../domain/ICaptureStrategy';
+import {
+  EvidenceManifest,
+  evidenceDownloadName,
+  serializeManifest,
+  writeManifestInfo,
+} from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 
@@ -64,11 +71,18 @@ export class CaptureEvidenceUseCase {
       const sha256 = this.integrityHasher.calculateHash(captureResult.buffer);
 
       // 4. Salva a evidência de forma imutável no storage
-      const filename = `evidence_${record.id}_${Date.now()}.png`;
+      const savedAt = Date.now();
+      const filename = `evidence_${record.id}_${savedAt}.png`;
       const filePath = await this.storageProvider.save(filename, captureResult.buffer);
 
-      // 5. Marca o registro como concluído com todos os metadados de auditoria
+      // 5. C-09 (ADR 7, C12): manifesto da coleta, com o hash do PNG; o hash do manifesto fica no registro
+      const manifestBytes = serializeManifest(this.buildManifest(record, captureResult, sha256));
+      const manifestSha256 = this.integrityHasher.calculateHash(manifestBytes);
+      const manifestPath = await this.storageProvider.save(`manifest_${record.id}_${savedAt}.json`, manifestBytes);
+
+      // 6. Marca o registro como concluído com todos os metadados de auditoria
       writeCaptureInfo(record, captureInfo);
+      writeManifestInfo(record, { filePath: manifestPath, sha256: manifestSha256 });
       record.markAsCompleted(
         filePath,
         sha256,
@@ -86,6 +100,30 @@ export class CaptureEvidenceUseCase {
       if (err instanceof TargetUrlNotAllowedError) throw err;
       throw new CaptureFailedError(`Falha na captura: ${reason}`);
     }
+  }
+
+  private buildManifest(record: EvidenceRecord, result: CaptureResult, sha256: string): EvidenceManifest {
+    return {
+      manifestVersion: 1,
+      generator: 'Veridit',
+      recordId: record.id,
+      captureType: record.captureType,
+      requestedUrl: record.targetUrl,
+      finalUrl: result.finalUrl,
+      httpStatus: result.httpStatus,
+      httpStatusText: result.httpStatusText,
+      capturedAtUtc: result.capturedAt.toISOString(),
+      serverIp: result.serverIp,
+      browser: result.browser,
+      requestHeaders: result.requestHeaders || {},
+      responseHeaders: result.httpHeaders || {},
+      evidence: {
+        fileName: evidenceDownloadName(record.id),
+        mimeType: result.mimeType,
+        sizeBytes: result.buffer.length,
+        sha256,
+      },
+    };
   }
 
   /** Marca o registro como FAILED guardando o motivo (e o código HTTP, se houve resposta). */

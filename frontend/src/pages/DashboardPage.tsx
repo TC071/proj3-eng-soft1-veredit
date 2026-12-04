@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiRequest, fetchEvidenceBlobUrl } from '../services/api';
+import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl } from '../services/api';
 import { ROUTES } from '../routes';
 
 interface RecordItem {
@@ -26,6 +26,8 @@ interface RecordItem {
       finalUrl?: string;
       failureReason?: string;
     };
+    /** Manifesto da coleta (C-09): o hash dele é registrado */
+    manifest?: { sha256: string };
   };
 }
 
@@ -35,6 +37,7 @@ interface RecordDetails {
     httpHeaders?: Record<string, string>;
   };
   isIntegrityValid: boolean;
+  isManifestIntegrityValid?: boolean;
   /** Só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash (D10) */
   isEvidenceGuaranteed?: boolean;
   evidenceWarning?: string;
@@ -154,6 +157,23 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     }
   };
 
+  // C-09: baixa o manifesto da coleta (JSON), com o token no cabeçalho
+  const handleDownloadManifest = async () => {
+    if (!selectedRecord) return;
+    try {
+      const url = await fetchManifestBlobUrl(selectedRecord.record.id);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `manifesto_${selectedRecord.record.id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: any) {
+      alert(err.message || 'Não foi possível baixar o manifesto.');
+    }
+  };
+
   // REQ 13: Visualizar detalhes do registro e integridade (a tela é aberta pela rota)
   const handleViewDetails = (id: string) => navigate(ROUTES.recordDetails(id));
 
@@ -241,6 +261,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const guaranteed = selectedRecord?.isEvidenceGuaranteed === true;
   const isFailed = selectedRecord?.record.status === 'FAILED';
   const captureInfo = selectedRecord?.record.metadata?.capture;
+  const manifestInfo = selectedRecord?.record.metadata?.manifest;
   const statusLabel = guaranteed ? 'AUTENTICADO' : isFailed ? 'FALHOU' : 'NÃO GARANTIDO';
   const statusColor = guaranteed ? '#15803d' : isFailed ? '#991b1b' : '#b45309';
   const sealColor = guaranteed ? '#991b1b' : '#9ca3af';
@@ -311,6 +332,25 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               >
                 ↓ Baixar evidência (PNG)
               </button>
+              {manifestInfo && (
+                <button
+                  onClick={handleDownloadManifest}
+                  title="Baixar o manifesto da coleta (URL, código HTTP, data/hora UTC, IP, navegador, cabeçalhos e SHA-256 do PNG)"
+                  style={{
+                    padding: '0.6rem 1.2rem',
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #111827',
+                    color: '#111827',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    cursor: 'pointer'
+                  }}
+                >
+                  ↓ Baixar manifesto (JSON)
+                </button>
+              )}
               <button
                 onClick={() => navigate(ROUTES.capture)}
                 style={{
@@ -506,6 +546,17 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                         {selectedRecord.record.sha256Hash || '—'}
                       </td>
                     </tr>
+                    {manifestInfo && (
+                      <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
+                        <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>manifest.json</td>
+                        <td style={{ padding: '0.75rem 0', color: selectedRecord.isManifestIntegrityValid ? '#15803d' : '#991b1b', fontWeight: 600 }}>
+                          {selectedRecord.isManifestIntegrityValid ? '✓ Íntegro' : '✗ Inválido'}
+                        </td>
+                        <td style={{ padding: '0.75rem 0', fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all', color: '#111827' }}>
+                          {manifestInfo.sha256}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>

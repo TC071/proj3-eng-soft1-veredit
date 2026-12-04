@@ -20,6 +20,7 @@ export function createRecordsRoutes(
   router.get('/:recordId', controller.getDetails);
   router.patch('/:recordId', validateBody(updateRecordAnnotationsSchema), controller.updateAnnotations);
   router.get('/:recordId/file', controller.getEvidenceFile);
+  router.get('/:recordId/manifest', controller.getManifestFile);
 
   return router;
 }

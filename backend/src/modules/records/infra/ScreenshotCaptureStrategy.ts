@@ -16,6 +16,8 @@ const SCROLL_MAX_HEIGHT_PX = 30_000; // limite para páginas com rolagem infinit
 const SCROLL_MAX_TIME_MS = 15_000;
 // Lista sem pesos: o Chrome acrescenta os q=... sozinho no cabeçalho Accept-Language
 const ACCEPT_LANGUAGE = 'pt-BR,pt,en-US,en';
+/** Cabeçalhos enviados que não vão para o manifesto: podem conter sessão ou credenciais (D01). */
+const PRIVATE_REQUEST_HEADERS = new Set(['cookie', 'authorization', 'proxy-authorization']);
 
 /** Erros de rede do Chrome traduzidos para o motivo mostrado ao usuário (D10). */
 const NAVIGATION_ERRORS: Array<[RegExp, string]> = [
@@ -62,13 +64,15 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
 
     try {
       const page = await browser.newPage();
-      await page.setViewport({ width: 1280, height: 800 });
+      const viewport = { width: 1280, height: 800 };
+      await page.setViewport(viewport);
+      const userAgent = await browser.userAgent();
       // Idioma pt-BR (C-07): cabeçalho Accept-Language, navigator.language e formatos do Intl.
       // O User-Agent é repassado sem mudança (continua "HeadlessChrome"): o Veridit não esconde
       // que é automatizado (D10).
       const cdp = await page.createCDPSession();
       await cdp.send('Network.setUserAgentOverride', {
-        userAgent: await browser.userAgent(),
+        userAgent,
         acceptLanguage: ACCEPT_LANGUAGE,
       });
       await cdp.send('Emulation.setLocaleOverride', { locale: 'pt-BR' });
@@ -84,7 +88,7 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
         }
       });
 
-      let serverIp = '127.0.0.1';
+      let serverIp: string | undefined; // sem valor inventado: o manifesto não deve registrar um IP falso
       let responseHeaders: Record<string, string> = {};
 
       let response: HTTPResponse | null;
@@ -134,6 +138,12 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
         // HTTP/2 não tem frase de motivo: usa a frase padrão do código (ex.: 404 → Not Found)
         httpStatusText: response ? response.statusText() || STATUS_CODES[response.status()] : undefined,
         finalUrl: page.url(),
+        browser: { userAgent, viewport },
+        requestHeaders: response
+          ? Object.fromEntries(
+              Object.entries(response.request().headers()).filter(([name]) => !PRIVATE_REQUEST_HEADERS.has(name.toLowerCase()))
+            )
+          : undefined,
       };
     } finally {
       await browser.close();
