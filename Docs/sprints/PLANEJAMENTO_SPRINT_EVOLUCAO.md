@@ -14,7 +14,7 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | REQ | Descrição | Prioridade | Situação | Componentes |
 |---|---|---|---|---|
 | 01 | Cadastrar usuário (advogado e usuário comum; empresas depois, D1) | Alta | ✅ Campos do Apêndice A atendidos | C02 |
-| 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23 e #25 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
+| 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23, #25 e #27 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
 | 03 | Logar no sistema | Alta | ✅ | C03 |
 | 04 | Sair do sistema | Alta | 🟡 Só no frontend; sem revogação do token | C03 |
 | 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ | C06, C07, C09 |
@@ -84,7 +84,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
 | E-10 | Sair do sistema com revogação do token (REQ 04) | P | E-03 | C03 |
 | E-11 | Testes, documentação e demonstração | M | todos | — |
-| E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído em 04/12/2026** (PRs #22, #23 e #25; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
+| E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído em 04/12/2026** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
 ### E-01 — Modelo de dados e migrações
 

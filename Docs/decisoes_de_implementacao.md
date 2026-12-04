@@ -54,12 +54,12 @@
 | [D44](#d44--mesma-resposta-para-qualquer-e-mail-enviada-antes-do-processamento) | Mesma resposta para qualquer e-mail, enviada antes do processamento | Segurança / API | Implementada | PRs #24, #25 (E-12) |
 | [D45](#d45--emissão-do-link-travada-por-usuário) | Emissão do link travada por usuário | Segurança / Dados | Implementada | PR #25 (E-12) |
 | [D46](#d46--limites-de-pedidos-e-trust_proxy) | Limites de pedidos e `TRUST_PROXY` | Segurança | Implementada | PRs #24, #25 (E-12) |
-| [D47](#d47--código-estável-nos-erros-da-recuperação-de-senha) | Código estável nos erros da recuperação de senha | API / Frontend | Implementada | PRs #25, #22 (E-12) |
+| [D47](#d47--código-estável-nos-erros-da-recuperação-de-senha) | Código estável nos erros da recuperação de senha | API / Frontend | Implementada | PRs #25, #27 (E-12) |
 | [D48](#d48--sessões-abertas-não-são-derrubadas-ao-redefinir-a-senha) | Sessões abertas não são derrubadas ao redefinir a senha | Segurança | Adotada (revisar com o E-10) | — |
 | [D49](#d49--busca-do-e-mail-sem-diferenciar-maiúsculas-só-no-pedido-do-link) | Busca do e-mail sem diferenciar maiúsculas só no pedido do link | Dados | Implementada | PRs #24, #25 (E-12) |
 | [D50](#d50--token-fora-da-barra-de-endereço-antes-de-a-página-aparecer) | Token fora da barra de endereço antes de a página aparecer | Segurança / Frontend | Implementada | PR #22 (E-12) |
 | [D51](#d51--comportamento-das-telas-de-recuperação) | Comportamento das telas de recuperação | Frontend | Implementada | PR #22 (E-12) |
-| [D52](#d52--prs-empilhados-trocar-a-base-antes-do-merge) | PRs empilhados: trocar a base antes do merge | Processo | Adotada | PR #25 |
+| [D52](#d52--prs-empilhados-trocar-a-base-antes-do-merge) | PRs empilhados: trocar a base antes do merge | Processo | Adotada | PRs #25, #27 |
 
 ---
 
@@ -716,7 +716,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D47 — Código estável nos erros da recuperação de senha
 
-**Status:** implementada (PRs #25 e #22). Sugestão do agente das telas.
+**Status:** implementada (PRs #25 e #27). Sugestão do agente das telas.
 
 - **Contexto:** "link inválido" e "senha fora da regra" chegavam os dois como 400, e a tela precisaria comparar textos para oferecer "Pedir um novo link".
 - **Decisão:**
@@ -777,10 +777,12 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Contexto:**
   - o PR #24 era empilhado sobre o #23, com a base `feat/rs-base-emails`;
   - depois do merge do #23, a base não foi trocada para `master`, e o merge do #24 entrou na branch do #23;
-  - o GitHub só troca a base sozinho quando a branch de base é apagada. O conteúdo foi levado para a `master` pelo PR #25.
+  - o GitHub só troca a base sozinho quando a branch de base é apagada. O conteúdo foi levado para a `master` pelo PR #25;
+  - no mesmo dia, um ajuste das telas foi enviado para a branch do #22 **depois** do merge dele, e também ficou fora da `master`. Foi levado pelo PR #27.
 - **Decisão:**
   - todo PR empilhado avisa no topo da descrição que a base precisa ser trocada;
   - depois do merge do PR de baixo, a troca de base é conferida antes do merge do de cima;
   - quando o merge cair na base errada, abre-se um PR novo da mesma branch para a `master`, sem reverter nada;
+  - não se faz push numa branch cujo PR já foi mergeado: o ajuste vai num PR novo, e quem está trabalhando nela confere o estado do PR antes do push;
   - frentes que dependem uma da outra são integradas **por merge**, nunca por *rebase* com *force push*, para não reescrever o que já foi revisado.
 - **Alternativa:** apagar a branch do PR de baixo logo após o merge (o GitHub passa a trocar a base sozinho) ou evitar PRs empilhados quando a espera for curta.

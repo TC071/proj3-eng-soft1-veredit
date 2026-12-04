@@ -11,7 +11,7 @@
 |---|---|
 | Base de e-mails do C05 (RS-00, RS-01.1, RS-02) | #23 |
 | API de recuperação de senha do C04 (RS-01.2, RS-03) | #24, levado à `master` pelo #25 (ver D52) |
-| Telas (RS-04) | #22 |
+| Telas (RS-04) | #22, e o ajuste do `code` pelo #27 (ver D52) |
 | Decisões D39 a D52 e este registro (RS-05.3, RS-06) | PR de documentação |
 
 As decisões tomadas durante a sprint estão em `Docs/decisoes_de_implementacao.md` (D39 a D52). As seções abaixo mantêm o plano como foi feito; onde a implementação mudou o plano, há uma nota.
@@ -124,7 +124,7 @@ Visão geral (estimativa: **P** até 2 h · **M** de 2 a 4 h · **G** mais de 4 
 | RS-01 | Migrações | 3 | P | PR 1 e PR 2 → **#23, #24/#25 ✅** |
 | RS-02 | C05: notificações por e-mail | 7 | G | PR 1 → **#23 ✅** |
 | RS-03 | C04: recuperação de senha no backend | 8 | G | PR 2 → **#24/#25 ✅** |
-| RS-04 | Frontend | 5 | M | PR 3 → **#22 ✅** |
+| RS-04 | Frontend | 5 | M | PR 3 → **#22 e #27 ✅** |
 | RS-05 | Configuração e documentação | 3 | P | PR 1, 2 e 4 → **#23, #25 e o PR de documentação ✅** |
 | RS-06 | Validação de ponta a ponta e revisão de segurança | 3 | M | PR 4 → **✅ (ver seção 9)** |
 
