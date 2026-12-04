@@ -199,8 +199,12 @@ flowchart LR
     subgraph ServiceIdentity [Serviço de Identidade]
         C02[C02 - Cadastro de Usuários]
         C03[C03 - Autenticação e Sessão]
+        C04[C04 - Recuperação de Senha]
+        C05[C05 - Notificações por E-mail]
         C17[C17 - Validador JWT]
     end
+
+    MAIL[Servidor SMTP - Mailpit em desenvolvimento]
 
     subgraph ServiceRecords [Serviço de Registros]
         C10[C10 - Gerenciador de Registros]
@@ -221,8 +225,13 @@ flowchart LR
     C10 --> C11
     C11 --> C12
     C12 --> C13
+    C01 -->|Esqueci minha senha| C04
+    C04 -->|Link de redefinição| C05
+    C05 -->|SMTP| MAIL
     C02 --> DB_ID
     C03 --> DB_ID
+    C04 --> DB_ID
+    C05 -->|caixa de saída| DB_ID
     C10 --> DB_REG
 ```
 

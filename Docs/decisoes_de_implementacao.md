@@ -17,35 +17,49 @@
 | [D07](#d07--horários-de-coleta-exibidos-em-utc) | Horários de coleta exibidos em UTC | Frontend | Implementada | PR #4 |
 | [D08](#d08--rotas-com-react-router) | Rotas com React Router | Frontend | Implementada | PR #5 |
 | [D09](#d09--referência-interna-guardada-em-metadata-fora-do-hash) | Referência interna guardada em `metadata`, fora do hash | Dados | Implementada | PR #6 |
-| [D10](#d10--falhas-de-captura-detectar-e-avisar-sem-burlar-proteções-anti-robô) | Falhas de captura: detectar e avisar, sem burlar proteções anti-robô | Captura | Diretriz adotada — implementada em parte (D25–D30) | PRs #12, #15 (em revisão) |
+| [D10](#d10--falhas-de-captura-detectar-e-avisar-sem-burlar-proteções-anti-robô) | Falhas de captura: detectar e avisar, sem burlar proteções anti-robô | Captura | Diretriz adotada — implementada em parte (D25–D30) | PRs #12, #15 |
 | [D11](#d11--escopo-da-sprint-de-novos-requisitos) | Escopo da sprint de novos requisitos | Escopo | Adotada (registrada pela equipe) | PR #3 |
 | [D12](#d12--ambiente-de-desenvolvimento-local) | Ambiente de desenvolvimento local | Ambiente | Adotada | — |
 | [D13](#d13--fluxo-de-trabalho-no-git) | Fluxo de trabalho no Git | Processo | Adotada | — |
-| [D14](#d14--migrações-com-node-pg-migrate-em-sql) | Migrações com node-pg-migrate, em SQL | Dados | Em revisão | PR #9 (C-05) |
-| [D15](#d15--migração-inicial-idempotente-convivendo-com-o-initsql) | Migração inicial idempotente, convivendo com o `init.sql` | Dados | Em revisão | PR #9 (C-05) |
-| [D16](#d16--título-início-e-fim-em-colunas-próprias) | Título, início e fim em colunas próprias | Dados | Em revisão | PR #11 (C-15) |
-| [D17](#d17--início-e-fim-definidos-pela-captura-registros-antigos-sem-valor) | Início e fim definidos pela captura; registros antigos sem valor | Dados | Em revisão | PR #11 (C-15) |
-| [D18](#d18--usuário-responsável-por-uma-porta-do-módulo-de-registros) | Usuário responsável por uma porta do módulo de registros | Código / Arquitetura | Em revisão | PR #11 (C-15) |
-| [D19](#d19--contagem-de-imagens-e-vídeos-calculada-sem-coluna) | Contagem de imagens e vídeos calculada, sem coluna | Dados | Em revisão | PR #11 (C-15) |
-| [D20](#d20--edição-só-de-título-e-referência-só-pelo-dono-sem-tocar-na-prova) | Edição só de título e referência, só pelo dono, sem tocar na prova | Segurança / Dados | Em revisão | PR #13 (C-13) |
-| [D21](#d21--formato-dos-erros-de-validação-com-zod) | Formato dos erros de validação com zod | API | Em revisão | PR #14 (C-03) |
-| [D22](#d22--ssrf-como-detectar-endereço-interno) | SSRF: como detectar endereço interno | Segurança | Em revisão | PR #10 (C-01) |
-| [D23](#d23--ssrf-defesa-em-camadas) | SSRF: defesa em camadas | Segurança | Em revisão | PR #10 (C-01) |
-| [D24](#d24--código-http-url-final-e-motivo-em-metadatacapture) | Código HTTP, URL final e motivo em `metadata.capture` | Dados | Em revisão | PR #12 (C-02) |
-| [D25](#d25--só-resposta-2xx-é-captura-válida) | Só resposta 2xx é captura válida | Captura / Integridade | Em revisão | PR #12 (C-02) |
-| [D26](#d26--captura-com-erro-não-gera-png-nem-hash) | Captura com erro não gera PNG nem hash | Integridade | Em revisão | PR #12 (C-02) |
-| [D27](#d27--prova-garantida-calculada-no-backend) | "Prova garantida" calculada no backend | Integridade | Em revisão | PR #12 (C-02) |
-| [D28](#d28--códigos-de-resposta-para-falhas-de-captura) | Códigos de resposta para falhas de captura | API | Em revisão | PR #12 (C-02) |
-| [D29](#d29--esperas-e-rolagem-da-captura) | Esperas e rolagem da captura | Captura | Em revisão | PR #15 (C-07) |
-| [D30](#d30--idioma-pt-br-sem-esconder-a-automação) | Idioma pt-BR sem esconder a automação | Captura | Em revisão | PR #15 (C-07) |
-| [D31](#d31--formato-e-guarda-do-manifesto) | Formato e guarda do manifesto | Integridade | Em revisão | PR #16 (C-09) |
-| [D32](#d32--o-que-entra-e-o-que-fica-fora-do-manifesto) | O que entra e o que fica fora do manifesto | Integridade / Segurança | Em revisão | PR #16 (C-09) |
-| [D33](#d33--modo-de-desenvolvimento-definido-pelo-node_env) | Modo de desenvolvimento definido pelo `NODE_ENV` | Segurança | Em revisão | PR #8 (C-04) |
-| [D34](#d34--jwt_secret-lido-do-env-validado-pelo-backend) | `JWT_SECRET` lido do `.env`, validado pelo backend | Segurança | Em revisão | PR #8 (C-04) |
-| [D35](#d35--chrome-baixado-numa-camada-própria-do-docker) | Chrome baixado numa camada própria do Docker | Infraestrutura | Em revisão | PR #17 (C-06) |
+| [D14](#d14--migrações-com-node-pg-migrate-em-sql) | Migrações com node-pg-migrate, em SQL | Dados | Implementada | PR #9 (C-05) |
+| [D15](#d15--migração-inicial-idempotente-convivendo-com-o-initsql) | Migração inicial idempotente, convivendo com o `init.sql` | Dados | Implementada | PR #9 (C-05) |
+| [D16](#d16--título-início-e-fim-em-colunas-próprias) | Título, início e fim em colunas próprias | Dados | Implementada | PR #11 (C-15) |
+| [D17](#d17--início-e-fim-definidos-pela-captura-registros-antigos-sem-valor) | Início e fim definidos pela captura; registros antigos sem valor | Dados | Implementada | PR #11 (C-15) |
+| [D18](#d18--usuário-responsável-por-uma-porta-do-módulo-de-registros) | Usuário responsável por uma porta do módulo de registros | Código / Arquitetura | Implementada | PR #11 (C-15) |
+| [D19](#d19--contagem-de-imagens-e-vídeos-calculada-sem-coluna) | Contagem de imagens e vídeos calculada, sem coluna | Dados | Implementada | PR #11 (C-15) |
+| [D20](#d20--edição-só-de-título-e-referência-só-pelo-dono-sem-tocar-na-prova) | Edição só de título e referência, só pelo dono, sem tocar na prova | Segurança / Dados | Implementada | PR #13 (C-13) |
+| [D21](#d21--formato-dos-erros-de-validação-com-zod) | Formato dos erros de validação com zod | API | Implementada | PR #14 (C-03) |
+| [D22](#d22--ssrf-como-detectar-endereço-interno) | SSRF: como detectar endereço interno | Segurança | Implementada | PR #10 (C-01) |
+| [D23](#d23--ssrf-defesa-em-camadas) | SSRF: defesa em camadas | Segurança | Implementada | PR #10 (C-01) |
+| [D24](#d24--código-http-url-final-e-motivo-em-metadatacapture) | Código HTTP, URL final e motivo em `metadata.capture` | Dados | Implementada | PR #12 (C-02) |
+| [D25](#d25--só-resposta-2xx-é-captura-válida) | Só resposta 2xx é captura válida | Captura / Integridade | Implementada | PR #12 (C-02) |
+| [D26](#d26--captura-com-erro-não-gera-png-nem-hash) | Captura com erro não gera PNG nem hash | Integridade | Implementada | PR #12 (C-02) |
+| [D27](#d27--prova-garantida-calculada-no-backend) | "Prova garantida" calculada no backend | Integridade | Implementada | PR #12 (C-02) |
+| [D28](#d28--códigos-de-resposta-para-falhas-de-captura) | Códigos de resposta para falhas de captura | API | Implementada | PR #12 (C-02) |
+| [D29](#d29--esperas-e-rolagem-da-captura) | Esperas e rolagem da captura | Captura | Implementada | PR #15 (C-07) |
+| [D30](#d30--idioma-pt-br-sem-esconder-a-automação) | Idioma pt-BR sem esconder a automação | Captura | Implementada | PR #15 (C-07) |
+| [D31](#d31--formato-e-guarda-do-manifesto) | Formato e guarda do manifesto | Integridade | Implementada | PR #16 (C-09) |
+| [D32](#d32--o-que-entra-e-o-que-fica-fora-do-manifesto) | O que entra e o que fica fora do manifesto | Integridade / Segurança | Implementada | PR #16 (C-09) |
+| [D33](#d33--modo-de-desenvolvimento-definido-pelo-node_env) | Modo de desenvolvimento definido pelo `NODE_ENV` | Segurança | Implementada | PR #8 (C-04) |
+| [D34](#d34--jwt_secret-lido-do-env-validado-pelo-backend) | `JWT_SECRET` lido do `.env`, validado pelo backend | Segurança | Implementada | PR #8 (C-04) |
+| [D35](#d35--chrome-baixado-numa-camada-própria-do-docker) | Chrome baixado numa camada própria do Docker | Infraestrutura | Implementada | PR #17 (C-06) |
 | [D36](#d36--validação-do-docker-sem-mexer-nos-containers-existentes) | Validação do Docker sem mexer nos containers existentes | Processo | Adotada | PR #17 (C-06) |
-| [D37](#d37--saldo-escondido-até-existir-a-carteira) | Saldo escondido até existir a carteira | Frontend | Em revisão | PR #18 (C-11) |
-| [D38](#d38--favicon-em-svg-e-ico) | Favicon em SVG e ICO | Frontend | Em revisão | PR #19 (C-14) |
+| [D37](#d37--saldo-escondido-até-existir-a-carteira) | Saldo escondido até existir a carteira | Frontend | Implementada | PR #18 (C-11) |
+| [D38](#d38--favicon-em-svg-e-ico) | Favicon em SVG e ICO | Frontend | Implementada | PR #19 (C-14) |
+| [D39](#d39--fila-de-e-mails-na-caixa-de-saída-do-postgres-antes-do-redis) | Fila de e-mails na caixa de saída do Postgres, antes do Redis | E-mail / Arquitetura | Implementada | PR #23 (E-12) |
+| [D40](#d40--worker-de-e-mails-novas-tentativas-retomada-e-histórico-sem-dados-sensíveis) | Worker de e-mails: novas tentativas, retomada e histórico sem dados sensíveis | E-mail / Segurança | Implementada | PR #23 (E-12) |
+| [D41](#d41--mailpit-em-desenvolvimento-smtp-obrigatório-fora-dele) | Mailpit em desenvolvimento; SMTP obrigatório fora dele | Infraestrutura | Implementada | PR #23 (E-12) |
+| [D42](#d42--testes-com-vitest-32-e-tipos-do-node-20) | Testes com Vitest 3.2 e tipos do Node 20 | Testes / Infraestrutura | Implementada | PR #23 (E-12) |
+| [D43](#d43--token-de-redefinição-256-bits-só-o-hash-no-banco-uso-único) | Token de redefinição: 256 bits, só o hash no banco, uso único | Segurança | Implementada | PRs #24, #25 (E-12) |
+| [D44](#d44--mesma-resposta-para-qualquer-e-mail-enviada-antes-do-processamento) | Mesma resposta para qualquer e-mail, enviada antes do processamento | Segurança / API | Implementada | PRs #24, #25 (E-12) |
+| [D45](#d45--emissão-do-link-travada-por-usuário) | Emissão do link travada por usuário | Segurança / Dados | Implementada | PR #25 (E-12) |
+| [D46](#d46--limites-de-pedidos-e-trust_proxy) | Limites de pedidos e `TRUST_PROXY` | Segurança | Implementada | PRs #24, #25 (E-12) |
+| [D47](#d47--código-estável-nos-erros-da-recuperação-de-senha) | Código estável nos erros da recuperação de senha | API / Frontend | Implementada | PRs #25, #27 (E-12) |
+| [D48](#d48--sessões-abertas-não-são-derrubadas-ao-redefinir-a-senha) | Sessões abertas não são derrubadas ao redefinir a senha | Segurança | Adotada (revisar com o E-10) | — |
+| [D49](#d49--busca-do-e-mail-sem-diferenciar-maiúsculas-só-no-pedido-do-link) | Busca do e-mail sem diferenciar maiúsculas só no pedido do link | Dados | Implementada | PRs #24, #25 (E-12) |
+| [D50](#d50--token-fora-da-barra-de-endereço-antes-de-a-página-aparecer) | Token fora da barra de endereço antes de a página aparecer | Segurança / Frontend | Implementada | PR #22 (E-12) |
+| [D51](#d51--comportamento-das-telas-de-recuperação) | Comportamento das telas de recuperação | Frontend | Implementada | PR #22 (E-12) |
+| [D52](#d52--prs-empilhados-trocar-a-base-antes-do-merge) | PRs empilhados: trocar a base antes do merge | Processo | Adotada | PRs #25, #27 |
 
 ---
 
@@ -208,7 +222,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D14 — Migrações com node-pg-migrate, em SQL
 
-**Status:** em revisão (PR #9, item C-05 da sprint de correções).
+**Status:** implementada (PR #9, item C-05 da sprint de correções).
 
 - **Contexto:** o `init.sql` só roda na primeira subida do banco; colunas e tabelas novas não chegavam a quem já tinha o banco criado. Isso bloqueava a sprint de evolução.
 - **Decisão:**
@@ -225,7 +239,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D15 — Migração inicial idempotente, convivendo com o `init.sql`
 
-**Status:** em revisão (PR #9, C-05).
+**Status:** implementada (PR #9, C-05).
 
 - **Contexto:** já existem bancos criados pelo `init.sql`, com dados, e o `docker-compose.yml` ainda monta esse arquivo.
 - **Decisão:**
@@ -241,7 +255,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D16 — Título, início e fim em colunas próprias
 
-**Status:** em revisão (PR #11, C-15).
+**Status:** implementada (PR #11, C-15).
 
 - **Contexto:** o Apêndice A do documento de requisitos exige título e data/hora de início e fim nos REQ 08, 12 e 13. A D09 guardou a referência interna em `metadata` porque ainda não havia migrações; a D14 resolveu isso.
 - **Decisão:** colunas `title VARCHAR(200)`, `started_at` e `finished_at` (`TIMESTAMPTZ`), criadas por migração. A referência interna continua em `metadata`. O título é **obrigatório** na criação e **não entra no hash**.
@@ -250,7 +264,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D17 — Início e fim definidos pela captura; registros antigos sem valor
 
-**Status:** em revisão (PR #11, C-15).
+**Status:** implementada (PR #11, C-15).
 
 - **Contexto:** já existiam `created_at` (criação do registro) e `captured_at` (momento do print), mas o Apêndice A pede o início e o fim do registro.
 - **Decisão:**
@@ -266,7 +280,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D18 — Usuário responsável por uma porta do módulo de registros
 
-**Status:** em revisão (PR #11, C-15).
+**Status:** implementada (PR #11, C-15).
 
 - **Contexto:** os detalhes precisam do nome do usuário responsável (Apêndice A), que está em `identidade.users`. A ADR 4 isola os esquemas por serviço.
 - **Decisão:**
@@ -280,7 +294,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D19 — Contagem de imagens e vídeos calculada, sem coluna
 
-**Status:** em revisão (PR #11, C-15).
+**Status:** implementada (PR #11, C-15).
 
 - **Decisão:** a contagem exibida nos detalhes ("informações dos dados" do Apêndice A) é **calculada** no caso de uso:
   - 1 imagem quando a captura concluiu, tem arquivo e é do tipo `SCREENSHOT`;
@@ -291,7 +305,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D20 — Edição só de título e referência, só pelo dono, sem tocar na prova
 
-**Status:** em revisão (PR #13, C-13).
+**Status:** implementada (PR #13, C-13).
 
 - **Contexto:** registros antigos ficaram sem título (C-15) ou sem referência (antes do PR #6). Os dois campos estão fora do hash.
 - **Decisão:**
@@ -307,7 +321,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D21 — Formato dos erros de validação com zod
 
-**Status:** em revisão (PR #14, C-03).
+**Status:** implementada (PR #14, C-03).
 
 - **Contexto:** a API não validava as entradas. O cadastro sem `role` devolvia o erro cru do Postgres. O `zod` já era dependência, mas não era usado, e gera mensagens em inglês.
 - **Decisão:**
@@ -334,7 +348,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D22 — SSRF: como detectar endereço interno
 
-**Status:** em revisão (PR #10, item C-01).
+**Status:** implementada (PR #10, item C-01).
 
 - **Contexto:** o componente C11 da arquitetura e a ADR 3 exigem que a captura não alcance a rede interna. Checar só o texto da URL não pega nomes que resolvem para um IP interno (por exemplo, `localtest.me`) nem formas alternativas de escrever um IP.
 - **Decisão:**
@@ -351,7 +365,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D23 — SSRF: defesa em camadas
 
-**Status:** em revisão (PR #10, C-01).
+**Status:** implementada (PR #10, C-01).
 
 - **Contexto:** uma URL pública pode redirecionar para um endereço interno, e o DNS pode mudar entre a checagem e o acesso (*DNS rebinding*).
 - **Decisão:** a política de endereços (`ITargetUrlPolicy`, interface do domínio injetada no `app.ts`) é aplicada em quatro pontos:
@@ -373,7 +387,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D24 — Código HTTP, URL final e motivo em `metadata.capture`
 
-**Status:** em revisão (PR #12, C-02).
+**Status:** implementada (PR #12, C-02).
 
 - **Contexto:** o C-02 precisava guardar dados novos enquanto o sistema de migrações (D14) estava sendo feito em paralelo, e o `EvidenceRecord` e o repositório estavam sendo alterados pelo C-15.
 - **Decisão:** chave `capture` na coluna JSONB `metadata`, com `httpStatus`, `httpStatusText`, `finalUrl` e `failureReason`, lida e escrita por funções do domínio (`CaptureInfo.ts`), no mesmo padrão da D09.
@@ -382,7 +396,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D25 — Só resposta 2xx é captura válida
 
-**Status:** em revisão (PR #12, C-02).
+**Status:** implementada (PR #12, C-02).
 
 - **Contexto:** pela D10, uma página de erro não pode virar prova.
 - **Decisão:**
@@ -395,7 +409,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D26 — Captura com erro não gera PNG nem hash
 
-**Status:** em revisão (PR #12, C-02).
+**Status:** implementada (PR #12, C-02).
 
 - **Decisão:** quando a captura termina em `FAILED`, não se grava imagem nem hash; o usuário vê o motivo em texto.
 - **Alternativa rejeitada:** guardar o print da página de erro, para ajudar o usuário a entender a falha. A tela mostraria imagem e hash de algo que não é prova, que é justamente a confusão que a D10 quer evitar.
@@ -403,7 +417,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D27 — "Prova garantida" calculada no backend
 
-**Status:** em revisão (PR #12, C-02).
+**Status:** implementada (PR #12, C-02).
 
 - **Contexto:** a tela de detalhes mostrava o selo "AUTENTICADO" e "Garantida" em qualquer registro.
 - **Decisão:**
@@ -417,7 +431,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D28 — Códigos de resposta para falhas de captura
 
-**Status:** em revisão (PR #12, C-02).
+**Status:** implementada (PR #12, C-02).
 
 - **Contexto:** toda falha respondia 500 com o erro cru do Puppeteer.
 - **Decisão:**
@@ -429,7 +443,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D29 — Esperas e rolagem da captura
 
-**Status:** em revisão (PR #15, C-07).
+**Status:** implementada (PR #15, C-07).
 
 - **Contexto:** a espera por `networkidle2` estourava os 30 s em sites que nunca param de fazer requisições, e o conteúdo carregado sob demanda saía em branco.
 - **Decisão:** a captura segue etapas com limite de tempo, e uma etapa que estoura é ignorada, em vez de derrubar a captura:
@@ -454,7 +468,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D30 — Idioma pt-BR sem esconder a automação
 
-**Status:** em revisão (PR #15, C-07).
+**Status:** implementada (PR #15, C-07).
 
 - **Contexto:** o C-07 pede o idioma pt-BR, mas a D10 proíbe esconder que é um robô.
 - **Decisão:**
@@ -467,7 +481,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D31 — Formato e guarda do manifesto
 
-**Status:** em revisão (PR #16, C-09).
+**Status:** implementada (PR #16, C-09).
 
 - **Contexto:** a ADR 7 e o componente C12 preveem um manifesto da coleta, que também é a base do ZIP do REQ 15.
 - **Decisão:**
@@ -484,7 +498,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D32 — O que entra e o que fica fora do manifesto
 
-**Status:** em revisão (PR #16, C-09).
+**Status:** implementada (PR #16, C-09).
 
 - **Contexto:** o manifesto não pode mudar depois de gerado e não deve expor credenciais.
 - **Decisão:**
@@ -502,7 +516,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D33 — Modo de desenvolvimento definido pelo `NODE_ENV`
 
-**Status:** em revisão (PR #8, item C-04).
+**Status:** implementada (PR #8, item C-04).
 
 - **Contexto:** o backend usava um `JWT_SECRET` padrão, escrito no código. Qualquer pessoa com acesso ao repositório podia gerar tokens válidos. O `npm run dev` local não define `NODE_ENV`.
 - **Decisão:**
@@ -519,7 +533,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D34 — `JWT_SECRET` lido do `.env`, validado pelo backend
 
-**Status:** em revisão (PR #8, C-04).
+**Status:** implementada (PR #8, C-04).
 
 - **Decisão:** o compose lê `JWT_SECRET: ${JWT_SECRET:-}` do `.env`, sem valor padrão. A validação fica no backend (D33). O `.env.example` traz o campo vazio, com a instrução de como gerar o segredo.
 - **Alternativa rejeitada:** a sintaxe `${JWT_SECRET:?…}` do Compose. Ela faz **qualquer** comando do Compose falhar sem a variável, até `docker compose up -d postgres`, o que quebraria o fluxo de desenvolvimento local (D12).
@@ -527,7 +541,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D35 — Chrome baixado numa camada própria do Docker
 
-**Status:** em revisão (PR #17, C-06).
+**Status:** implementada (PR #17, C-06).
 
 - **Contexto:**
   - as correções do `backend/Dockerfile` (Node 20 e instalação do Chrome) nunca tinham sido commitadas;
@@ -563,7 +577,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D37 — Saldo escondido até existir a carteira
 
-**Status:** em revisão (PR #18, C-11).
+**Status:** implementada (PR #18, C-11).
 
 - **Contexto:** "Saldo: 12 créditos" estava escrito direto no `Navbar.tsx`, e a carteira só chega na sprint de evolução (E-06).
 - **Decisão:** remover o saldo da barra, com um comentário apontando para o E-06.
@@ -574,10 +588,201 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D38 — Favicon em SVG e ICO
 
-**Status:** em revisão (PR #19, C-14).
+**Status:** implementada (PR #19, C-14).
 
 - **Contexto:** `/favicon.ico` dava 404 no servidor de desenvolvimento e, no nginx, caía no fallback da SPA e devolvia HTML.
 - **Decisão:** `favicon.svg` e `favicon.ico` (16, 32 e 48 px), um "V" branco sobre fundo preto, na pasta `frontend/public`, com os dois links no `index.html`.
 - **Alternativa rejeitada:** só o SVG: quem pede `/favicon.ico` direto continuaria recebendo HTML no nginx.
 - **Consequência:** para mudar o ícone, é preciso gerar os dois arquivos de novo.
 
+## D39 — Fila de e-mails na caixa de saída do Postgres, antes do Redis
+
+**Status:** implementada (PR #23, E-12 / RS-02). Era a pergunta Q-RS2 do plano `sprints/PLANEJAMENTO_RECUPERAR_SENHA.md`.
+
+- **Contexto:** a ADR 8 pede envio de e-mails **assíncrono**, com **novas tentativas** e **histórico**. A arquitetura faz isso com a fila do C18 (Redis + BullMQ), que só entra no roteiro R1. A recuperação de senha (REQ 02) precisava de e-mail antes disso.
+- **Decisão:**
+  - os casos de uso gravam o pedido de e-mail na tabela `identidade.email_outbox` e seguem em frente;
+  - um *worker* no mesmo processo lê a tabela a cada 5 s (`EMAIL_WORKER_INTERVAL_MS`), envia e registra o resultado;
+  - a tabela é a fila e o histórico ao mesmo tempo;
+  - os casos de uso conhecem só a interface `IEmailQueue`, e o worker só `IEmailSender`.
+- **Alternativas rejeitadas:**
+  - **antecipar o Redis + BullMQ:** um container e uma dependência novos só para um requisito de prioridade média, misturando este item com o R1;
+  - **enviar dentro da requisição** ou num `setImmediate`: fere a ADR 8, porque o e-mail se perde se o provedor falhar ou o processo cair, e a resposta fica lenta.
+- **Consequências:**
+  - quando o R1 chegar, troca-se só a implementação de `IEmailQueue` (princípio D), sem mexer nos casos de uso;
+  - os e-mails dos REQ 07, 10 e 11 vão usar a mesma caixa de saída;
+  - o banco recebe uma consulta a cada 5 s, mesmo sem e-mails.
+
+## D40 — Worker de e-mails: novas tentativas, retomada e histórico sem dados sensíveis
+
+**Status:** implementada (PR #23, RS-02.5).
+
+- **Decisão:**
+  - o lote é pego com `FOR UPDATE SKIP LOCKED`: dois workers (ou réplicas) nunca pegam o mesmo e-mail;
+  - falhou: nova tentativa em 1, 2, 4 e 8 min; na **5ª falha**, o e-mail vira `FAILED`;
+  - um e-mail em `SENDING` há mais de 5 min é de um worker que caiu, e volta para a fila;
+  - o SMTP tem tempo limite de 30 s por etapa, bem abaixo desses 5 min, para o mesmo e-mail não ser enviado duas vezes por lentidão;
+  - depois do envio ou da desistência, **os dados sensíveis saem do histórico**. Cada template declara os seus; no de redefinição, é o link;
+  - os logs trazem só o id e o template, sem destinatário nem dados;
+  - quando a conexão falha, o erro guardado traz o código e as mensagens internas. Antes, o `AggregateError` do Node chegava sem mensagem.
+- **Consequências:**
+  - a entrega é **"pelo menos uma vez"**: se o banco cair entre o envio e o registro de `SENT`, o e-mail pode sair de novo depois de 5 min. Para avisos e links de senha, isso é aceitável;
+  - enquanto o e-mail de redefinição está pendente, o link fica na tabela. Ele sai no envio e expira em 30 min.
+
+## D41 — Mailpit em desenvolvimento; SMTP obrigatório fora dele
+
+**Status:** implementada (PR #23, RS-00.3 e RS-02.6).
+
+- **Decisão:**
+  - o compose ganhou o **Mailpit** (`axllent/mailpit:v1.21`): SMTP na porta 1025 e caixa de entrada web em `http://localhost:8025`. Ele recebe todos os e-mails e não entrega nada para a internet;
+  - o backend do compose aponta para ele por padrão;
+  - em `NODE_ENV=development` **sem** `SMTP_HOST`, os e-mails são escritos no terminal (`ConsoleEmailSender`);
+  - fora de `development`, o backend **não sobe** sem `SMTP_HOST`, assim como acontece com o `JWT_SECRET` (D34). Assim, um e-mail de redefinição não se perde em silêncio.
+- **Alternativas rejeitadas:**
+  - um provedor real em desenvolvimento: exige conta e credenciais e pode mandar e-mail para pessoas de verdade;
+  - escrever no terminal também fora de `development`: o link de redefinição apareceria nos logs.
+- **Consequências:**
+  - o Mailpit guarda os e-mails só na memória e perde tudo ao reiniciar;
+  - o provedor de produção fica para depois do piloto (Q-RS6).
+
+## D42 — Testes com Vitest 3.2 e tipos do Node 20
+
+**Status:** implementada (PR #23, RS-00.2).
+
+- **Decisão:**
+  - **Vitest 3.2**, com os testes em `backend/tests/`, fora do build. É a base do C-08;
+  - **`@types/node` 20**, alinhado ao Node 20 do projeto;
+  - o lockfile é gerado com o **npm 10**, o mesmo da imagem `node:20`.
+- **Por quê:**
+  - o Vitest 5 exige Node 22;
+  - o Vitest 3.2 usa o vite 7, que pede `@types/node` ≥ 20.19 como dependência opcional. Com `@types/node` 18, o lockfile gerado pelo npm 11 (o desta máquina) **quebrava o `npm ci` da imagem Docker**.
+- **Consequências:**
+  - dependências novas devem ser instaladas pelo npm 10 (por exemplo, `docker run node:20-bookworm-slim npm install --package-lock-only …`) ou conferidas com `npm ci` na imagem;
+  - testes de integração com o PostgreSQL só rodam com `TEST_POSTGRES_DB` apontando para um banco de teste.
+
+## D43 — Token de redefinição: 256 bits, só o hash no banco, uso único
+
+**Status:** implementada (PRs #24 e #25, RS-03).
+
+- **Decisão:**
+  - o token tem **32 bytes aleatórios** (`crypto.randomBytes`), em base64url; o banco guarda só o **SHA-256** dele;
+  - o link vale **30 min** (`PASSWORD_RESET_TTL_MINUTES`, no máximo 24 h), contados pelo relógio do banco;
+  - o uso é único, com um só `UPDATE … WHERE used_at IS NULL AND expires_at > now() RETURNING user_id`. Com pedidos simultâneos, só um recebe o usuário;
+  - o token é usado **antes** de a senha ser gravada: se a gravação falhar, o link fica gasto e o usuário pede outro;
+  - a nova senha segue a **mesma regra do cadastro** (8 a 72 caracteres), com um esquema zod compartilhado;
+  - depois da troca, os outros links do usuário são invalidados e sai o aviso "sua senha foi alterada".
+- **Alternativas rejeitadas:**
+  - **guardar o token puro:** quem lesse o banco poderia redefinir senhas;
+  - **JWT como token de redefinição:** não dá para garantir o uso único sem guardar estado, e o link ficaria longo.
+- **Consequência:** a regra de 72 conta caracteres, mas o bcrypt trunca em 72 **bytes**: senhas com muitos acentos ou emojis são truncadas. A limitação vem do cadastro e fica pendente.
+
+## D44 — Mesma resposta para qualquer e-mail, enviada antes do processamento
+
+**Status:** implementada (PRs #24 e #25).
+
+- **Contexto:** a recuperação de senha não pode revelar quais e-mails estão cadastrados, porque o Veridit guarda CPF, OAB e provas.
+- **Decisão:**
+  - `POST /password/forgot` responde sempre **202** com a mesma mensagem;
+  - o 202 sai **antes** de o pedido ser processado. Assim, o tempo de resposta também não denuncia se a conta existe;
+  - o e-mail vai para o endereço **cadastrado**, nunca para o que foi digitado;
+  - erros do processamento ficam só no log, sem o e-mail.
+- **Alternativa rejeitada:** processar e depois responder: com conta, a resposta demoraria mais (mais consultas), e a diferença revelaria a conta.
+- **Consequência:** se o processamento falhar (por exemplo, com o banco fora do ar), o usuário não fica sabendo e precisa pedir de novo.
+
+## D45 — Emissão do link travada por usuário
+
+**Status:** implementada (PR #25). Defeito encontrado na revisão independente do PR #24.
+
+- **Contexto:** contar os pedidos, invalidar os links antigos e criar o novo eram consultas separadas. **10 pedidos simultâneos** do mesmo e-mail geravam **10 links (8 válidos) e 10 e-mails**, furando o limite de 3 por hora e a regra de um link válido. Os testes de unidade não pegavam isso, porque os falsos processam um pedido por vez.
+- **Decisão:**
+  - a emissão roda numa transação com trava por usuário (`pg_advisory_xact_lock`);
+  - um índice único parcial (`user_id WHERE used_at IS NULL`) garante, **no próprio banco**, no máximo um link não usado por usuário;
+  - entraram testes de integração com o PostgreSQL de verdade: 10 pedidos simultâneos geram 3 links, com 1 válido; 15 usos simultâneos do mesmo token dão 1 sucesso.
+- **Alternativa rejeitada:** travar a linha do usuário (`SELECT … FOR UPDATE` em `users`): também funciona, mas bloquearia outras operações sobre o usuário. A trava *advisory* afeta só a emissão de links.
+- **Consequência:** criar o link e enfileirar o e-mail ainda são passos separados. Se a fila falhar logo depois, o link conta no limite sem e-mail. É raro, basta pedir de novo, e fica como risco aceito.
+
+## D46 — Limites de pedidos e `TRUST_PROXY`
+
+**Status:** implementada (PRs #24 e #25).
+
+- **Decisão:**
+  - **por e-mail:** 3 links por hora, contados na tabela. Acima disso, a resposta continua 202 e nada é enviado (D44);
+  - **por IP:** 10 requisições a cada 15 min, somando as duas rotas (`express-rate-limit`), com 429, `RateLimit` e `Retry-After`. O login não entra nessa conta;
+  - **`TRUST_PROXY`:** número de proxies reversos na frente do backend, desligado por padrão.
+- **Por quê do `TRUST_PROXY`:**
+  - atrás de um proxy, todos os clientes teriam o IP dele, e 10 pedidos bloqueariam a recuperação de senha **de todo mundo**;
+  - `true` não é aceito: com ele, qualquer cliente escolheria o próprio IP pelo `X-Forwarded-For`.
+- **Consequência:** o limite por IP fica na memória do processo. Zera ao reiniciar e não é dividido entre réplicas; passa para o Redis quando os serviços forem separados (R1/R8).
+
+## D47 — Código estável nos erros da recuperação de senha
+
+**Status:** implementada (PRs #25 e #27). Sugestão do agente das telas.
+
+- **Contexto:** "link inválido" e "senha fora da regra" chegavam os dois como 400, e a tela precisaria comparar textos para oferecer "Pedir um novo link".
+- **Decisão:**
+  - os erros ganharam um campo `code`: `INVALID_OR_EXPIRED_TOKEN` (400) e `TOO_MANY_REQUESTS` (429);
+  - a tela reconhece o link inválido **só pelo `code`**, sem usar o texto como reserva;
+  - no 429, a tela mostra a mensagem da API só quando vem esse `code`. Um 429 de fora da nossa API (de um proxy, por exemplo) pode não ter um `error` legível.
+- **Alternativa rejeitada:** comparar a frase do erro, o que prenderia a tela a um texto que pode mudar.
+- **Consequência:** o `code` faz parte do contrato da API. Mudá-lo exige mudar o frontend junto.
+
+## D48 — Sessões abertas não são derrubadas ao redefinir a senha
+
+**Status:** adotada (Q-RS3 do plano).
+
+- **Contexto:** o JWT vale 15 min e é validado sem consultar o banco (ADR 5).
+- **Decisão:** depois de redefinir a senha, um token emitido antes continua válido **até expirar**, no máximo 15 min.
+- **Alternativas rejeitadas, por enquanto:**
+  - consultar a data da troca de senha a cada requisição: contraria a ADR 5;
+  - lista de bloqueio: vem com o logout com revogação (E-10).
+- **Consequência:** é para ser revista junto com o E-10.
+
+## D49 — Busca do e-mail sem diferenciar maiúsculas só no pedido do link
+
+**Status:** implementada (PRs #24 e #25). Q-RS7 do plano.
+
+- **Contexto:** o cadastro e o login comparam o e-mail exatamente como foi digitado.
+- **Decisão:**
+  - só o pedido do link ignora maiúsculas (`LOWER(email)`, com índice);
+  - se houver duas contas que só diferem por maiúsculas, vale a grafia exata e, depois, a conta mais antiga. Hoje não há casos no banco.
+- **Consequência:** normalizar o e-mail no cadastro e no login é um item à parte, que deve começar conferindo se existem duplicatas.
+
+## D50 — Token fora da barra de endereço antes de a página aparecer
+
+**Status:** implementada (PR #22, RS-04.4). Decisão do agente das telas.
+
+- **Decisão:**
+  - a tela `/redefinir-senha` lê o token uma vez e o remove da URL com `navigate(…, { replace: true })` num `useLayoutEffect`, antes da primeira pintura;
+  - depois disso, o token fica só em memória (`useRef`) e nunca vai para o console;
+  - uma meta `referrer` com `no-referrer` é aplicada enquanto a tela está aberta e removida ao sair.
+- **Alternativa rejeitada:** `window.history.replaceState` direto: deixaria o React Router com a URL antiga e mexeria no estado do histórico dele.
+- **Consequência:** a meta só vale depois de o JavaScript rodar. Um cabeçalho `Referrer-Policy` no nginx para essa rota fica pendente; hoje o único pedido anterior é o das fontes do Google, que pela política padrão recebe só a origem, sem o token.
+
+## D51 — Comportamento das telas de recuperação
+
+**Status:** implementada (PR #22). Decisões do agente das telas.
+
+- **Decisão:**
+  - quem já está logado e abre `/recuperar-senha` ou `/redefinir-senha` vai para `/capturar`, como no login e no cadastro;
+  - o aviso "Senha alterada. Entre com a nova senha." vai para o login pelo *state* do React Router, que é apagado em seguida para o aviso não voltar ao recarregar;
+  - a senha é validada no cliente **sem `maxLength`**, porque ele cortaria sem aviso uma senha colada com mais de 72 caracteres. O formulário usa `noValidate`, para as mensagens saírem sempre em português;
+  - depois do 202, o formulário dá lugar à mensagem, a uma dica sobre a caixa de spam e ao "Voltar ao login";
+  - as duas telas compartilham estilos em `components/authFormStyles.ts`, sem refatorar o login e o cadastro.
+- **Consequência:** o login e o cadastro ainda mostram "Failed to fetch" em falha de rede, porque não usam o `describeRequestError` das telas novas.
+
+## D52 — PRs empilhados: trocar a base antes do merge
+
+**Status:** adotada como prática (04/12/2026).
+
+- **Contexto:**
+  - o PR #24 era empilhado sobre o #23, com a base `feat/rs-base-emails`;
+  - depois do merge do #23, a base não foi trocada para `master`, e o merge do #24 entrou na branch do #23;
+  - o GitHub só troca a base sozinho quando a branch de base é apagada. O conteúdo foi levado para a `master` pelo PR #25;
+  - no mesmo dia, um ajuste das telas foi enviado para a branch do #22 **depois** do merge dele, e também ficou fora da `master`. Foi levado pelo PR #27.
+- **Decisão:**
+  - todo PR empilhado avisa no topo da descrição que a base precisa ser trocada;
+  - depois do merge do PR de baixo, a troca de base é conferida antes do merge do de cima;
+  - quando o merge cair na base errada, abre-se um PR novo da mesma branch para a `master`, sem reverter nada;
+  - não se faz push numa branch cujo PR já foi mergeado: o ajuste vai num PR novo, e quem está trabalhando nela confere o estado do PR antes do push;
+  - frentes que dependem uma da outra são integradas **por merge**, nunca por *rebase* com *force push*, para não reescrever o que já foi revisado.
+- **Alternativa:** apagar a branch do PR de baixo logo após o merge (o GitHub passa a trocar a base sozinho) ou evitar PRs empilhados quando a espera for curta.
