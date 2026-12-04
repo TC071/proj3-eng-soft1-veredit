@@ -16,6 +16,7 @@ export function createRecordsRoutes(
   router.post('/:recordId/capture', controller.capture);
   router.get('/', controller.listByUser);
   router.get('/:recordId', controller.getDetails);
+  router.patch('/:recordId', controller.updateAnnotations);
   router.get('/:recordId/file', controller.getEvidenceFile);
 
   return router;
