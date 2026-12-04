@@ -9,6 +9,13 @@ export interface CaptureResult {
   httpStatusText?: string;
   /** Endereço exibido no momento do print (pode diferir do pedido por causa de redirecionamentos). */
   finalUrl?: string;
+  /** Identificação do navegador usado na coleta, para o manifesto (C-09). */
+  browser?: {
+    userAgent: string;
+    viewport?: { width: number; height: number };
+  };
+  /** Cabeçalhos enviados na requisição da página principal, sem cookies nem credenciais. */
+  requestHeaders?: Record<string, string>;
 }
 
 /**

@@ -4,10 +4,13 @@ import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import { isSuccessfulHttpStatus, readCaptureInfo } from '../domain/CaptureInfo';
+import { readManifestInfo } from '../domain/EvidenceManifest';
 
 export interface RecordDetailsResult {
   record: EvidenceRecord;
   isIntegrityValid: boolean;
+  /** C-09: o manifesto existe e confere com o hash registrado (undefined: registro sem manifesto). */
+  isManifestIntegrityValid?: boolean;
   /** D10: só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash. */
   isEvidenceGuaranteed: boolean;
   /** Motivo para mostrar quando a prova não é garantida. */
@@ -43,14 +46,28 @@ export class GetRecordDetailsUseCase {
       }
     }
 
-    const { isEvidenceGuaranteed, evidenceWarning } = this.assessEvidence(record, isIntegrityValid);
+    const isManifestIntegrityValid = await this.verifyManifest(record);
+    let { isEvidenceGuaranteed, evidenceWarning } = this.assessEvidence(record, isIntegrityValid);
+    if (isEvidenceGuaranteed && isManifestIntegrityValid === false) {
+      isEvidenceGuaranteed = false;
+      evidenceWarning = 'O manifesto da coleta não foi encontrado ou não confere com o hash SHA-256 registrado.';
+    }
 
     return {
       record,
       isIntegrityValid,
+      isManifestIntegrityValid,
       isEvidenceGuaranteed,
       evidenceWarning,
     };
+  }
+
+  private async verifyManifest(record: EvidenceRecord): Promise<boolean | undefined> {
+    const manifest = readManifestInfo(record);
+    if (!manifest) return undefined;
+    if (!(await this.storageProvider.exists(manifest.filePath))) return false;
+    const manifestBytes = await this.storageProvider.read(manifest.filePath);
+    return this.integrityHasher.verifyHash(manifestBytes, manifest.sha256);
   }
 
   private assessEvidence(

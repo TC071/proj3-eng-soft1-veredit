@@ -17,6 +17,7 @@ export function createRecordsRoutes(
   router.get('/', controller.listByUser);
   router.get('/:recordId', controller.getDetails);
   router.get('/:recordId/file', controller.getEvidenceFile);
+  router.get('/:recordId/manifest', controller.getManifestFile);
 
   return router;
 }
