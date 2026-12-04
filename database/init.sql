@@ -1,6 +1,13 @@
 -- ========================================================
 -- Inicialização do Banco de Dados PostgreSQL — Veridit
 -- Conforme ADR 4: Instância única com isolamento por schemas
+--
+-- ATENÇÃO (C-05): a fonte da verdade do esquema agora são as migrações em
+-- backend/migrations (rode `npm run migrate` na pasta backend). Este arquivo
+-- só é executado pelo Postgres na PRIMEIRA subida do container e é uma cópia
+-- da migração inicial (1796396795675_esquema-inicial.sql), mantida enquanto
+-- o container do backend não roda as migrações sozinho. NÃO acrescente
+-- tabelas ou colunas aqui: crie uma migração nova (`npm run migrate:create`).
 -- ========================================================
 
 -- Schema para o Serviço de Identidade (C02, C03)
