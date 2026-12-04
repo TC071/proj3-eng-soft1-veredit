@@ -40,6 +40,12 @@
 | [D30](#d30--idioma-pt-br-sem-esconder-a-automação) | Idioma pt-BR sem esconder a automação | Captura | Em revisão | PR #15 (C-07) |
 | [D31](#d31--formato-e-guarda-do-manifesto) | Formato e guarda do manifesto | Integridade | Em revisão | PR #16 (C-09) |
 | [D32](#d32--o-que-entra-e-o-que-fica-fora-do-manifesto) | O que entra e o que fica fora do manifesto | Integridade / Segurança | Em revisão | PR #16 (C-09) |
+| [D33](#d33--modo-de-desenvolvimento-definido-pelo-node_env) | Modo de desenvolvimento definido pelo `NODE_ENV` | Segurança | Em revisão | PR #8 (C-04) |
+| [D34](#d34--jwt_secret-lido-do-env-validado-pelo-backend) | `JWT_SECRET` lido do `.env`, validado pelo backend | Segurança | Em revisão | PR #8 (C-04) |
+| [D35](#d35--chrome-baixado-numa-camada-própria-do-docker) | Chrome baixado numa camada própria do Docker | Infraestrutura | Em revisão | PR #17 (C-06) |
+| [D36](#d36--validação-do-docker-sem-mexer-nos-containers-existentes) | Validação do Docker sem mexer nos containers existentes | Processo | Adotada | PR #17 (C-06) |
+| [D37](#d37--saldo-escondido-até-existir-a-carteira) | Saldo escondido até existir a carteira | Frontend | Em revisão | PR #18 (C-11) |
+| [D38](#d38--favicon-em-svg-e-ico) | Favicon em SVG e ICO | Frontend | Em revisão | PR #19 (C-14) |
 
 ---
 
@@ -491,4 +497,87 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - o IP registrado é o do **site capturado**. O valor inventado `127.0.0.1`, usado quando o IP não era conhecido, saiu da captura.
 - **Alternativa rejeitada:** incluir a referência interna: o hash do manifesto mudaria a cada edição.
 - **Consequência:** o IP público do próprio servidor do Veridit não é registrado, porque exigiria uma consulta a um serviço externo.
+
+---
+
+## D33 — Modo de desenvolvimento definido pelo `NODE_ENV`
+
+**Status:** em revisão (PR #8, item C-04).
+
+- **Contexto:** o backend usava um `JWT_SECRET` padrão, escrito no código. Qualquer pessoa com acesso ao repositório podia gerar tokens válidos. O `npm run dev` local não define `NODE_ENV`.
+- **Decisão:**
+  - o modo é `NODE_ENV`, e a ausência dele vale como `development`;
+  - em `development`, o backend aceita subir sem segredo, usando o de desenvolvimento, e mostra um aviso;
+  - em qualquer outro modo (`production`, `test`…), exige um `JWT_SECRET` com **pelo menos 32 caracteres** e **diferente do valor antigo publicado**; senão, não sobe e mostra um erro explícito;
+  - o Dockerfile e o compose definem `NODE_ENV=production`.
+- **Alternativas rejeitadas:**
+  - tratar a ausência de `NODE_ENV` como produção: quebraria o `npm run dev`, ou exigiria mudar o script, com o problema de sintaxe de variáveis no Windows;
+  - gerar um segredo aleatório a cada início em desenvolvimento: a sessão cairia a cada reinício automático do `tsx watch`.
+- **Consequências:**
+  - **quem já tem um `.env` copiado do exemplo antigo precisa gerar um segredo novo** (`openssl rand -hex 32`), senão o backend no Docker não sobe;
+  - os testes automatizados (C-08) vão precisar definir `JWT_SECRET`.
+
+## D34 — `JWT_SECRET` lido do `.env`, validado pelo backend
+
+**Status:** em revisão (PR #8, C-04).
+
+- **Decisão:** o compose lê `JWT_SECRET: ${JWT_SECRET:-}` do `.env`, sem valor padrão. A validação fica no backend (D33). O `.env.example` traz o campo vazio, com a instrução de como gerar o segredo.
+- **Alternativa rejeitada:** a sintaxe `${JWT_SECRET:?…}` do Compose. Ela faz **qualquer** comando do Compose falhar sem a variável, até `docker compose up -d postgres`, o que quebraria o fluxo de desenvolvimento local (D12).
+- **Consequência:** sem o segredo, o container do backend reinicia em loop, com o erro no log.
+
+## D35 — Chrome baixado numa camada própria do Docker
+
+**Status:** em revisão (PR #17, C-06).
+
+- **Contexto:**
+  - as correções do `backend/Dockerfile` (Node 20 e instalação do Chrome) nunca tinham sido commitadas;
+  - o `backend/package-lock.json` não estava no repositório;
+  - o frontend usava Node 18.
+- **Decisão:**
+  - aplicar as correções do `backend/Dockerfile` e passar o frontend para Node 20;
+  - versionar o `backend/package-lock.json` e usar `npm ci` nos dois serviços;
+  - instalar as dependências sem o Chrome (`PUPPETEER_SKIP_DOWNLOAD=true`) e baixá-lo numa **camada separada**, com até 3 tentativas;
+  - criar um `.dockerignore` nos dois serviços (o frontend copiava o `node_modules` do computador para dentro da imagem).
+- **Alternativas rejeitadas:**
+  - Chromium do Debian via `apt`: versão diferente da fixada pelo Puppeteer, sem garantia de compatibilidade;
+  - copiar o Chrome do computador para a imagem: não funciona num clone novo (foi usado só no teste local);
+  - manter o download dentro do `npm install`: qualquer falha refaria a instalação inteira.
+- **Consequências:**
+  - **o download do Chrome dentro do Docker não foi validado nesta rede**: falhou nas 3 tentativas, com o download parado e `ECONNRESET`. A rede desta máquina trava em downloads grandes do `storage.googleapis.com`. Precisa ser confirmado em outra rede;
+  - **atenção ao merge com o C-05 (PR #9):** ele muda o `backend/package.json` sem trazer o lock. Depois de mergear os dois, é preciso rodar `npm install` em `backend/` e commitar o lock atualizado, senão o `npm ci` do Docker falha.
+- **Como foi verificado:**
+  - o frontend foi construído e serve `/` e as rotas internas (fallback do nginx);
+  - o backend foi testado numa imagem igual à oficial, mas com o Chrome copiado do computador: `/health`, cadastro, login, captura do `github.com` e download do PNG com o hash conferido.
+
+## D36 — Validação do Docker sem mexer nos containers existentes
+
+**Status:** adotada como prática (PR #17, C-06).
+
+- **Contexto:** o `docker-compose.yml` usa nomes fixos de container, e o `veridit-postgres` estava em uso pelo desenvolvimento e pelos outros agentes.
+- **Decisão:** testar o Docker sem `docker compose up` nem `down` do projeto inteiro:
+  - construir as imagens com `docker compose build`;
+  - rodar as imagens com `docker run`, em nomes e portas próprios, ligadas à rede do compose e ao `veridit-postgres`;
+  - remover os containers e as imagens de teste no fim.
+- **Alternativa rejeitada:** `docker compose up`/`down`, que recriaria ou derrubaria o banco compartilhado.
+- **Consequência:** o fluxo completo do `docker compose up --build` (ordem de subida, *healthcheck*, volume das evidências) ainda não foi exercitado.
+
+## D37 — Saldo escondido até existir a carteira
+
+**Status:** em revisão (PR #18, C-11).
+
+- **Contexto:** "Saldo: 12 créditos" estava escrito direto no `Navbar.tsx`, e a carteira só chega na sprint de evolução (E-06).
+- **Decisão:** remover o saldo da barra, com um comentário apontando para o E-06.
+- **Alternativas rejeitadas:**
+  - rotular como "em breve" ou "demonstração": ainda sugere uma funcionalidade que não existe;
+  - esconder com uma opção de configuração: deixaria código morto.
+- **Consequência:** no E-06, o bloco do saldo volta, ligado à carteira real.
+
+## D38 — Favicon em SVG e ICO
+
+**Status:** em revisão (PR #19, C-14).
+
+- **Contexto:** `/favicon.ico` dava 404 no servidor de desenvolvimento e, no nginx, caía no fallback da SPA e devolvia HTML.
+- **Decisão:** `favicon.svg` e `favicon.ico` (16, 32 e 48 px), um "V" branco sobre fundo preto, na pasta `frontend/public`, com os dois links no `index.html`.
+- **Alternativa rejeitada:** só o SVG: quem pede `/favicon.ico` direto continuaria recebendo HTML no nginx.
+- **Consequência:** para mudar o ícone, é preciso gerar os dois arquivos de novo.
 
