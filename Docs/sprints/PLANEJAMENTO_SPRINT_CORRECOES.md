@@ -22,7 +22,7 @@ Já corrigido nos PRs anteriores:
 - nomes alinhados à tabela SOLID (PR #2);
 - imagem e download da evidência, sessão expirada e horário UTC (PR #4);
 - rotas (PR #5);
-- layout responsivo e referência interna (PR #6, **aguardando merge**).
+- layout responsivo e referência interna (PR #6).
 
 As decisões estão em `Docs/decisoes_de_implementacao.md`.
 
@@ -157,7 +157,6 @@ Criar `PATCH /api/records/:id`, só para o dono, alterando **apenas** o título 
 
 ### C-14 — Organização do repositório · P2
 
-- Fazer o merge do PR #6.
 - Apagar as branches já mergeadas (`fix/verificar-dono-registro`, `refactor/nomes-solid`, `feat/visualizar-evidencia`, `feat/rotas-frontend`, `feat/novos-requisitos`).
 - Ligar a opção "apagar branch após o merge" no GitHub.
 - Adicionar um favicon, que hoje dá 404 no console.
