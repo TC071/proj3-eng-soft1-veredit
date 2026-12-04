@@ -13,6 +13,15 @@ interface RecordItem {
   serverIp?: string;
   capturedAt?: string;
   createdAt: string;
+  metadata?: {
+    /** Resultado da tentativa de captura (C-02): código HTTP, URL final e motivo da falha */
+    capture?: {
+      httpStatus?: number;
+      httpStatusText?: string;
+      finalUrl?: string;
+      failureReason?: string;
+    };
+  };
 }
 
 interface RecordDetails {
@@ -21,6 +30,9 @@ interface RecordDetails {
     httpHeaders?: Record<string, string>;
   };
   isIntegrityValid: boolean;
+  /** Só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash (D10) */
+  isEvidenceGuaranteed?: boolean;
+  evidenceWarning?: string;
 }
 
 interface DashboardProps {
@@ -163,6 +175,14 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     link.remove();
   };
 
+  // D10 / C-02: "AUTENTICADO" e "Garantida" só quando o backend confirma (2xx + concluída + hash confere)
+  const guaranteed = selectedRecord?.isEvidenceGuaranteed === true;
+  const isFailed = selectedRecord?.record.status === 'FAILED';
+  const captureInfo = selectedRecord?.record.metadata?.capture;
+  const statusLabel = guaranteed ? 'AUTENTICADO' : isFailed ? 'FALHOU' : 'NÃO GARANTIDO';
+  const statusColor = guaranteed ? '#15803d' : isFailed ? '#991b1b' : '#b45309';
+  const sealColor = guaranteed ? '#991b1b' : '#9ca3af';
+
   return (
     <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
       {/* =========================================================================
@@ -251,9 +271,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
             {/* Coluna da Esquerda: Mockup da Página Capturada e Hashes */}
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                <span style={{ display: 'inline-block', width: '8px', height: '8px', backgroundColor: '#15803d' }}></span>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.1em', color: '#15803d', textTransform: 'uppercase' }}>
-                  AUTENTICADO
+                <span style={{ display: 'inline-block', width: '8px', height: '8px', backgroundColor: statusColor }}></span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.1em', color: statusColor, textTransform: 'uppercase' }}>
+                  {statusLabel}
                 </span>
               </div>
 
@@ -271,6 +291,21 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                     Referência interna
                   </span>
                   {selectedRecord.record.internalReference}
+                </div>
+              )}
+
+              {!guaranteed && (
+                <div style={{
+                  backgroundColor: isFailed ? '#fee2e2' : '#fef3c7',
+                  color: isFailed ? '#991b1b' : '#92400e',
+                  borderLeft: `3px solid ${isFailed ? '#991b1b' : '#b45309'}`,
+                  padding: '0.75rem 1rem',
+                  marginBottom: '1.5rem',
+                  fontSize: '0.85rem',
+                  overflowWrap: 'anywhere'
+                }}>
+                  <strong>{isFailed ? 'Captura falhou. ' : 'Prova não garantida. '}</strong>
+                  {selectedRecord.evidenceWarning || 'Não foi possível confirmar a validade desta captura.'}
                 </div>
               )}
 
@@ -331,11 +366,11 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   <tbody>
                     <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
                       <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>captura.png</td>
-                      <td style={{ padding: '0.75rem 0', color: '#15803d', fontWeight: 600 }}>
-                        {selectedRecord.isIntegrityValid ? '✓ Íntegro' : '✗ Inválido'}
+                      <td style={{ padding: '0.75rem 0', color: selectedRecord.isIntegrityValid ? '#15803d' : '#991b1b', fontWeight: 600 }}>
+                        {selectedRecord.isIntegrityValid ? '✓ Íntegro' : selectedRecord.record.sha256Hash ? '✗ Inválido' : '— Sem arquivo'}
                       </td>
                       <td style={{ padding: '0.75rem 0', fontFamily: 'monospace', fontSize: '0.75rem', wordBreak: 'break-all', color: '#111827' }}>
-                        {selectedRecord.record.sha256Hash}
+                        {selectedRecord.record.sha256Hash || '—'}
                       </td>
                     </tr>
                   </tbody>
@@ -354,22 +389,22 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 width: '160px',
                 height: '160px',
                 borderRadius: '50%',
-                border: '3px double #991b1b',
+                border: `3px double ${sealColor}`,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 textAlign: 'center',
-                color: '#991b1b',
+                color: sealColor,
                 margin: '1rem 0 2.5rem',
                 transform: 'rotate(-5deg)',
-                boxShadow: '0 0 0 1px #991b1b inset'
+                boxShadow: `0 0 0 1px ${sealColor} inset`
               }}>
                 <span style={{ fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
                   VERIDIT
                 </span>
                 <span style={{ fontSize: '0.55rem', letterSpacing: '0.08em', margin: '2px 0' }}>
-                  REGISTRO AUTÊNTICO
+                  {guaranteed ? 'REGISTRO AUTÊNTICO' : 'NÃO AUTENTICADO'}
                 </span>
                 <span style={{ fontSize: '1.25rem', fontFamily: 'serif', fontWeight: 700, margin: '2px 0' }}>
                   Nº {selectedRecord.record.id.substring(0, 4)}
@@ -412,18 +447,39 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280' }}>Código HTTP:</span>
+                  <strong style={{ fontFamily: 'monospace', color: captureInfo?.httpStatus && captureInfo.httpStatus >= 200 && captureInfo.httpStatus <= 299 ? '#111827' : '#991b1b' }}>
+                    {captureInfo?.httpStatus
+                      ? `${captureInfo.httpStatus}${captureInfo.httpStatusText ? ` ${captureInfo.httpStatusText}` : ''}`
+                      : 'Não registrado'}
+                  </strong>
+                </div>
+
+                {captureInfo?.finalUrl && captureInfo.finalUrl !== selectedRecord.record.targetUrl && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                    <span style={{ color: '#6b7280', flexShrink: 0 }}>URL final:</span>
+                    <strong style={{ color: '#111827', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                      {captureInfo.finalUrl}
+                    </strong>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280' }}>IP do servidor:</span>
                   <strong style={{ fontFamily: 'monospace', color: '#111827' }}>
-                    {selectedRecord.record.serverIp || '127.0.0.1'}
+                    {selectedRecord.record.serverIp || '—'}
                   </strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280' }}>Validade Probatória:</span>
-                  <strong style={{ color: '#15803d' }}>Garantida (SHA-256)</strong>
+                  <strong style={{ color: guaranteed ? '#15803d' : '#991b1b' }}>
+                    {guaranteed ? 'Garantida (SHA-256)' : 'Não garantida'}
+                  </strong>
                 </div>
               </div>
 
+              {selectedRecord.record.sha256Hash && (
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(selectedRecord.record.sha256Hash || '');
@@ -442,6 +498,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               >
                 Copiar hash da captura
               </button>
+              )}
             </div>
           </div>
         </div>

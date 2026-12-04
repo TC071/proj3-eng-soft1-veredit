@@ -7,6 +7,7 @@ import { IRecordRepository } from '../domain/IRecordRepository';
 import { IStorageProvider } from '../domain/IStorageProvider';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
+import { CaptureFailedError } from '../domain/CaptureFailedError';
 
 export class RecordsController {
   constructor(
@@ -49,7 +50,11 @@ export class RecordsController {
         record,
       });
     } catch (err: any) {
-      const status = err instanceof RecordNotFoundError ? 404 : err instanceof TargetUrlNotAllowedError ? 400 : 500;
+      const status =
+        err instanceof RecordNotFoundError ? 404
+        : err instanceof TargetUrlNotAllowedError ? 400
+        : err instanceof CaptureFailedError ? 422
+        : 500;
       res.status(status).json({ error: err.message });
     }
   };

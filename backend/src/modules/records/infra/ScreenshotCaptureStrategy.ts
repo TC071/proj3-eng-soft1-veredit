@@ -1,10 +1,30 @@
-import puppeteer, { HTTPRequest, Page } from 'puppeteer';
+import { STATUS_CODES } from 'node:http';
+import puppeteer, { HTTPRequest, HTTPResponse, Page } from 'puppeteer';
 import { ICaptureStrategy, CaptureResult } from '../domain/ICaptureStrategy';
 import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 
 /** Esquemas que não saem para a rede e podem ser carregados pela página. */
 const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:']);
+
+/** Erros de rede do Chrome traduzidos para o motivo mostrado ao usuário (D10). */
+const NAVIGATION_ERRORS: Array<[RegExp, string]> = [
+  [/ERR_NAME_NOT_RESOLVED/, 'Não foi possível encontrar o endereço (falha de DNS).'],
+  [/ERR_CONNECTION_REFUSED/, 'O servidor da página recusou a conexão.'],
+  [/ERR_CONNECTION_(RESET|CLOSED|TIMED_OUT)|ERR_TIMED_OUT/, 'A conexão com o servidor da página caiu ou não respondeu.'],
+  [/ERR_CERT_|ERR_SSL_/, 'O certificado HTTPS da página é inválido.'],
+  [/ERR_TOO_MANY_REDIRECTS/, 'A página entrou num ciclo de redirecionamentos.'],
+  [/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED/, 'O servidor do Veridit está sem acesso à internet.'],
+];
+
+function describeNavigationError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof Error && err.name === 'TimeoutError') {
+    return 'A página demorou demais para carregar (tempo esgotado).';
+  }
+  const known = NAVIGATION_ERRORS.find(([pattern]) => pattern.test(message));
+  return known ? `${known[1]} (${message.split(' at ')[0]})` : message;
+}
 
 /**
  * Estratégia de captura do tipo SCREENSHOT (REQ 11), implementada com Puppeteer.
@@ -35,10 +55,19 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
 
       const guard = await this.guardRequests(page);
 
+      // Última resposta da página principal: a final depois de redirecionamentos (HTTP ou por JavaScript)
+      let mainResponse: HTTPResponse | undefined;
+      page.on('response', (candidate) => {
+        const request = candidate.request();
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          mainResponse = candidate;
+        }
+      });
+
       let serverIp = '127.0.0.1';
       let responseHeaders: Record<string, string> = {};
 
-      let response;
+      let response: HTTPResponse | null;
       try {
         response = await page.goto(url, {
           waitUntil: 'networkidle2',
@@ -47,10 +76,11 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
       } catch (err) {
         // Navegação abortada pela política: devolve o motivo em vez de net::ERR_BLOCKED_BY_CLIENT
         guard.throwIfBlocked();
-        throw err;
+        throw new Error(describeNavigationError(err));
       }
 
       guard.throwIfBlocked();
+      response = mainResponse ?? response;
 
       if (response) {
         responseHeaders = response.headers();
@@ -76,6 +106,10 @@ export class ScreenshotCaptureStrategy implements ICaptureStrategy {
         httpHeaders: responseHeaders,
         capturedAt: new Date(),
         mimeType: 'image/png',
+        httpStatus: response?.status(),
+        // HTTP/2 não tem frase de motivo: usa a frase padrão do código (ex.: 404 → Not Found)
+        httpStatusText: response ? response.statusText() || STATUS_CODES[response.status()] : undefined,
+        finalUrl: page.url(),
       };
     } finally {
       await browser.close();

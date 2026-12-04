@@ -3,10 +3,15 @@ import { IStorageProvider } from '../domain/IStorageProvider';
 import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { isSuccessfulHttpStatus, readCaptureInfo } from '../domain/CaptureInfo';
 
 export interface RecordDetailsResult {
   record: EvidenceRecord;
   isIntegrityValid: boolean;
+  /** D10: só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash. */
+  isEvidenceGuaranteed: boolean;
+  /** Motivo para mostrar quando a prova não é garantida. */
+  evidenceWarning?: string;
 }
 
 /**
@@ -38,10 +43,48 @@ export class GetRecordDetailsUseCase {
       }
     }
 
+    const { isEvidenceGuaranteed, evidenceWarning } = this.assessEvidence(record, isIntegrityValid);
+
     return {
       record,
       isIntegrityValid,
+      isEvidenceGuaranteed,
+      evidenceWarning,
     };
+  }
+
+  private assessEvidence(
+    record: EvidenceRecord,
+    isIntegrityValid: boolean
+  ): { isEvidenceGuaranteed: boolean; evidenceWarning?: string } {
+    const capture = readCaptureInfo(record);
+
+    if (record.status === 'FAILED') {
+      return { isEvidenceGuaranteed: false, evidenceWarning: capture?.failureReason || 'A captura falhou.' };
+    }
+    if (record.status !== 'COMPLETED') {
+      return { isEvidenceGuaranteed: false, evidenceWarning: 'A captura ainda não foi concluída.' };
+    }
+    if (!isIntegrityValid) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning: 'O arquivo da evidência não foi encontrado ou não confere com o hash SHA-256 registrado.',
+      };
+    }
+    if (capture?.httpStatus === undefined) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning:
+          'Captura feita antes do registro do código HTTP: não é possível confirmar que a página respondeu sem erro.',
+      };
+    }
+    if (!isSuccessfulHttpStatus(capture.httpStatus)) {
+      return {
+        isEvidenceGuaranteed: false,
+        evidenceWarning: `A página respondeu com o código HTTP ${capture.httpStatus}, que não indica sucesso.`,
+      };
+    }
+    return { isEvidenceGuaranteed: true };
   }
 }
 
