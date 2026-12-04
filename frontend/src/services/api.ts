@@ -16,12 +16,13 @@ function handleUnauthorized(endpoint: string, status: number): void {
 }
 
 /**
- * Erro devolvido pela API (resposta fora da faixa 2xx). Guarda o status HTTP para que a tela
- * trate casos como o 429 (excesso de pedidos) sem depender do texto da mensagem.
+ * Erro devolvido pela API (resposta fora da faixa 2xx). Guarda o status HTTP e o "code" do corpo,
+ * quando a API envia um (ex.: INVALID_OR_EXPIRED_TOKEN, TOO_MANY_REQUESTS), para que a tela
+ * decida o que fazer sem depender do texto da mensagem.
  * Como estende Error, quem só lê err.message continua funcionando.
  */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -32,12 +33,15 @@ const NETWORK_ERROR_MESSAGE = 'Não foi possível falar com o servidor. Confira 
 
 /**
  * Texto para mostrar ao usuário a partir de um erro de apiRequest:
- * 429 vira um aviso amigável, falha de rede (o fetch nem obteve resposta) vira uma
- * mensagem em português e os demais erros mostram o "error" enviado pela API.
+ * - 429: a mensagem da API quando ela vem com code TOO_MANY_REQUESTS; senão (corpo que não é
+ *   o da nossa API, como o de um proxy), um aviso genérico de "aguarde alguns minutos";
+ * - falha de rede (o fetch nem obteve resposta): mensagem em português;
+ * - demais erros: o "error" enviado pela API.
  */
 export function describeRequestError(err: unknown): string {
   if (err instanceof ApiError) {
-    return err.status === 429 ? TOO_MANY_REQUESTS_MESSAGE : err.message;
+    if (err.status === 429 && err.code !== 'TOO_MANY_REQUESTS') return TOO_MANY_REQUESTS_MESSAGE;
+    return err.message;
   }
   return NETWORK_ERROR_MESSAGE;
 }
@@ -63,7 +67,11 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
 
   if (!response.ok) {
     handleUnauthorized(endpoint, response.status);
-    throw new ApiError(data.error || 'Erro na requisição à API.', response.status);
+    throw new ApiError(
+      data.error || 'Erro na requisição à API.',
+      response.status,
+      typeof data.code === 'string' ? data.code : undefined
+    );
   }
 
   return data;

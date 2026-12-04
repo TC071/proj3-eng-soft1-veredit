@@ -22,13 +22,11 @@ const PASSWORD_MAX_LENGTH = 72;
 const INVALID_LINK_MESSAGE = 'Link inválido ou expirado. Peça um novo.';
 
 /**
- * O contrato devolve 400 tanto para link inválido/expirado quanto para senha fora da regra,
- * sem um código que os diferencie; a distinção é feita pelo texto do erro.
+ * Link inválido, vencido ou já usado: 400 com code INVALID_OR_EXPIRED_TOKEN.
+ * A senha fora da regra também é 400, mas sem code (vem com "fields"), e mantém o formulário.
  */
-function isInvalidLinkError(err: unknown): boolean {
-  if (!(err instanceof ApiError) || err.status !== 400) return false;
-  const text = err.message.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  return text.includes('link invalido') || text.includes('expirado');
+function isInvalidLinkError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 400 && err.code === 'INVALID_OR_EXPIRED_TOKEN';
 }
 
 /** Mantém <meta name="referrer" content="no-referrer"> enquanto a tela está aberta e restaura ao sair (S9). */
@@ -125,7 +123,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
       if (isInvalidLinkError(err)) {
         // Link gasto ou vencido: não adianta tentar de novo com ele
         tokenRef.current = null;
-        setError((err as ApiError).message);
+        setError(err.message);
         setLinkInvalid(true);
       } else {
         setError(describeRequestError(err));
