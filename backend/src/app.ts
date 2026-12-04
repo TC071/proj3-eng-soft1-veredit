@@ -14,6 +14,9 @@ import { ResetPasswordUseCase } from './modules/identity/usecases/ResetPasswordU
 import { CryptoResetTokenService } from './modules/identity/infra/CryptoResetTokenService';
 import { PostgresPasswordResetTokenRepository } from './modules/identity/infra/PostgresPasswordResetTokenRepository';
 import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmailOutbox';
+import { PostgresTokenRevocationList } from './modules/identity/infra/PostgresTokenRevocationList';
+import { LogoutUseCase } from './modules/identity/usecases/LogoutUseCase';
+import { createAuthMiddleware } from './shared/infra/authMiddleware';
 import { IdentityController } from './modules/identity/infra/IdentityController';
 import { createIdentityRoutes } from './modules/identity/infra/identityRoutes';
 
@@ -54,6 +57,10 @@ export function createApp() {
   const registerUserUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
   const loginUseCase = new LoginUseCase(userRepository, passwordHasher, tokenService);
 
+  // C17 + E-10: validador de JWT com a lista de bloqueio, compartilhado pelos módulos
+  const revocationList = new PostgresTokenRevocationList(pool);
+  const auth = createAuthMiddleware(tokenService, revocationList);
+
   // REQ 02 (C04): recuperação de senha, com os e-mails pela caixa de saída do C05
   const emailQueue = new PostgresEmailOutbox(pool);
   const resetTokenRepository = new PostgresPasswordResetTokenRepository(pool);
@@ -81,10 +88,11 @@ export function createApp() {
     registerUserUseCase,
     loginUseCase,
     requestPasswordResetUseCase,
-    resetPasswordUseCase
+    resetPasswordUseCase,
+    new LogoutUseCase(revocationList)
   );
 
-  app.use('/api/identity', createIdentityRoutes(identityController));
+  app.use('/api/identity', createIdentityRoutes(identityController, auth));
 
   // ==========================================
   // Injeção de Dependências — Records Module
@@ -119,7 +127,7 @@ export function createApp() {
     new UpdateRecordAnnotationsUseCase(recordRepository)
   );
 
-  app.use('/api/records', createRecordsRoutes(recordsController, tokenService));
+  app.use('/api/records', createRecordsRoutes(recordsController, auth));
 
   // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
   // padrão do Express, que mostra a pilha de chamadas

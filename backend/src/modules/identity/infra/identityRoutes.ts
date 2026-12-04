@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { RequestHandler, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { IdentityController } from './IdentityController';
 import { validateBody } from '../../../shared/infra/validateBody';
@@ -24,10 +24,12 @@ function createPasswordRecoveryLimiter() {
   });
 }
 
-export function createIdentityRoutes(controller: IdentityController): Router {
+export function createIdentityRoutes(controller: IdentityController, auth: RequestHandler): Router {
   const router = Router();
   router.post('/register', validateBody(registerSchema), controller.register);
   router.post('/login', validateBody(loginSchema), controller.login);
+  // REQ 04 (E-10): revoga o token da própria requisição
+  router.post('/logout', auth, controller.logout);
 
   const passwordRecoveryLimiter = createPasswordRecoveryLimiter();
   router.post('/password/forgot', passwordRecoveryLimiter, validateBody(forgotPasswordSchema), controller.forgotPassword);
