@@ -1,0 +1,7 @@
+# Sem isto, o COPY . . levaria o node_modules do host (binários nativos do esbuild/rollup
+# compilados para outro sistema) por cima do instalado na imagem Alpine
+node_modules
+dist
+.env
+.env.*
+*.log

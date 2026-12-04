@@ -1,0 +1,6 @@
+# Dependências e saídas locais não entram no contexto do build (a imagem instala as suas)
+node_modules
+dist
+evidence_storage
+.env
+*.log

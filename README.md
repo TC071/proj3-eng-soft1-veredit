@@ -128,6 +128,8 @@ As decisões de arquitetura de software seguem as ADRs homologadas na documenta�
    - **Frontend (Web App):** `http://localhost:3000`
    - **API / Gateway:** `http://localhost:8000`
 
+> Ao subir, o container do backend aplica as **migrações do banco** pendentes (`backend/migrations/`) antes de iniciar o servidor. Se alguma migração falhar, o backend não sobe e o motivo aparece no log do container.
+
 > O build do backend baixa o Chrome usado pelo Puppeteer. Em algumas redes esse download trava ou cai (`ECONNRESET`); se acontecer, rode o build de novo ou use outra rede.
 
 ---
@@ -145,9 +147,12 @@ Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
    ```bash
    cd backend
    npm install
+   npm run migrate
    npm run dev
    ```
    *O backend estará acessível em `http://localhost:8000`.*
+
+   O `npm run migrate` aplica as migrações pendentes do banco. Rode-o na primeira vez e sempre que baixar uma versão com migração nova (arquivos em `backend/migrations/`); sem isso, telas como o livro de registros falham por falta de colunas.
 
    Sem `NODE_ENV` definido, o backend roda como `development` e aceita subir sem `JWT_SECRET`, usando um segredo de desenvolvimento (com um aviso no console). Com qualquer outro `NODE_ENV` (`production`, `test`...), o `JWT_SECRET` é obrigatório. As variáveis são lidas de um `.env` na pasta `backend/` ou do ambiente.
 
