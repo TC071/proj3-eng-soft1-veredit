@@ -8,10 +8,15 @@ interface RecordItem {
   targetUrl: string;
   status: 'PENDING' | 'CAPTURING' | 'COMPLETED' | 'FAILED';
   captureType: string;
+  /** Título (Apêndice A). Registros anteriores ao C-15 não têm. */
+  title?: string;
   internalReference?: string;
   sha256Hash?: string;
   serverIp?: string;
   capturedAt?: string;
+  /** Início e fim da captura (Apêndice A). Registros anteriores ao C-15 não têm. */
+  startedAt?: string;
+  finishedAt?: string;
   createdAt: string;
 }
 
@@ -21,7 +26,20 @@ interface RecordDetails {
     httpHeaders?: Record<string, string>;
   };
   isIntegrityValid: boolean;
+  responsibleUser: { id: string; name: string | null };
+  evidenceSummary: { imageCount: number; videoCount: number };
 }
+
+const UNTITLED = 'Sem título';
+
+/** Data e hora em UTC, coerentes com os metadados de auditoria (D07). */
+const formatUtc = (value?: string) =>
+  value
+    ? `${new Date(value).toLocaleDateString('pt-BR', { timeZone: 'UTC' })} ${new Date(value).toLocaleTimeString('pt-BR', { timeZone: 'UTC' })}`
+    : '—';
+
+const plural = (count: number, singular: string, pluralForm: string) =>
+  `${count} ${count === 1 ? singular : pluralForm}`;
 
 interface DashboardProps {
   /** Tela definida pela rota: /capturar, /registros ou /registros/:recordId */
@@ -33,6 +51,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const { recordId } = useParams<{ recordId: string }>();
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [targetUrl, setTargetUrl] = useState('');
+  const [title, setTitle] = useState('');
   const [reference, setReference] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -77,7 +96,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   // REQ 08 + REQ 11: Iniciar e concluir captura de prova digital
   const handleStartCapture = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetUrl) return;
+    if (!targetUrl || !title.trim()) return;
 
     setError('');
     setLoading(true);
@@ -87,7 +106,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       // 1. REQ 08: Iniciar registro de conteúdo
       const createRes = await apiRequest('/records', {
         method: 'POST',
-        body: JSON.stringify({ targetUrl, captureType: 'SCREENSHOT', internalReference: reference }),
+        body: JSON.stringify({ targetUrl, title, captureType: 'SCREENSHOT', internalReference: reference }),
       });
 
       const recordId = createRes.record.id;
@@ -105,6 +124,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       setActiveStep(4); // Hash SHA-256 calculado
 
       setTargetUrl('');
+      setTitle('');
       setReference('');
       navigate(ROUTES.recordDetails(recordId));
     } catch (err: any) {
@@ -257,8 +277,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </span>
               </div>
 
-              <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: '#000000', marginBottom: '0.5rem' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280', marginBottom: '0.35rem' }}>
                 Registro Nº {selectedRecord.record.id.substring(0, 8)}
+              </div>
+
+              <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: selectedRecord.record.title ? '#000000' : '#9ca3af', fontStyle: selectedRecord.record.title ? 'normal' : 'italic', marginBottom: '0.5rem', overflowWrap: 'anywhere' }}>
+                {selectedRecord.record.title || UNTITLED}
               </h1>
 
               <div style={{ fontSize: '0.95rem', color: '#4b5563', marginBottom: selectedRecord.record.internalReference ? '0.75rem' : '2rem', wordBreak: 'break-all' }}>
@@ -381,6 +405,38 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
               {/* Tabela de Metadados Chave-Valor */}
               <div style={{ width: '100%', fontSize: '0.85rem' }}>
+                {/* Campos do Apêndice A (REQ 13): id, título, início, fim, tipo, dados e responsável */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>ID do registro:</span>
+                  <strong style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: '#111827', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                    {selectedRecord.record.id}
+                  </strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Título:</span>
+                  <strong style={{ color: selectedRecord.record.title ? '#111827' : '#9ca3af', fontStyle: selectedRecord.record.title ? 'normal' : 'italic', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                    {selectedRecord.record.title || UNTITLED}
+                  </strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Início (UTC):</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.startedAt)}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Fim (UTC):</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.finishedAt)}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Usuário responsável:</span>
+                  <strong style={{ color: '#111827', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                    {selectedRecord.responsibleUser.name || 'Usuário removido'}
+                  </strong>
+                </div>
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280', flexShrink: 0 }}>Referência interna:</span>
                   <strong style={{ color: '#111827', textAlign: 'right', overflowWrap: 'anywhere' }}>
@@ -389,8 +445,15 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280' }}>Formato:</span>
-                  <strong style={{ color: '#111827' }}>Captura de tela</strong>
+                  <span style={{ color: '#6b7280' }}>Tipo de dado:</span>
+                  <strong style={{ color: '#111827' }}>{selectedRecord.record.captureType === 'VIDEO' ? 'Vídeo de navegação' : 'Captura de tela'}</strong>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Dados registrados:</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>
+                    {plural(selectedRecord.evidenceSummary.imageCount, 'imagem', 'imagens')} · {plural(selectedRecord.evidenceSummary.videoCount, 'vídeo', 'vídeos')}
+                  </strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
@@ -524,9 +587,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f9fafb', borderBottom: '1px solid #111827', textAlign: 'left' }}>
-                    <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em' }}>REGISTRO</th>
+                    <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em' }}>TÍTULO</th>
                     <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em' }}>ENDEREÇO DA PÁGINA</th>
-                    <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em' }}>DATA/HORA</th>
+                    <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>INÍCIO (UTC)</th>
+                    <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>FIM (UTC)</th>
                     <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em' }}>STATUS</th>
                     <th style={{ padding: '0.85rem 1.25rem', fontWeight: 700, letterSpacing: '0.05em', textAlign: 'right' }}>AÇÃO</th>
                   </tr>
@@ -544,22 +608,28 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
                     >
-                      <td style={{ padding: '1rem 1.25rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        Nº {rec.id.substring(0, 8)}
-                        {rec.internalReference && (
-                          <div
-                            title={rec.internalReference}
-                            style={{ fontWeight: 400, fontSize: '0.75rem', color: '#6b7280', marginTop: '0.2rem', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                          >
-                            {rec.internalReference}
-                          </div>
-                        )}
+                      <td style={{ padding: '1rem 1.25rem', fontWeight: 600 }}>
+                        <div
+                          title={rec.title || UNTITLED}
+                          style={{ maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: rec.title ? '#111827' : '#9ca3af', fontStyle: rec.title ? 'normal' : 'italic' }}
+                        >
+                          {rec.title || UNTITLED}
+                        </div>
+                        <div
+                          title={rec.internalReference}
+                          style={{ fontWeight: 400, fontSize: '0.75rem', color: '#6b7280', marginTop: '0.2rem', maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        >
+                          Nº {rec.id.substring(0, 8)}{rec.internalReference ? ` · ${rec.internalReference}` : ''}
+                        </div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', color: '#111827', maxWidth: '380px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {rec.targetUrl}
                       </td>
-                      <td style={{ padding: '1rem 1.25rem', color: '#4b5563' }}>
-                        {new Date(rec.createdAt).toLocaleDateString('pt-BR')} {new Date(rec.createdAt).toLocaleTimeString('pt-BR')}
+                      <td style={{ padding: '1rem 1.25rem', color: '#4b5563', whiteSpace: 'nowrap' }}>
+                        {formatUtc(rec.startedAt)}
+                      </td>
+                      <td style={{ padding: '1rem 1.25rem', color: '#4b5563', whiteSpace: 'nowrap' }}>
+                        {formatUtc(rec.finishedAt)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <span style={{
@@ -637,6 +707,31 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   value={targetUrl}
                   onChange={(e) => setTargetUrl(e.target.value)}
                   placeholder="https://exemplo.com.br/conteudo-a-preservar"
+                  style={{
+                    width: '100%',
+                    padding: '0.6rem 0',
+                    border: 'none',
+                    borderBottom: '1px solid #111827',
+                    backgroundColor: 'transparent',
+                    color: '#000000',
+                    fontSize: '1.05rem',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+
+              {/* Título do registro (Apêndice A, REQ 08) — não entra no hash */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.5rem', color: '#111827', textTransform: 'uppercase' }}>
+                  TÍTULO DO REGISTRO
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  maxLength={200}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ex.: Publicação ofensiva no perfil da empresa"
                   style={{
                     width: '100%',
                     padding: '0.6rem 0',

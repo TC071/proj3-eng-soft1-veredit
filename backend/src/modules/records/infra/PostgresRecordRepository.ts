@@ -8,8 +8,8 @@ export class PostgresRecordRepository implements IRecordRepository {
   public async save(record: EvidenceRecord): Promise<void> {
     await this.pool.query(
       `INSERT INTO registros.evidence_records (
-        id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
         record.id,
         record.userId,
@@ -24,6 +24,9 @@ export class PostgresRecordRepository implements IRecordRepository {
         this.serializeMetadata(record),
         record.createdAt,
         record.updatedAt,
+        record.title || null,
+        record.startedAt || null,
+        record.finishedAt || null,
       ]
     );
   }
@@ -38,7 +41,10 @@ export class PostgresRecordRepository implements IRecordRepository {
         captured_at = $5,
         http_headers = $6,
         metadata = $7,
-        updated_at = $8
+        updated_at = $8,
+        title = $10,
+        started_at = $11,
+        finished_at = $12
       WHERE id = $9`,
       [
         record.status,
@@ -50,13 +56,16 @@ export class PostgresRecordRepository implements IRecordRepository {
         this.serializeMetadata(record),
         record.updatedAt,
         record.id,
+        record.title || null,
+        record.startedAt || null,
+        record.finishedAt || null,
       ]
     );
   }
 
   public async findById(id: string): Promise<EvidenceRecord | null> {
     const res = await this.pool.query(
-      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at
+      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at
        FROM registros.evidence_records WHERE id = $1`,
       [id]
     );
@@ -67,7 +76,7 @@ export class PostgresRecordRepository implements IRecordRepository {
 
   public async findByUserId(userId: string): Promise<EvidenceRecord[]> {
     const res = await this.pool.query(
-      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at
+      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at
        FROM registros.evidence_records WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
     );
@@ -82,10 +91,13 @@ export class PostgresRecordRepository implements IRecordRepository {
       targetUrl: row.target_url,
       status: row.status,
       captureType: row.capture_type,
+      title: row.title || undefined,
       filePath: row.file_path || undefined,
       sha256Hash: row.sha256_hash || undefined,
       serverIp: row.server_ip || undefined,
       capturedAt: row.captured_at ? new Date(row.captured_at) : undefined,
+      startedAt: row.started_at ? new Date(row.started_at) : undefined,
+      finishedAt: row.finished_at ? new Date(row.finished_at) : undefined,
       httpHeaders: row.http_headers ? (typeof row.http_headers === 'string' ? JSON.parse(row.http_headers) : row.http_headers) : undefined,
       ...this.parseMetadata(row.metadata),
       createdAt: new Date(row.created_at),
