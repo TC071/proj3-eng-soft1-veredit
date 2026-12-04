@@ -38,7 +38,7 @@ export class CaptureEvidenceUseCase {
       throw new RecordNotFoundError();
     }
 
-    record.status = 'CAPTURING';
+    record.markAsCapturing(); // registra o início da captura (started_at)
     await this.recordRepository.update(record);
 
     try {
