@@ -8,6 +8,7 @@ interface RecordItem {
   targetUrl: string;
   status: 'PENDING' | 'CAPTURING' | 'COMPLETED' | 'FAILED';
   captureType: string;
+  internalReference?: string;
   sha256Hash?: string;
   serverIp?: string;
   capturedAt?: string;
@@ -86,7 +87,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       // 1. REQ 08: Iniciar registro de conteúdo
       const createRes = await apiRequest('/records', {
         method: 'POST',
-        body: JSON.stringify({ targetUrl, captureType: 'SCREENSHOT' }),
+        body: JSON.stringify({ targetUrl, captureType: 'SCREENSHOT', internalReference: reference }),
       });
 
       const recordId = createRes.record.id;
@@ -163,7 +164,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '2.5rem auto', padding: '0 2rem' }}>
+    <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
       {/* =========================================================================
           TELA 7: DETALHES DO REGISTRO COM HASHES E SELO VERMELHO (REQ 13)
          ========================================================================= */}
@@ -194,10 +195,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       ) : view === 'details' && selectedRecord ? (
         <div>
           {/* Breadcrumb e Ações */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+          <div className="toolbar" style={{
             borderBottom: '1px solid #111827',
             paddingBottom: '1rem',
             marginBottom: '2rem'
@@ -212,7 +210,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               / Nº {selectedRecord.record.id.substring(0, 8)}
             </div>
 
-            <div style={{ display: 'flex', gap: '1rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
               <button
                 onClick={handleDownloadEvidence}
                 disabled={!evidenceUrl}
@@ -249,7 +247,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: '3.5rem', alignItems: 'start' }}>
+          <div className="split split--details">
             {/* Coluna da Esquerda: Mockup da Página Capturada e Hashes */}
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
@@ -263,9 +261,18 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 Registro Nº {selectedRecord.record.id.substring(0, 8)}
               </h1>
 
-              <div style={{ fontSize: '0.95rem', color: '#4b5563', marginBottom: '2rem', wordBreak: 'break-all' }}>
+              <div style={{ fontSize: '0.95rem', color: '#4b5563', marginBottom: selectedRecord.record.internalReference ? '0.75rem' : '2rem', wordBreak: 'break-all' }}>
                 {selectedRecord.record.targetUrl}
               </div>
+
+              {selectedRecord.record.internalReference && (
+                <div style={{ fontSize: '0.85rem', color: '#111827', marginBottom: '2rem', overflowWrap: 'anywhere' }}>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280', marginRight: '0.5rem' }}>
+                    Referência interna
+                  </span>
+                  {selectedRecord.record.internalReference}
+                </div>
+              )}
 
               {/* Moldura de Navegador para a Imagem */}
               <div style={{ border: '1px solid #111827', marginBottom: '0.5rem' }}>
@@ -279,8 +286,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   fontSize: '0.75rem',
                   color: '#4b5563'
                 }}>
-                  <span>□ □</span>
-                  <span style={{ color: '#111827', fontWeight: 500 }}>{selectedRecord.record.targetUrl}</span>
+                  <span style={{ flexShrink: 0 }}>□ □</span>
+                  <span
+                    title={selectedRecord.record.targetUrl}
+                    style={{ color: '#111827', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
+                    {selectedRecord.record.targetUrl}
+                  </span>
                 </div>
 
                 <div style={{ maxHeight: '420px', overflowY: 'auto', backgroundColor: '#ffffff' }}>
@@ -332,9 +344,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
             </div>
 
             {/* Coluna da Direita: Selo Vermelho de Autenticidade e Metadados Legais */}
-            <div style={{
-              borderLeft: '1px solid #111827',
-              paddingLeft: '3rem',
+            <div className="aside" style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center'
@@ -371,6 +381,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
               {/* Tabela de Metadados Chave-Valor */}
               <div style={{ width: '100%', fontSize: '0.85rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Referência interna:</span>
+                  <strong style={{ color: '#111827', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                    {selectedRecord.record.internalReference || '—'}
+                  </strong>
+                </div>
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280' }}>Formato:</span>
                   <strong style={{ color: '#111827' }}>Captura de tela</strong>
@@ -433,10 +450,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
            TELA 6: LISTAGEM DE REGISTROS (LIVRO DE REGISTROS - REQ 12)
            ========================================================================= */
         <div>
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+          <div className="toolbar" style={{
             borderBottom: '1px solid #111827',
             paddingBottom: '1rem',
             marginBottom: '2rem'
@@ -506,7 +520,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </button>
             </div>
           ) : (
-            <div style={{ border: '1px solid #111827' }}>
+            <div className="table-scroll" style={{ border: '1px solid #111827' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f9fafb', borderBottom: '1px solid #111827', textAlign: 'left' }}>
@@ -530,7 +544,17 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
                     >
-                      <td style={{ padding: '1rem 1.25rem', fontWeight: 600 }}>Nº {rec.id.substring(0, 8)}</td>
+                      <td style={{ padding: '1rem 1.25rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        Nº {rec.id.substring(0, 8)}
+                        {rec.internalReference && (
+                          <div
+                            title={rec.internalReference}
+                            style={{ fontWeight: 400, fontSize: '0.75rem', color: '#6b7280', marginTop: '0.2rem', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          >
+                            {rec.internalReference}
+                          </div>
+                        )}
+                      </td>
                       <td style={{ padding: '1rem 1.25rem', color: '#111827', maxWidth: '380px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {rec.targetUrl}
                       </td>
@@ -563,12 +587,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
         /* =========================================================================
            TELA 5: NOVA CAPTURA E CADEIA DE CUSTÓDIA (REQ 08 e 11)
            ========================================================================= */
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1.4fr 1.1fr',
-          gap: '4.5rem',
-          alignItems: 'start'
-        }}>
+        <div className="split split--capture">
           {/* Coluna da Esquerda: Formulário de Coleta */}
           <div>
             <span style={{
@@ -678,6 +697,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 <input
                   type="text"
                   value={reference}
+                  maxLength={120}
                   onChange={(e) => setReference(e.target.value)}
                   placeholder="Ex.: Processo nº 0001234-56.2026, cliente ou pasta"
                   style={{
@@ -715,11 +735,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
           </div>
 
           {/* Coluna da Direita: Cadeia de Custódia (Figma Tela 5) */}
-          <div style={{
-            borderLeft: '1px solid #111827',
-            paddingLeft: '3.5rem',
-            paddingTop: '0.5rem'
-          }}>
+          <div className="aside" style={{ paddingTop: '0.5rem' }}>
             <span style={{
               display: 'block',
               fontSize: '0.75rem',

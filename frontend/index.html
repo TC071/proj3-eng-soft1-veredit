@@ -34,6 +34,25 @@
       input, select {
         font-family: 'Inter', sans-serif;
       }
+
+      /* ===== Layout responsivo (estilos inline não aceitam media queries) ===== */
+      .page { padding: 0 2rem; }
+      .split { display: grid; align-items: start; gap: 4rem; }
+      /* Item de grid não encolhe abaixo do conteúdo: sem isso uma URL longa estica a coluna */
+      .split > * { min-width: 0; }
+      .split--details { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 3.5rem; }
+      .split--capture { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr); gap: 4.5rem; }
+      .split--login { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+      .split--register { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr); }
+      .aside { border-left: 1px solid #111827; padding-left: 3rem; }
+      .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+      .table-scroll { overflow-x: auto; }
+
+      @media (max-width: 900px) {
+        .page { padding: 0 1rem; }
+        .split { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+        .aside { border-left: none; padding-left: 0; border-top: 1px solid #111827; padding-top: 2rem; }
+      }
     </style>
   </head>
   <body>

@@ -6,7 +6,10 @@ export interface CreateRecordDTO {
   userId: string;
   targetUrl: string;
   captureType?: CaptureType;
+  internalReference?: string;
 }
+
+export const INTERNAL_REFERENCE_MAX_LENGTH = 120;
 
 /**
  * REQ 08: Iniciar registro de conteúdo
@@ -22,12 +25,23 @@ export class CreateRecordUseCase {
       throw new Error('URL inválida. A URL deve iniciar com http:// ou https://');
     }
 
+    // Referência interna é opcional: texto vazio vira "sem referência"
+    const internalReference =
+      typeof dto.internalReference === 'string' && dto.internalReference.trim()
+        ? dto.internalReference.trim()
+        : undefined;
+
+    if (internalReference && internalReference.length > INTERNAL_REFERENCE_MAX_LENGTH) {
+      throw new Error(`A referência interna deve ter no máximo ${INTERNAL_REFERENCE_MAX_LENGTH} caracteres.`);
+    }
+
     const record = new EvidenceRecord({
       id: uuidv4(),
       userId: dto.userId,
       targetUrl: dto.targetUrl,
       status: 'PENDING',
       captureType: dto.captureType || 'SCREENSHOT',
+      internalReference,
     });
 
     await this.recordRepository.save(record);

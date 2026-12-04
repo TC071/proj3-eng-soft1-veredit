@@ -7,6 +7,8 @@ export interface EvidenceRecordProps {
   targetUrl: string;
   status: RecordStatus;
   captureType: CaptureType;
+  /** Identificação livre do usuário (ex.: nº do processo, cliente). Não faz parte da prova nem do hash. */
+  internalReference?: string;
   filePath?: string;
   sha256Hash?: string;
   serverIp?: string;
@@ -23,6 +25,7 @@ export class EvidenceRecord {
   public readonly targetUrl: string;
   public status: RecordStatus;
   public readonly captureType: CaptureType;
+  public readonly internalReference?: string;
   public filePath?: string;
   public sha256Hash?: string;
   public serverIp?: string;
@@ -38,6 +41,7 @@ export class EvidenceRecord {
     this.targetUrl = props.targetUrl;
     this.status = props.status;
     this.captureType = props.captureType;
+    this.internalReference = props.internalReference;
     this.filePath = props.filePath;
     this.sha256Hash = props.sha256Hash;
     this.serverIp = props.serverIp;
