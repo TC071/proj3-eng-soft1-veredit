@@ -127,8 +127,11 @@ As decisões de arquitetura de software seguem as ADRs homologadas na documenta�
 4. Acesse as aplicações:
    - **Frontend (Web App):** `http://localhost:3000`
    - **API / Gateway:** `http://localhost:8000`
+   - **E-mails enviados (Mailpit):** `http://localhost:8025`
 
 > Ao subir, o container do backend aplica as **migrações do banco** pendentes (`backend/migrations/`) antes de iniciar o servidor. Se alguma migração falhar, o backend não sobe e o motivo aparece no log do container.
+
+> **E-mails (C05, ADR 8):** no compose, todos os e-mails do sistema vão para o **Mailpit**, um servidor de e-mail de desenvolvimento que não entrega nada para a internet. Para ver o que foi enviado, abra `http://localhost:8025`. Para usar um provedor real, defina `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` e `MAIL_FROM` no `.env`. Fora de `NODE_ENV=development`, o backend não sobe sem `SMTP_HOST`.
 
 > O build do backend baixa o Chrome usado pelo Puppeteer. Em algumas redes esse download trava ou cai (`ECONNRESET`); se acontecer, rode o build de novo ou use outra rede.
 
@@ -138,9 +141,9 @@ As decisões de arquitetura de software seguem as ADRs homologadas na documenta�
 
 Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
 
-1. **Suba o banco de dados PostgreSQL (isolado via Docker):**
+1. **Suba o banco de dados PostgreSQL e o Mailpit (isolados via Docker):**
    ```bash
-   docker compose up -d postgres
+   docker compose up -d postgres mailpit
    ```
 
 2. **Inicie o Backend:**
@@ -155,6 +158,10 @@ Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
    O `npm run migrate` aplica as migrações pendentes do banco. Rode-o na primeira vez e sempre que baixar uma versão com migração nova (arquivos em `backend/migrations/`); sem isso, telas como o livro de registros falham por falta de colunas.
 
    Sem `NODE_ENV` definido, o backend roda como `development` e aceita subir sem `JWT_SECRET`, usando um segredo de desenvolvimento (com um aviso no console). Com qualquer outro `NODE_ENV` (`production`, `test`...), o `JWT_SECRET` é obrigatório. As variáveis são lidas de um `.env` na pasta `backend/` ou do ambiente.
+
+   **E-mails:** para mandá-los ao Mailpit, defina `SMTP_HOST=localhost` (e `SMTP_PORT=1025`) no `.env` do backend; a caixa de entrada fica em `http://localhost:8025`. Sem `SMTP_HOST`, em `development` os e-mails são só escritos no terminal do backend.
+
+   **Testes:** `npm test` roda os testes automatizados do backend (Vitest).
 
 3. **Inicie o Frontend:**
    ```bash
