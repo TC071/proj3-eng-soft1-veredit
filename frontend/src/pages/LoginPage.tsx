@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { apiRequest } from '../services/api';
+import { apiRequest, describeRequestError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES, type LoginLocationState } from '../routes';
 import { successAlertStyle, textLinkStyle } from '../components/authFormStyles';
@@ -46,8 +46,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
 
       login(data.token, data.user);
       onSuccess();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      // D51: falha de rede vira uma mensagem legível, não "Failed to fetch"
+      setError(describeRequestError(err));
     } finally {
       setLoading(false);
     }

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, apiRequest, describeRequestError } from '../services/api';
 import { ROUTES } from '../routes';
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordRuleError } from '../services/passwordRule';
 import {
   eyebrowStyle,
   headlineStyle,
@@ -14,9 +15,6 @@ import {
   errorAlertStyle,
 } from '../components/authFormStyles';
 
-/** Mesma regra do cadastro (S11): o bcrypt só considera os primeiros 72 bytes. */
-const PASSWORD_MIN_LENGTH = 8;
-const PASSWORD_MAX_LENGTH = 72;
 
 /** Mesmo texto do backend, mostrado quando a página abre sem token. */
 const INVALID_LINK_MESSAGE = 'Link inválido ou expirado. Peça um novo.';
@@ -92,12 +90,10 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
     e.preventDefault();
     setError('');
 
-    if (password.length < PASSWORD_MIN_LENGTH) {
-      setError(`A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`);
-      return;
-    }
-    if (password.length > PASSWORD_MAX_LENGTH) {
-      setError(`A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`);
+    // Mesma regra do cadastro (S11, D43)
+    const passwordError = passwordRuleError(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== confirmation) {
@@ -144,7 +140,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
           </h1>
 
           <p style={introStyle}>
-            Escolha uma senha de {PASSWORD_MIN_LENGTH} a {PASSWORD_MAX_LENGTH} caracteres. Depois de salvar,
+            Escolha uma senha de {PASSWORD_MIN_LENGTH} a {PASSWORD_MAX_BYTES} caracteres. Depois de salvar,
             entre de novo com a senha nova.
           </p>
         </div>
@@ -190,7 +186,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     style={inputStyle}
-                    placeholder={`De ${PASSWORD_MIN_LENGTH} a ${PASSWORD_MAX_LENGTH} caracteres`}
+                    placeholder={`De ${PASSWORD_MIN_LENGTH} a ${PASSWORD_MAX_BYTES} caracteres`}
                   />
                 </div>
 
