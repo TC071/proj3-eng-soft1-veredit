@@ -26,6 +26,13 @@ async function purgeOldData(): Promise<void> {
   }
 }
 let retentionTimer: NodeJS.Timeout | null = null;
+let currentPurge: Promise<void> | null = null;
+function schedulePurge(): void {
+  if (currentPurge) return; // a anterior ainda está rodando
+  currentPurge = purgeOldData().finally(() => {
+    currentPurge = null;
+  });
+}
 
 const server = app.listen(env.port, () => {
   console.log(`===============================================`);
@@ -35,8 +42,8 @@ const server = app.listen(env.port, () => {
   console.log(`📧 E-mails: ${env.mail.smtpHost ? `SMTP ${env.mail.smtpHost}:${env.mail.smtpPort}` : 'terminal (desenvolvimento)'}`);
   console.log(`===============================================`);
   emailWorker.start();
-  void purgeOldData();
-  retentionTimer = setInterval(() => void purgeOldData(), RETENTION_INTERVAL_MS);
+  schedulePurge();
+  retentionTimer = setInterval(schedulePurge, RETENTION_INTERVAL_MS);
 });
 
 // Encerramento ordenado (docker stop, Ctrl+C): para de aceitar requisições, espera o lote
@@ -49,6 +56,7 @@ async function shutdown(signal: string): Promise<void> {
   server.close();
   if (retentionTimer) clearInterval(retentionTimer);
   await emailWorker.stop();
+  await currentPurge; // espera a limpeza em andamento antes de fechar o banco
   await pool.end();
   process.exit(0);
 }

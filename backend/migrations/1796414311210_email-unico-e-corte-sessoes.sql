@@ -8,10 +8,11 @@
 --    Se já houver e-mails repetidos com maiúsculas diferentes, a migration falha: as
 --    contas precisam ser unificadas à mão antes.
 --
--- 2. Corte de sessões (D48): ao redefinir a senha, os tokens de acesso emitidos até
---    esse momento deixam de valer, em todos os dispositivos.
---      not_before   tokens com iat (emissão) até este instante são recusados pelo C17
---    Uma linha por usuário; um novo corte substitui o anterior.
+-- 2. Versão das sessões (D57): users.session_version sobe a cada redefinição de senha,
+--    no mesmo UPDATE que grava o novo hash. O JWT leva a versão lida no login, e o C17
+--    recusa o token se ela não for mais a atual: as sessões abertas caem em todos os
+--    dispositivos. Sem comparar horários, não há corrida com um login em andamento nem
+--    problema com o iat ter precisão de segundos.
 -- ========================================================
 
 -- Up Migration
@@ -19,13 +20,11 @@
 CREATE UNIQUE INDEX uq_users_email_lower ON identidade.users (LOWER(email));
 DROP INDEX IF EXISTS identidade.idx_users_email_lower;
 
-CREATE TABLE identidade.session_cutoffs (
-    user_id VARCHAR(36) PRIMARY KEY REFERENCES identidade.users (id) ON DELETE CASCADE,
-    not_before TIMESTAMP WITH TIME ZONE NOT NULL
-);
+ALTER TABLE identidade.users
+    ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;
 
 -- Down Migration
 
-DROP TABLE IF EXISTS identidade.session_cutoffs;
+ALTER TABLE identidade.users DROP COLUMN IF EXISTS session_version;
 CREATE INDEX IF NOT EXISTS idx_users_email_lower ON identidade.users (LOWER(email));
 DROP INDEX IF EXISTS identidade.uq_users_email_lower;

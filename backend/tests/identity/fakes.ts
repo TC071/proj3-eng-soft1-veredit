@@ -23,7 +23,8 @@ export class InMemoryUserRepository implements IUserRepository {
   }
   async updatePassword(userId: string, passwordHash: string) {
     const index = this.users.findIndex((u) => u.id === userId);
-    this.users[index] = new User({ ...this.users[index], passwordHash });
+    const current = this.users[index];
+    this.users[index] = new User({ ...current, passwordHash, sessionVersion: current.sessionVersion + 1 });
   }
 }
 
@@ -95,19 +96,20 @@ export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0
   });
 }
 
-/** Lista de bloqueio em memória: tokens revogados pelo jti e cortes por usuário (D48). */
+/**
+ * Lista de bloqueio em memória: tokens revogados pelo jti e versão das sessões (D57),
+ * lida do repositório de usuários, como faz o Postgres.
+ */
 export class InMemoryRevocationList implements ITokenRevocationList {
   revoked = new Map<string, { userId: string; expiresAt: Date }>();
-  cutoffs = new Map<string, Date>();
   failing = false;
+  constructor(private readonly users?: InMemoryUserRepository) {}
   async revoke(jti: string, userId: string, expiresAt: Date) { this.revoked.set(jti, { userId, expiresAt }); }
-  async revokeAllForUser(userId: string, issuedUpTo: Date) {
-    const current = this.cutoffs.get(userId);
-    if (!current || issuedUpTo > current) this.cutoffs.set(userId, issuedUpTo);
-  }
-  async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'issuedAt'>) {
+  async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion'>) {
     if (this.failing) throw new Error('banco fora do ar');
-    const cutoff = this.cutoffs.get(token.userId);
-    return this.revoked.has(token.jti) || (cutoff !== undefined && token.issuedAt <= cutoff);
+    if (this.revoked.has(token.jti)) return true;
+    if (!this.users) return false;
+    const user = await this.users.findById(token.userId);
+    return !user || user.sessionVersion !== token.sessionVersion;
   }
 }

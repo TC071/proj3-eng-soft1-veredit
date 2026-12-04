@@ -140,7 +140,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
           </h1>
 
           <p style={introStyle}>
-            Escolha uma senha de {PASSWORD_MIN_LENGTH} a {PASSWORD_MAX_BYTES} caracteres. Depois de salvar,
+            Escolha uma senha com pelo menos {PASSWORD_MIN_LENGTH} caracteres (no máximo {PASSWORD_MAX_BYTES} sem acento). Depois de salvar,
             entre de novo com a senha nova.
           </p>
         </div>
@@ -186,7 +186,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ onSuccess 
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     style={inputStyle}
-                    placeholder={`De ${PASSWORD_MIN_LENGTH} a ${PASSWORD_MAX_BYTES} caracteres`}
+                    placeholder={`Pelo menos ${PASSWORD_MIN_LENGTH} caracteres`}
                   />
                 </div>
 

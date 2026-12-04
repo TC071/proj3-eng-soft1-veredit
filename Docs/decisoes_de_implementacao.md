@@ -840,13 +840,14 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:** um job no backend (`PostgresIdentityDataRetention`) roda ao iniciar e depois **a cada hora**, e apaga:
   - links de redefinição criados há mais de `DATA_RETENTION_DAYS` dias (padrão **30**, no máximo 3650), com o IP junto;
   - e-mails **SENT** ou **FAILED** parados há mais desse prazo. PENDING e SENDING nunca são apagados;
-  - tokens revogados que já expiraram (5 min de folga, como na D53);
-  - cortes de sessão gravados há mais desse prazo (D57). Os tokens de acesso duram minutos, então um corte tão antigo não tem mais token para barrar.
+  - tokens revogados que já expiraram (5 min de folga, como na D53).
 - **Por quê 30 dias:** o limite de 3 links por hora só olha a última hora, e 30 dias deixam tempo para investigar um abuso.
 - **Alternativas rejeitadas:**
   - **apagar só na hora de criar um link novo:** quem nunca mais pede um link ficaria com o IP guardado para sempre;
   - **`pg_cron`:** exigiria uma extensão no Postgres do compose.
-- **Consequência:** com mais de uma réplica do backend, cada uma roda o job. Os `DELETE` são idempotentes, então isso só repete trabalho.
+- **Consequências:**
+  - com mais de uma réplica do backend, cada uma roda o job. Os `DELETE` são idempotentes, então isso só repete trabalho;
+  - ao encerrar, o backend espera a limpeza em andamento antes de fechar o banco (achado da revisão do PR #29).
 
 ## D57 — Redefinir a senha derruba as sessões abertas
 
@@ -854,14 +855,16 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Contexto:** a D48 deixava uma sessão antiga valer até 15 min depois da troca de senha, à espera do E-10. Com a lista de bloqueio do E-10 (D53), o validador já consulta o banco a cada requisição.
 - **Decisão:**
-  - nova tabela `identidade.session_cutoffs` (`user_id`, `not_before`), uma linha por usuário;
-  - ao redefinir a senha, o corte recebe o instante da troca. Um corte mais antigo nunca recua o já gravado (`GREATEST`);
-  - o validador (C17) recusa, com 401 "Sessão encerrada", todo token do usuário com emissão (`iat`) **até** o corte, em qualquer dispositivo. A conferência vai **na mesma consulta** da lista de bloqueio, as duas por chave primária;
-  - o corte é gravado **antes** da nova senha: se a gravação da senha falhar, o pior caso é o usuário entrar de novo, e nunca uma sessão antiga sobreviver à senha nova;
-  - tokens sem `iat` passam a ser recusados, como os sem `jti` (D54). O `jsonwebtoken` sempre o inclui.
-- **Detalhe:** o `iat` tem precisão de segundos. Um login feito no mesmo segundo da troca, logo depois dela, também é derrubado; na prática, quem acabou de trocar a senha ainda vai abrir a tela de login.
-- **Alternativa rejeitada:** gravar um `jti` por sessão aberta: o backend não guarda a lista de tokens emitidos (ADR 5).
-- **Consequência:** "sair de todos os dispositivos" pode usar o mesmo corte no futuro.
+  - nova coluna `identidade.users.session_version`, que começa em 0;
+  - o **mesmo `UPDATE`** que grava o novo hash da senha sobe a versão em 1;
+  - o login põe a versão lida junto com o hash no JWT (claim `sv`). O validador (C17) recusa, com 401 "Sessão encerrada", o token cuja versão não é mais a atual, em qualquer dispositivo;
+  - a conferência vai **na mesma consulta** da lista de bloqueio, as duas por chave primária. Um token de usuário que não existe mais também é recusado;
+  - tokens sem `sv` (emitidos antes desta mudança) são recusados, como os sem `jti` (D54): quem estava logado entra de novo uma vez.
+- **Por que versão e não horário:** a primeira versão deste PR gravava o horário da troca e recusava tokens com `iat` até ele. A revisão do PR #29 achou dois problemas:
+  - **corrida:** um login com a senha antiga que leu o usuário antes da troca, mas assinou o token depois do horário gravado, sobreviveria à troca;
+  - **precisão:** o `iat` tem precisão de segundos, então um login válido no mesmo segundo da troca era recusado.
+  Com a versão, o login lê o hash e a versão na mesma consulta: ou vê os dois antigos (e o token nasce já recusado), ou os dois novos (e precisou da senha nova). Não sobra corrida nem horário para comparar, e não há tabela para limpar.
+- **Consequência:** "sair de todos os dispositivos" pode subir a mesma versão no futuro.
 
 ## D58 — E-mail em minúsculas no cadastro e único sem diferenciar maiúsculas
 
@@ -881,7 +884,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Contexto:** o bcrypt só considera os primeiros 72 **bytes**. A regra contava 72 **caracteres**, então uma senha longa com acentos ou emojis tinha o final ignorado sem aviso.
 - **Decisão:**
-  - o limite passa a ser de **72 bytes em UTF-8**: no backend (zod, `Buffer.byteLength`) e nas telas de cadastro e redefinição (`TextEncoder`, em `services/passwordRule.ts`), com a mesma mensagem;
+  - o limite passa a ser de **72 bytes em UTF-8**: no backend (zod, `Buffer.byteLength`) e nas telas de cadastro e redefinição (`TextEncoder`, em `services/passwordRule.ts`), com a mesma mensagem. O campo do cadastro perdeu o `maxLength={72}`, que contava caracteres e cortaria sem aviso uma senha colada (como já fazia a tela de redefinição, D51);
   - a mensagem explica em linguagem simples: "use no máximo 72 caracteres sem acento (letras acentuadas e emojis contam como mais de um)".
 - **Alternativa rejeitada:** aplicar SHA-256 antes do bcrypt para aceitar qualquer tamanho: mudaria o hash das senhas existentes e exigiria migrar todas.
 - **Consequência:** as senhas que já existem não mudam. Quem tiver uma senha antiga acima do limite continua entrando com ela; a regra vale no próximo cadastro ou troca.

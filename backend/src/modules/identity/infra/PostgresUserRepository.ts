@@ -7,7 +7,7 @@ export class PostgresUserRepository implements IUserRepository {
 
   public async findByCpf(cpf: string): Promise<User | null> {
     const res = await this.pool.query(
-      'SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at FROM identidade.users WHERE cpf = $1',
+      'SELECT id, name, email, password_hash, role, cpf, oab, session_version, created_at, updated_at FROM identidade.users WHERE cpf = $1',
       [cpf]
     );
 
@@ -17,7 +17,7 @@ export class PostgresUserRepository implements IUserRepository {
 
   public async findById(id: string): Promise<User | null> {
     const res = await this.pool.query(
-      'SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at FROM identidade.users WHERE id = $1',
+      'SELECT id, name, email, password_hash, role, cpf, oab, session_version, created_at, updated_at FROM identidade.users WHERE id = $1',
       [id]
     );
 
@@ -27,7 +27,7 @@ export class PostgresUserRepository implements IUserRepository {
 
   public async findByEmailIgnoringCase(email: string): Promise<User | null> {
     const res = await this.pool.query(
-      `SELECT id, name, email, password_hash, role, cpf, oab, created_at, updated_at
+      `SELECT id, name, email, password_hash, role, cpf, oab, session_version, created_at, updated_at
          FROM identidade.users
         WHERE LOWER(email) = LOWER($1)
         LIMIT 1`,
@@ -40,7 +40,7 @@ export class PostgresUserRepository implements IUserRepository {
 
   public async updatePassword(userId: string, passwordHash: string): Promise<void> {
     await this.pool.query(
-      'UPDATE identidade.users SET password_hash = $2, updated_at = now() WHERE id = $1',
+      'UPDATE identidade.users SET password_hash = $2, session_version = session_version + 1, updated_at = now() WHERE id = $1',
       [userId, passwordHash]
     );
   }
@@ -72,6 +72,7 @@ export class PostgresUserRepository implements IUserRepository {
       role: row.role,
       cpf: row.cpf,
       oab: row.oab || undefined,
+      sessionVersion: row.session_version ?? 0,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),
     });

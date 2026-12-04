@@ -12,7 +12,9 @@ import { env } from '../../../config/env';
 export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
   public generateToken(payload: TokenPayload): string {
     // jwtid: identificador único, usado pela lista de bloqueio no logout (E-10)
-    return jwt.sign({ userId: payload.userId, email: payload.email, role: payload.role }, env.jwtSecret, {
+    // sv: versão das sessões do usuário, conferida a cada requisição (D57)
+    const claims = { userId: payload.userId, email: payload.email, role: payload.role, sv: payload.sessionVersion };
+    return jwt.sign(claims, env.jwtSecret, {
       expiresIn: env.jwtExpiresIn as any,
       jwtid: uuidv4(),
     });
@@ -20,14 +22,15 @@ export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
 
   public verifyToken(token: string): VerifiedToken | null {
     try {
-      const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload & TokenPayload;
-      if (typeof decoded.jti !== 'string' || typeof decoded.iat !== 'number' || typeof decoded.exp !== 'number') return null;
+      const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload & Omit<TokenPayload, 'sessionVersion'> & { sv?: unknown };
+      // Sem jti (D54) ou sem sv (D57), o token não poderia ser revogado: é recusado
+      if (typeof decoded.jti !== 'string' || typeof decoded.exp !== 'number' || !Number.isInteger(decoded.sv)) return null;
       return {
         userId: decoded.userId,
         email: decoded.email,
         role: decoded.role,
         jti: decoded.jti,
-        issuedAt: new Date(decoded.iat * 1000),
+        sessionVersion: decoded.sv as number,
         expiresAt: new Date(decoded.exp * 1000),
       };
     } catch {

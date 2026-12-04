@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware } from '../../src/shared/infra/authMiddleware';
 import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRevocationList';
-import { InMemoryRevocationList } from './fakes';
+import { InMemoryRevocationList, InMemoryUserRepository, makeUser } from './fakes';
 import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { LogoutUseCase } from '../../src/modules/identity/usecases/LogoutUseCase';
 
 const token: VerifiedToken = {
   userId: 'user-1', email: 'maria@exemplo.com.br', role: 'common',
-  jti: 'jti-1', issuedAt: new Date('2026-12-04T19:45:00Z'), expiresAt: new Date('2026-12-04T20:00:00Z'),
+  jti: 'jti-1', sessionVersion: 0, expiresAt: new Date('2026-12-04T20:00:00Z'),
 };
 
 function run(list: ITokenRevocationList, verified: VerifiedToken | null, header = 'Bearer abc') {
@@ -50,19 +50,22 @@ describe('authMiddleware com a lista de bloqueio (E-10)', () => {
     expect((await run(new InMemoryRevocationList(), token, 'Basic abc')).res.statusCode).toBe(401);
   });
 
-  it('token emitido até o corte de sessões (redefinição de senha, D48) recebe 401; um emitido depois passa', async () => {
-    const list = new InMemoryRevocationList();
-    await list.revokeAllForUser('user-1', token.issuedAt);
+  it('depois de redefinir a senha, o token com a versão de sessões antiga recebe 401 (D57)', async () => {
+    const users = new InMemoryUserRepository();
+    users.users.push(makeUser({ id: 'user-1' }));
+    const list = new InMemoryRevocationList(users);
 
-    const antes = await run(list, token);
-    expect(antes.res.statusCode).toBe(401);
-    expect(antes.next).not.toHaveBeenCalled();
+    expect((await run(list, token)).next).toHaveBeenCalledOnce();
 
-    const depois = await run(list, { ...token, jti: 'jti-2', issuedAt: new Date(token.issuedAt.getTime() + 1000) });
-    expect(depois.next).toHaveBeenCalledOnce();
+    await users.updatePassword('user-1', 'hashed:nova');
+    const antigo = await run(list, token);
+    expect(antigo.res.statusCode).toBe(401);
+    expect(antigo.res.body).toEqual({ error: 'Sessão encerrada. Entre novamente.' });
 
-    const outroUsuario = await run(list, { ...token, userId: 'user-2', jti: 'jti-3' });
-    expect(outroUsuario.next).toHaveBeenCalledOnce();
+    // novo login: o token leva a versão atual
+    expect((await run(list, { ...token, jti: 'jti-2', sessionVersion: 1 })).next).toHaveBeenCalledOnce();
+    // usuário que não existe mais
+    expect((await run(list, { ...token, userId: 'apagado', jti: 'jti-3' })).res.statusCode).toBe(401);
   });
 
   it('lista de bloqueio indisponível: recusa com 503 em vez de deixar passar', async () => {

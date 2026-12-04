@@ -4,7 +4,6 @@ export interface RetentionResult {
   passwordResetTokens: number;
   emails: number;
   revokedTokens: number;
-  sessionCutoffs: number;
 }
 
 /**
@@ -17,8 +16,6 @@ export interface RetentionResult {
  *   destinatário e o histórico; o link já tinha saído na hora do envio). PENDING e SENDING
  *   nunca são apagados.
  * - revoked_tokens: tokens que já expiraram (com 5 min de folga, como no logout).
- * - session_cutoffs: cortes gravados há mais de `retentionDays`. Os tokens de acesso duram
- *   minutos (JWT_EXPIRES_IN), então um corte tão antigo não tem mais token para barrar.
  */
 export class PostgresIdentityDataRetention {
   constructor(private readonly pool: Pool) {}
@@ -38,16 +35,10 @@ export class PostgresIdentityDataRetention {
     const revoked = await this.pool.query(
       "DELETE FROM identidade.revoked_tokens WHERE expires_at < now() - interval '5 minutes'"
     );
-    const cutoffs = await this.pool.query(
-      `DELETE FROM identidade.session_cutoffs
-        WHERE not_before < now() - make_interval(days => $1)`,
-      days
-    );
     return {
       passwordResetTokens: tokens.rowCount ?? 0,
       emails: emails.rowCount ?? 0,
       revokedTokens: revoked.rowCount ?? 0,
-      sessionCutoffs: cutoffs.rowCount ?? 0,
     };
   }
 }

@@ -277,7 +277,7 @@ PR 4  docs/rs-decisoes               RS-06 → RS-05.3                          
 - [x] Regra de senha em bytes, por causa do limite de 72 bytes do bcrypt (D43): D59.
 - [x] Normalizar o e-mail no cadastro e no login (Q-RS7, D49): D58.
 - [x] Login e cadastro com a mesma mensagem de falha de rede das telas novas (D51).
-- [x] Derrubar as sessões abertas ao redefinir a senha, junto com o E-10 (D48): D57.
+- [x] Derrubar as sessões abertas ao redefinir a senha, junto com o E-10 (D48): versão das sessões no usuário, D57.
 
 ## 10. Fora deste plano
 

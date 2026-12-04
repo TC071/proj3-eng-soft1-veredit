@@ -81,8 +81,7 @@ export function createApp() {
     resetTokenRepository,
     resetTokenService,
     passwordHasher,
-    emailQueue,
-    revocationList
+    emailQueue
   );
 
   const identityController = new IdentityController(

@@ -305,7 +305,6 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
                 type="password"
                 required
                 minLength={8}
-                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 style={{

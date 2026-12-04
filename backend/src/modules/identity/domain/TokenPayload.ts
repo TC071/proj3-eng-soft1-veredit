@@ -5,16 +5,15 @@ export interface TokenPayload {
   userId: string;
   email: string;
   role: string;
+  /** D57: versão das sessões do usuário no momento do login */
+  sessionVersion: number;
 }
 
 /**
  * Token já validado: os dados acima mais o identificador único (jti) e a expiração,
- * usados pelo logout para colocar o token na lista de bloqueio (E-10, REQ 04), e a
- * emissão, comparada com o corte de sessões da redefinição de senha (D48).
+ * usados pelo logout para colocar o token na lista de bloqueio (E-10, REQ 04).
  */
 export interface VerifiedToken extends TokenPayload {
   jti: string;
-  /** Emissão (iat do JWT, com precisão de segundos) */
-  issuedAt: Date;
   expiresAt: Date;
 }

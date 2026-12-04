@@ -7,7 +7,6 @@ import {
   FakeEmailQueue,
   FakePasswordHasher,
   InMemoryResetTokenRepository,
-  InMemoryRevocationList,
   InMemoryUserRepository,
   makeUser,
 } from './fakes';
@@ -18,7 +17,6 @@ describe('ResetPasswordUseCase', () => {
   let queue: FakeEmailQueue;
   let request: RequestPasswordResetUseCase;
   let reset: ResetPasswordUseCase;
-  let revocationList: InMemoryRevocationList;
   const tokenService = new CryptoResetTokenService();
   const changedAt = new Date('2026-12-04T18:30:00.000Z');
 
@@ -40,8 +38,7 @@ describe('ResetPasswordUseCase', () => {
       tokenTtlMinutes: 30,
       maxRequestsPerHour: 3,
     });
-    revocationList = new InMemoryRevocationList();
-    reset = new ResetPasswordUseCase(users, tokens, tokenService, new FakePasswordHasher(), queue, revocationList, () => changedAt);
+    reset = new ResetPasswordUseCase(users, tokens, tokenService, new FakePasswordHasher(), queue, () => changedAt);
   });
 
   it('troca a senha e enfileira o aviso de senha alterada (S12)', async () => {
@@ -96,18 +93,15 @@ describe('ResetPasswordUseCase', () => {
     expect(tokens.tokens.every((t) => t.usedAt !== null)).toBe(true);
   });
 
-  it('derruba as sessões abertas do usuário: tokens emitidos até a troca deixam de valer (D48)', async () => {
+  it('sobe a versão das sessões: tokens de antes da troca deixam de valer (D57)', async () => {
     const token = await requestToken();
+    expect(users.users[0].sessionVersion).toBe(0);
     await reset.execute({ token, newPassword: 'nova-senha-123' });
-
-    const userId = users.users[0].id;
-    expect(revocationList.cutoffs.get(userId)).toEqual(changedAt);
-    expect(await revocationList.isRevoked({ jti: 'a', userId, issuedAt: new Date(changedAt.getTime() - 60_000) })).toBe(true);
-    expect(await revocationList.isRevoked({ jti: 'b', userId, issuedAt: new Date(changedAt.getTime() + 1000) })).toBe(false);
+    expect(users.users[0].sessionVersion).toBe(1);
   });
 
-  it('link inválido não derruba sessão nenhuma', async () => {
+  it('link inválido não mexe nas sessões', async () => {
     await expect(reset.execute({ token: 'inexistente', newPassword: 'nova-senha-123' })).rejects.toBeInstanceOf(InvalidResetTokenError);
-    expect(revocationList.cutoffs.size).toBe(0);
+    expect(users.users[0].sessionVersion).toBe(0);
   });
 });

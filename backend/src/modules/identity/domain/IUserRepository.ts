@@ -17,7 +17,10 @@ export interface IUserRepository {
    * maiúsculas continuam sendo encontradas.
    */
   findByEmailIgnoringCase(email: string): Promise<User | null>;
-  /** REQ 02: grava o novo hash da senha e atualiza updated_at. */
+  /**
+   * REQ 02: grava o novo hash da senha e, no mesmo comando, sobe a versão das sessões (D57):
+   * todo token emitido antes deixa de valer. Atualiza updated_at.
+   */
   updatePassword(userId: string, passwordHash: string): Promise<void>;
 }
 

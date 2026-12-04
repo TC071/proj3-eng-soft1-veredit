@@ -12,7 +12,7 @@ export interface AuthenticatedRequest extends Request {
  * Middleware compartilhado que valida o JWT recebido no cabeçalho Authorization (ADR 2 e 5).
  *
  * E-10 (REQ 04): além da assinatura e da validade, confere se o token não está na lista de
- * bloqueio (logout) nem foi emitido antes de uma redefinição de senha do usuário (D48).
+ * bloqueio (logout) nem é de antes de uma redefinição de senha do usuário (D57).
  * Essa é a única consulta por requisição, por chave primária. Se a lista
  * não puder ser consultada, a requisição é recusada (503): na dúvida, um token revogado não passa.
  */
