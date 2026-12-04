@@ -4,6 +4,7 @@
 > **Docente:** Prof. Dr. Eduardo Almeida  
 > **Sistema:** Veridit — Sistema de Registro de Provas Digitais na Web  
 > **Documento:** Registro de Planejamento e Estratégia de Desenvolvimento  
+> **Status:** ✅ **Concluído.** Os próximos ciclos estão em `PLANEJAMENTO_SPRINT_CORRECOES.md` e `PLANEJAMENTO_SPRINT_EVOLUCAO.md`.
 
 ---
 
