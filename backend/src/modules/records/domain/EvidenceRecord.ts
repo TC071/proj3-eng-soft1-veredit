@@ -7,12 +7,18 @@ export interface EvidenceRecordProps {
   targetUrl: string;
   status: RecordStatus;
   captureType: CaptureType;
+  /** Título do registro (Apêndice A, REQ 08). Obrigatório nos registros novos; ausente nos anteriores ao C-15. Não entra no hash. */
+  title?: string;
   /** Identificação livre do usuário (ex.: nº do processo, cliente). Não faz parte da prova nem do hash. */
   internalReference?: string;
   filePath?: string;
   sha256Hash?: string;
   serverIp?: string;
   capturedAt?: Date;
+  /** Início da captura (Apêndice A, REQ 12 e 13). */
+  startedAt?: Date;
+  /** Fim da captura, com sucesso ou falha (Apêndice A, REQ 12 e 13). */
+  finishedAt?: Date;
   httpHeaders?: Record<string, string>;
   metadata?: Record<string, any>;
   createdAt?: Date;
@@ -25,11 +31,14 @@ export class EvidenceRecord {
   public readonly targetUrl: string;
   public status: RecordStatus;
   public readonly captureType: CaptureType;
+  public readonly title?: string;
   public readonly internalReference?: string;
   public filePath?: string;
   public sha256Hash?: string;
   public serverIp?: string;
   public capturedAt?: Date;
+  public startedAt?: Date;
+  public finishedAt?: Date;
   public httpHeaders?: Record<string, string>;
   public metadata?: Record<string, any>;
   public readonly createdAt: Date;
@@ -41,15 +50,25 @@ export class EvidenceRecord {
     this.targetUrl = props.targetUrl;
     this.status = props.status;
     this.captureType = props.captureType;
+    this.title = props.title;
     this.internalReference = props.internalReference;
     this.filePath = props.filePath;
     this.sha256Hash = props.sha256Hash;
     this.serverIp = props.serverIp;
     this.capturedAt = props.capturedAt;
+    this.startedAt = props.startedAt;
+    this.finishedAt = props.finishedAt;
     this.httpHeaders = props.httpHeaders;
     this.metadata = props.metadata;
     this.createdAt = props.createdAt || new Date();
     this.updatedAt = props.updatedAt || new Date();
+  }
+
+  public markAsCapturing(): void {
+    this.status = 'CAPTURING';
+    this.startedAt = new Date();
+    this.finishedAt = undefined;
+    this.updatedAt = this.startedAt;
   }
 
   public markAsCompleted(
@@ -66,11 +85,13 @@ export class EvidenceRecord {
     this.capturedAt = capturedAt;
     this.httpHeaders = httpHeaders;
     this.updatedAt = new Date();
+    this.finishedAt = this.updatedAt;
   }
 
   public markAsFailed(): void {
     this.status = 'FAILED';
     this.updatedAt = new Date();
+    this.finishedAt = this.updatedAt;
   }
 }
 
