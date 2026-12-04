@@ -25,13 +25,15 @@ services:
     container_name: veridit-backend
     restart: unless-stopped
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       PORT: 8000
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-veridit}
       POSTGRES_USER: ${POSTGRES_USER:-veridit_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veridit_secret}
-      JWT_SECRET: ${JWT_SECRET:-super_secret_jwt_key_veridit_2026_change_in_production}
+      # Sem valor padrão (C-04): fora de NODE_ENV=development o backend não sobe sem JWT_SECRET no .env
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       EVIDENCE_STORAGE_PATH: /app/evidence_storage
     ports:
