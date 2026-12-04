@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { loginSchema, registerSchema } from '../../src/modules/identity/infra/identitySchemas';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from '../../src/modules/identity/infra/identitySchemas';
 
 const cadastroValido = {
   name: 'Maria Souza',
@@ -44,5 +49,29 @@ describe('loginSchema', () => {
     const resultado = loginSchema.safeParse({ email: ' ', password: '' });
     expect(resultado.success).toBe(false);
     expect(resultado.error?.issues.map((issue) => issue.path[0])).toEqual(['email', 'password']);
+  });
+});
+
+describe('forgotPasswordSchema', () => {
+  it('aceita e normaliza o e-mail', () => {
+    expect(forgotPasswordSchema.parse({ email: '  maria@exemplo.com.br ' })).toEqual({ email: 'maria@exemplo.com.br' });
+  });
+
+  it('recusa e-mail inválido', () => {
+    expect(forgotPasswordSchema.safeParse({ email: 'maria' }).error?.issues[0].message).toBe('Informe um e-mail válido.');
+  });
+});
+
+describe('resetPasswordSchema', () => {
+  it('usa a mesma regra de senha do cadastro (S11)', () => {
+    const curta = resetPasswordSchema.safeParse({ token: 'abc', password: 'a'.repeat(7) });
+    const longa = resetPasswordSchema.safeParse({ token: 'abc', password: 'a'.repeat(73) });
+    expect(curta.error?.issues[0].message).toBe('A senha deve ter pelo menos 8 caracteres.');
+    expect(longa.error?.issues[0].message).toBe('A senha deve ter no máximo 72 caracteres.');
+  });
+
+  it('exige o token', () => {
+    const resultado = resetPasswordSchema.safeParse({ token: '  ', password: 'senha-segura' });
+    expect(resultado.error?.issues[0].message).toBe('O link de redefinição está incompleto.');
   });
 });

@@ -11,6 +11,23 @@ const CPF_PATTERN = /^(\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 72;
 
+/**
+ * Regra da senha, a mesma no cadastro (REQ 01) e na redefinição (REQ 02, S11).
+ * Contas antigas com senha curta passam a seguir a regra quando redefinem a senha.
+ */
+export const passwordSchema = z
+  .string({ required_error: 'Informe a senha.', invalid_type_error: 'A senha deve ser um texto.' })
+  .min(PASSWORD_MIN_LENGTH, `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`)
+  .max(PASSWORD_MAX_LENGTH, `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`);
+
+/** E-mail no cadastro (REQ 01) e no pedido de redefinição (REQ 02). */
+const emailSchema = z
+  .string({ required_error: 'Informe o e-mail.', invalid_type_error: 'O e-mail deve ser um texto.' })
+  .trim()
+  .min(1, 'Informe o e-mail.')
+  .max(255, 'O e-mail deve ter no máximo 255 caracteres.')
+  .email('Informe um e-mail válido.');
+
 export const registerSchema = z
   .object({
     name: z
@@ -18,16 +35,8 @@ export const registerSchema = z
       .trim()
       .min(1, 'Informe o nome.')
       .max(255, 'O nome deve ter no máximo 255 caracteres.'),
-    email: z
-      .string({ required_error: 'Informe o e-mail.', invalid_type_error: 'O e-mail deve ser um texto.' })
-      .trim()
-      .min(1, 'Informe o e-mail.')
-      .max(255, 'O e-mail deve ter no máximo 255 caracteres.')
-      .email('Informe um e-mail válido.'),
-    password: z
-      .string({ required_error: 'Informe a senha.', invalid_type_error: 'A senha deve ser um texto.' })
-      .min(PASSWORD_MIN_LENGTH, `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`)
-      .max(PASSWORD_MAX_LENGTH, `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres.`),
+    email: emailSchema,
+    password: passwordSchema,
     role: z.enum(['lawyer', 'common'], {
       errorMap: () => ({ message: 'Informe o tipo de usuário: "common" (usuário comum) ou "lawyer" (advogado).' }),
     }),
@@ -60,4 +69,22 @@ export const loginSchema = z.object({
   password: z
     .string({ required_error: 'Informe a senha.', invalid_type_error: 'A senha deve ser um texto.' })
     .min(1, 'Informe a senha.'),
+});
+
+/** REQ 02: pedido do link de redefinição. */
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+/**
+ * REQ 02: nova senha a partir do link. O token não tem o formato conferido aqui: um token
+ * malformado recebe a mesma resposta de um inexistente ("Link inválido ou expirado").
+ */
+export const resetPasswordSchema = z.object({
+  token: z
+    .string({ required_error: 'O link de redefinição está incompleto.', invalid_type_error: 'O link de redefinição está incompleto.' })
+    .trim()
+    .min(1, 'O link de redefinição está incompleto.')
+    .max(200, 'O link de redefinição é inválido.'),
+  password: passwordSchema,
 });
