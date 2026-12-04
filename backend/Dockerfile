@@ -21,7 +21,7 @@ COPY src/ ./src/
 
 RUN npm run build
 
-# Definido depois do build: o npm install acima precisa das devDependencies (typescript).
+# Definido depois do build: a instalação das dependências acima precisa das devDependencies (typescript).
 # Fora de development o backend exige JWT_SECRET (C-04).
 ENV NODE_ENV=production
 
