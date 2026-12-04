@@ -46,12 +46,49 @@ function resolveJwtSecret(): string {
   return secret;
 }
 
+/** Inteiro positivo de uma variável de ambiente, ou o padrão. Valor inválido impede a subida. */
+function positiveInt(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${name} deve ser um número inteiro positivo (valor atual: "${raw}").`);
+  }
+  return value;
+}
+
+/**
+ * C05 (ADR 8): configuração do envio de e-mails.
+ * Sem SMTP_HOST, só em NODE_ENV=development: os e-mails são escritos no terminal
+ * (ConsoleEmailSender). Fora do desenvolvimento, o backend não sobe sem SMTP_HOST,
+ * para que nenhum e-mail (como o de redefinição de senha) se perca em silêncio.
+ */
+function resolveMail() {
+  const smtpHost = process.env.SMTP_HOST?.trim() || undefined;
+  if (!smtpHost && nodeEnv !== 'development') {
+    throw new Error(
+      `SMTP_HOST não definido (NODE_ENV=${nodeEnv}). Fora do ambiente de desenvolvimento, ` +
+        'configure o servidor de e-mail (SMTP_HOST, SMTP_PORT etc.). No docker compose, o padrão é o Mailpit.'
+    );
+  }
+  return {
+    smtpHost,
+    smtpPort: positiveInt('SMTP_PORT', 1025),
+    smtpSecure: process.env.SMTP_SECURE?.trim().toLowerCase() === 'true',
+    smtpUser: process.env.SMTP_USER?.trim() || undefined,
+    smtpPass: process.env.SMTP_PASS || undefined,
+    from: process.env.MAIL_FROM?.trim() || 'Veridit <nao-responda@veridit.local>',
+    workerIntervalMs: positiveInt('EMAIL_WORKER_INTERVAL_MS', 5000),
+  };
+}
+
 export const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   nodeEnv,
   jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   evidenceStoragePath: process.env.EVIDENCE_STORAGE_PATH || './evidence_storage',
+  mail: resolveMail(),
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),
