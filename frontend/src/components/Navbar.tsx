@@ -78,9 +78,9 @@ export const Navbar: React.FC = () => {
             </span>
 
             <button
-              onClick={() => {
-                // Saída voluntária: vai para /login sem lembrar a tela anterior
-                logout();
+              onClick={async () => {
+                // Saída voluntária: revoga o token na API (E-10) e vai para /login sem lembrar a tela anterior
+                await logout();
                 navigate(ROUTES.login, { replace: true });
               }}
               style={{

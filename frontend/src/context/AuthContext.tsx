@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { SESSION_EXPIRED_EVENT } from '../services/api';
+import { SESSION_EXPIRED_EVENT, apiRequest } from '../services/api';
 
 export interface User {
   id: string;
@@ -12,7 +12,7 @@ interface AuthContextData {
   user: User | null;
   token: string | null;
   login: (token: string, user: User) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   /** Mensagem exibida no login quando a sessão expirou; null se não houver. */
   sessionMessage: string | null;
   clearSessionMessage: () => void;
@@ -74,17 +74,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     initialSession.expired ? SESSION_EXPIRED_MESSAGE : null
   );
 
-  const logout = useCallback(() => {
+  /** Apaga a sessão só no navegador. */
+  const clearSession = useCallback(() => {
     setToken(null);
     setUser(null);
     localStorage.removeItem('@veridit:token');
     localStorage.removeItem('@veridit:user');
   }, []);
 
+  /**
+   * REQ 04 (E-10): "Sair". Pede à API para revogar o token e, em seguida, apaga a sessão
+   * local. A sessão local é apagada mesmo se a API falhar: o usuário pediu para sair.
+   */
+  const logout = useCallback(async (): Promise<void> => {
+    try {
+      await apiRequest('/identity/logout', { method: 'POST' });
+    } catch {
+      // Token já inválido ou API fora do ar: o token expira sozinho em até 15 min
+    } finally {
+      clearSession();
+    }
+  }, [clearSession]);
+
+  // Sessão já recusada pela API: não há o que revogar, só limpar o navegador
   const expireSession = useCallback(() => {
-    logout();
+    clearSession();
     setSessionMessage(SESSION_EXPIRED_MESSAGE);
-  }, [logout]);
+  }, [clearSession]);
 
   // Apaga do navegador o token vencido encontrado ao abrir o app
   useEffect(() => {
