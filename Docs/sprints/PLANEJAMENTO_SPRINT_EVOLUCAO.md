@@ -14,7 +14,7 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | REQ | Descrição | Prioridade | Situação | Componentes |
 |---|---|---|---|---|
 | 01 | Cadastrar usuário (advogado e usuário comum; empresas depois, D1) | Alta | ✅ Campos do Apêndice A atendidos | C02 |
-| 02 | Recuperar senha | **Média** | 📋 Planejado no E-12 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
+| 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23 e #25 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
 | 03 | Logar no sistema | Alta | ✅ | C03 |
 | 04 | Sair do sistema | Alta | 🟡 Só no frontend; sem revogação do token | C03 |
 | 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ | C06, C07, C09 |
@@ -84,7 +84,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
 | E-10 | Sair do sistema com revogação do token (REQ 04) | P | E-03 | C03 |
 | E-11 | Testes, documentação e demonstração | M | todos | — |
-| E-12 | Recuperar senha (REQ 02), com a base de e-mails do C05 | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
+| E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído em 04/12/2026** (PRs #22, #23 e #25; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
 ### E-01 — Modelo de dados e migrações
 
@@ -223,7 +223,7 @@ Em ordem de dependência:
 | # | Entrega | Requisitos | Componentes | Observação |
 |---|---|---|---|---|
 | R1 | Filas e captura assíncrona (Redis + BullMQ), com status em tempo real no Portal | — | C10, C11, C18, C01 | Hoje a requisição fica presa até 30 s. É pré-requisito de R2, R3, R5 e R6 |
-| R2 | E-mails por fila (Mailpit em desenvolvimento) | 07, 10, 11 (e-mail) | C05 | ADR 8: sem anexos, só link de acesso. O REQ 02 foi antecipado para o E-12, que cria a caixa de saída de e-mails e o Mailpit; o R2 reaproveita essa base para os e-mails de confirmação (07, 10, 11), de prioridade **alta** |
+| R2 | E-mails de confirmação | 07, 10, 11 (e-mail) | C05 | A base já existe: o E-12 entregou a caixa de saída de e-mails, o worker com novas tentativas e o Mailpit (D39 a D41). Falta, para cada requisito, um template novo e o pedido de envio no momento certo. ADR 8: sem anexos, só link de acesso. Prioridade **alta** |
 | R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Campos do relatório pelo Apêndice A: título, id do relatório, usuário, CPF, id do registro, início, fim, duração, imagens capturadas, site da imagem, URL navegada, nome e tamanho do arquivo. O ZIP traz os arquivos capturados, mais o manifesto (C-09) e o relatório (C16) |
 | R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06, 07 | C06, C07, C08 | Pelo Apêndice A, o pacote tem nome, quantidade, valor por crédito e benefícios; a compra pede nome, e-mail, telefone, CPF e endereço completo. O PIX "pela plataforma" exibe o QR Code ou o código. Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
 | R5 | Gravação de vídeo | 09, 10 | C11, C12 | `VideoCaptureStrategy` (princípio O) e hash por partes (ADR 7) |

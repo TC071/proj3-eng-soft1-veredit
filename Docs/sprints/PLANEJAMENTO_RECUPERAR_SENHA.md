@@ -1,11 +1,22 @@
 # Planejamento — Recuperar senha (REQ 02)
 
 > **Sistema:** Veridit · **Stack:** Node.js 20 + TypeScript, React 18 + Vite, PostgreSQL 15
-> **Sprint:** Evolução (item **E-12** de `PLANEJAMENTO_SPRINT_EVOLUCAO.md`) · **Duração sugerida:** 3 dias · **Início:** 04/12/2026 · **Fim:** ___/___
+> **Sprint:** Evolução (item **E-12** de `PLANEJAMENTO_SPRINT_EVOLUCAO.md`) · **Duração sugerida:** 3 dias · **Início:** 04/12/2026 · **Fim:** 04/12/2026
 > **Requisito:** REQ 02 — *"O sistema deve permitir que o usuário possa recuperar a senha de acesso ao sistema."* Prioridade **média** (`Docs/veridit-req.pdf`).
 > **Arquitetura:** componentes **C04** (Recuperação de Senha) e **C05** (Notificações por E-mail), **ADR 8** (e-mails assíncronos, centralizados na Identidade, sem anexos).
 
-## 1. Onde estamos
+## Situação: ✅ concluída em 04/12/2026
+
+| Entrega | PR |
+|---|---|
+| Base de e-mails do C05 (RS-00, RS-01.1, RS-02) | #23 |
+| API de recuperação de senha do C04 (RS-01.2, RS-03) | #24, levado à `master` pelo #25 (ver D52) |
+| Telas (RS-04) | #22 |
+| Decisões D39 a D52 e este registro (RS-05.3, RS-06) | PR de documentação |
+
+As decisões tomadas durante a sprint estão em `Docs/decisoes_de_implementacao.md` (D39 a D52). As seções abaixo mantêm o plano como foi feito; onde a implementação mudou o plano, há uma nota.
+
+## 1. Onde estamos (no início da sprint)
 
 | Ponto | Situação na `master` |
 |---|---|
@@ -109,13 +120,13 @@ Visão geral (estimativa: **P** até 2 h · **M** de 2 a 4 h · **G** mais de 4 
 
 | ID | Item | Subtarefas | Estimativa | PR |
 |---|---|---|---|---|
-| RS-00 | Preparação: ambiente, base de testes e Mailpit | 3 | M | PR 1 |
-| RS-01 | Migrações | 3 | P | PR 1 e PR 2 |
-| RS-02 | C05: notificações por e-mail | 7 | G | PR 1 |
-| RS-03 | C04: recuperação de senha no backend | 8 | G | PR 2 |
-| RS-04 | Frontend | 5 | M | PR 3 |
-| RS-05 | Configuração e documentação | 3 | P | PR 1, 2 e 4 |
-| RS-06 | Validação de ponta a ponta e revisão de segurança | 3 | M | PR 4 |
+| RS-00 | Preparação: ambiente, base de testes e Mailpit | 3 | M | PR 1 → **#23 ✅** |
+| RS-01 | Migrações | 3 | P | PR 1 e PR 2 → **#23, #24/#25 ✅** |
+| RS-02 | C05: notificações por e-mail | 7 | G | PR 1 → **#23 ✅** |
+| RS-03 | C04: recuperação de senha no backend | 8 | G | PR 2 → **#24/#25 ✅** |
+| RS-04 | Frontend | 5 | M | PR 3 → **#22 ✅** |
+| RS-05 | Configuração e documentação | 3 | P | PR 1, 2 e 4 → **#23, #25 e o PR de documentação ✅** |
+| RS-06 | Validação de ponta a ponta e revisão de segurança | 3 | M | PR 4 → **✅ (ver seção 9)** |
 
 Cada subtarefa diz **onde mexe** e **quando está pronta**.
 
@@ -156,6 +167,8 @@ As duas migrações ficam separadas para que o PR 1 (e-mails) não dependa do PR
 | RS-03.1 | `IUserRepository` + `findByEmailIgnoringCase` (S13) e `updatePassword(userId, hash)`, que também atualiza `updated_at` | `identity/domain/`, `PostgresUserRepository` | Compila e a consulta usa `LOWER(email)` |
 | RS-03.2 | `IResetTokenService` e `CryptoResetTokenService`: 32 bytes aleatórios em base64url e o hash SHA-256 em hexadecimal (S2, S3) | `identity/domain/`, `identity/infra/` | Testes: tokens diferentes a cada chamada, e o hash é determinístico |
 | RS-03.3 | `IPasswordResetTokenRepository` e a implementação Postgres: `create`, `countRecentByUser`, `consume` (o `UPDATE … RETURNING` do S5) e `invalidateAllForUser` | `identity/domain/`, `identity/infra/` | Dois `consume` simultâneos do mesmo token: só um devolve o usuário |
+
+> **Nota da implementação (D45):** na revisão do PR #24, `create` e `countRecentByUser` viraram um único `issue`, que conta, invalida e cria o link numa transação travada por usuário. Separados, pedidos simultâneos furavam o limite.
 | RS-03.4 | `RequestPasswordResetUseCase`: busca o usuário; se existir e estiver dentro do limite (S7), invalida os tokens antigos (S6), cria o novo com validade (S4), monta o link com `FRONTEND_URL` (S8) e coloca o e-mail na fila. Termina igual nos dois casos (S1) | `identity/usecases/` | Testes do RS-03.8 |
 | RS-03.5 | `ResetPasswordUseCase`: consome o token (S5), grava o novo hash com bcrypt, invalida os outros tokens (S6) e enfileira o aviso (S12) | `identity/usecases/` | Testes do RS-03.8 |
 | RS-03.6 | Esquemas zod: extrair o `passwordSchema` do cadastro e usá-lo também na redefinição (S11); criar `forgotPasswordSchema` e `resetPasswordSchema` | `identitySchemas.ts` | O cadastro continua com as mesmas mensagens |
@@ -248,13 +261,23 @@ PR 4  docs/rs-decisoes               RS-06 → RS-05.3                          
 
 ## 9. Critério de pronto
 
-- [ ] Fluxo completo funcionando no `docker compose`, com o e-mail chegando no Mailpit.
-- [ ] Nenhuma diferença na resposta entre e-mail cadastrado e não cadastrado.
-- [ ] Link de uso único, com validade, e só o hash no banco.
-- [ ] Limite de pedidos por e-mail e por IP funcionando.
-- [ ] E-mail enviado de forma assíncrona e com novas tentativas (ADR 8).
-- [ ] `npm test` passando, com os testes dos dois casos de uso e do worker.
-- [ ] Decisões registradas em `decisoes_de_implementacao.md`, e README e `.env.example` atualizados.
+- [x] Fluxo completo funcionando, com o e-mail chegando no Mailpit: validado no navegador (cadastro, pedido, e-mail, troca de senha, login com a nova senha, link reutilizado recusado) com o backend e o frontend locais. O `docker compose up --build` completo não foi refeito, porque o download do Chrome do build trava nesta rede.
+- [x] Nenhuma diferença na resposta entre e-mail cadastrado e não cadastrado, nem no tempo (D44).
+- [x] Link de uso único, com validade, e só o hash no banco (D43): conferido no banco e com 15 usos simultâneos do mesmo link.
+- [x] Limite de pedidos por e-mail e por IP funcionando, também com pedidos simultâneos (D45, D46).
+- [x] E-mail enviado de forma assíncrona e com novas tentativas (ADR 8): conferido com o Mailpit parado e religado.
+- [x] `npm test` passando: 48 testes, incluindo os de integração com o PostgreSQL (`TEST_POSTGRES_DB`).
+- [x] Decisões registradas em `decisoes_de_implementacao.md` (D39 a D52), e README e `.env.example` atualizados.
+
+**Revisão de segurança (RS-06.3):** uma revisão independente do PR #24 encontrou seis pontos. Quatro foram corrigidos no próprio PR (D45, D46, validade máxima do link, `FRONTEND_URL` sem `?` nem `#`), um ficou como risco aceito (D45) e um foi documentado (D49).
+
+### Pendências que ficaram registradas
+- Cabeçalho `Referrer-Policy: no-referrer` no nginx para `/redefinir-senha` (D50).
+- Apagar periodicamente os links antigos e os IPs guardados (LGPD).
+- Regra de senha em bytes, por causa do limite de 72 bytes do bcrypt (D43).
+- Normalizar o e-mail no cadastro e no login (Q-RS7, D49).
+- Login e cadastro com a mesma mensagem de falha de rede das telas novas (D51).
+- Derrubar as sessões abertas ao redefinir a senha, junto com o E-10 (D48).
 
 ## 10. Fora deste plano
 
