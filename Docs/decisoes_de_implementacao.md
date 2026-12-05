@@ -920,7 +920,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - **CPF:** a API aceita com ou sem pontuação e guarda só os dígitos (`normalizeCpf`); confere o dígito verificador antes do banco (`isValidCpf`), com a mensagem "CPF inválido: confira os dígitos.";
   - **OAB:** o cadastro aceita a UF em minúsculas e grava em maiúsculas. A tela de cadastro só aceita dígitos no número;
   - **`role` → `account_type`:** a coluna, o campo da API (`accountType`), o domínio e o token (claim `accountType`). O nome "papel" (`role`) fica só para o papel do usuário **na organização** (D63), para não confundir advogado/comum com administrador/membro;
-  - **registros:** `status` e `capture_type` só com os valores conhecidos; transições permitidas `PENDING → CAPTURING → COMPLETED | FAILED` e `FAILED → CAPTURING`; registro concluído exige arquivo, hash (64 hexadecimais minúsculos) e data; a prova concluída **não muda nem é apagada** (ADR 7). Só o título e a referência interna (`metadata.internalReference`, C-13) continuam editáveis;
+  - **registros:** `status` e `capture_type` só com os valores conhecidos; todo registro **nasce `PENDING`** (nenhuma prova é inserida pronta); transições permitidas `PENDING → CAPTURING → COMPLETED | FAILED`, `FAILED → CAPTURING` e `CAPTURING → CAPTURING` (retomar captura abandonada, D65); o `id` nunca muda; registro concluído exige arquivo, hash (64 hexadecimais minúsculos) e data; a prova concluída **não muda nem é apagada**, nem por `TRUNCATE` (ADR 7). Só o título e a referência interna (`metadata.internalReference`, C-13) continuam editáveis;
   - os erros dos triggers usam o código `23000` (`integrity_constraint_violation`).
 - **Consequência:** cada regra tem um teste de integração (`tests/integration/regrasDoBanco.pg.test.ts`), com o banco recusando o caso proibido e aceitando o permitido.
 
@@ -931,7 +931,11 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - `identidade.organizations` (`personal`, `created_by`) e `identidade.memberships` (chave `organization_id` + `user_id`, papel `ADMIN`, `RECORDER` ou `VIEWER`);
   - **todo cadastro cria uma organização pessoal**, com o nome do usuário e ele como `ADMIN`, na **mesma transação** do usuário (`saveWithPersonalOrganization`). Se o cadastro falha, nada fica para trás;
-  - regras no banco: uma organização pessoal por usuário (índice único parcial); organização pessoal só tem o criador, como `ADMIN`; **nunca uma organização sem administrador**, conferido por triggers **adiados** (no fim da transação), para permitir trocar o administrador numa transação só e para valer também com duas remoções simultâneas.
+  - regras no banco:
+    - uma organização pessoal por usuário (índice único parcial); organização pessoal só tem o criador, como `ADMIN`;
+    - `personal` e `created_by` não mudam depois de criada (senão bastaria desmarcar `personal`, adicionar alguém e marcar de novo);
+    - a organização pessoal só é apagada **junto com o usuário**, na mesma transação. Por isso a chave estrangeira de `created_by` é adiada para o fim da transação;
+    - **nunca uma organização sem administrador**, conferido por triggers **adiados** (no fim da transação), para permitir trocar o administrador numa transação só. A conferência trava a linha da organização (`FOR UPDATE`): duas transações que removem administradores diferentes ao mesmo tempo rodam uma depois da outra, e a segunda vê a remoção da primeira.
 - **Alternativa rejeitada:** criar a organização pessoal só quando o usuário fosse capturar: deixaria usuários sem organização e cada módulo teria de tratar esse caso.
 
 ## D64 — Carteira e extrato de créditos com as regras no banco; carteira criada pelo E-06
@@ -941,7 +945,8 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - `creditos.wallets` (uma por organização, saldo nunca negativo) e `creditos.ledger_entries` (extrato **imutável**, C09). O valor tem sinal: `GRANT` +, `RESERVE` −, `CONFIRM` 0, `REFUND` + igual ao reservado;
   - o **saldo é mantido pelo banco**: um trigger soma cada lançamento novo na carteira, e o saldo não pode ser alterado por fora dos lançamentos. Uma reserva sem saldo falha no próprio `INSERT`;
-  - uma reserva por registro, no máximo uma conclusão (`CONFIRM` ou `REFUND`), e só depois da reserva, na mesma carteira (ADR 3: captura que falha não consome créditos);
+  - **uma reserva por tentativa de captura**: `CONFIRM` e `REFUND` apontam a reserva que concluem (`reservation_id`), na mesma carteira e no mesmo registro, e cada reserva é concluída uma vez só. Só pode haver uma reserva **aberta** por registro, e nenhuma depois de o registro ser cobrado (`CONFIRM`, uma vez por registro). Assim, uma captura que falhou é estornada e pode ser tentada de novo com uma reserva nova (ADR 3: captura que falha não consome créditos). Uma trava por registro (`pg_advisory_xact_lock`) faz reservas e conclusões do mesmo registro rodarem uma de cada vez;
+  - **alternativa rejeitada:** uma reserva por registro para sempre (primeira versão do PR #30): a revisão mostrou que impedia cobrar a nova tentativa depois de uma falha;
   - **a carteira não é criada no cadastro**: o cadastro é do serviço de identidade, e a ADR 4 diz que cada serviço só escreve no seu esquema. O módulo de créditos (E-06) cria a carteira da organização no primeiro uso, com saldo 0. Pelo mesmo motivo, não há chave estrangeira entre esquemas.
 
 ## D65 — Registros pertencem à organização; compartilhamento; captura reserva o registro de forma atômica
@@ -951,4 +956,11 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - `evidence_records.organization_id` obrigatório e imutável. Até o E-03 (organização ativa no token), o registro vai para a **organização pessoal** de quem cria, que o módulo de registros consulta pelo adaptador `IdentityUserDirectory` (ADR 4). `user_id` continua sendo quem capturou;
   - `registros.evidence_shares`: compartilhamento com um usuário ou com a organização inteira (`shared_with_user_id` nulo). Só pode ser **revogado** (`revoked_at`), uma vez, e nunca apagado, para guardar o histórico. Sem compartilhamento ativo repetido;
-  - **bug corrigido na captura:** o caso de uso não conferia o status, então um registro já concluído podia ser capturado de novo, trocando a prova. Agora a captura pega o registro com um `UPDATE ... WHERE status IN ('PENDING', 'FAILED') RETURNING` (atômico): registro concluído responde **409** ("a prova não pode ser refeita"), e registro em captura por outro pedido também responde **409** (`RecordBusyError`). Duas capturas simultâneas do mesmo registro não rodam mais.
+  - **bug corrigido na captura:** o caso de uso não conferia o status, então um registro já concluído podia ser capturado de novo, trocando a prova. Agora a captura pega o registro com um `UPDATE ... WHERE status IN ('PENDING', 'FAILED') RETURNING` (atômico): registro concluído responde **409** ("a prova não pode ser refeita"), e registro em captura por outro pedido também responde **409** (`RecordBusyError`). Duas capturas simultâneas do mesmo registro não rodam mais;
+  - `started_at` (no claim) e `finished_at` vêm do **mesmo relógio**, o da aplicação, e o fim nunca fica antes do início. A primeira versão gravava o início com o relógio do banco e o fim com o da aplicação: uma falha rápida violava o CHECK `finished_at >= started_at` e deixava o registro preso em `CAPTURING`;
+  - **captura abandonada:** se o processo cair no meio, o registro fica `CAPTURING`. Depois de 10 minutos do início, uma nova captura pode retomá-lo (`CAPTURING → CAPTURING`);
+  - um erro inesperado na captura responde 500 com uma mensagem genérica, sem a mensagem interna do banco;
+  - as anotações (C-13) não mudam enquanto o registro está em captura, conferido no próprio `UPDATE` (a captura regravaria o título e a referência com a cópia lida ao começar). Responde 409.
+
+**Correções da revisão do PR #30:** o PR #30 foi mergeado antes de as correções da revisão subirem. Por isso elas vêm numa migration nova, `correcoes-revisao-e01`, em vez de alterar as migrations já mergeadas, que podem ter sido aplicadas por alguém. As regras descritas na D62 a D65 já incluem essas correções (marcadas como "primeira versão" onde mudaram). Quem já rodou as migrations do PR #30 só precisa rodar `npm run migrate` de novo.
+

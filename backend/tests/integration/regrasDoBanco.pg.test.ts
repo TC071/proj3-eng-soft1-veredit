@@ -87,11 +87,11 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
     await sql(`INSERT INTO identidade.memberships (organization_id, user_id, role) VALUES ($1, $2, 'ADMIN')`, [id, createdBy]);
   }
 
-  async function insertRecord(id: string, status = 'PENDING') {
+  async function insertRecord(id: string) {
     await sql(
-      `INSERT INTO registros.evidence_records (id, user_id, organization_id, target_url, status)
-       VALUES ($1, 'teste-e01-ana', 'teste-e01-org', 'https://exemplo.com', $2)`,
-      [id, status]
+      `INSERT INTO registros.evidence_records (id, user_id, organization_id, target_url)
+       VALUES ($1, 'teste-e01-ana', 'teste-e01-org', 'https://exemplo.com')`,
+      [id]
     );
   }
 
@@ -187,6 +187,38 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
       await checkDeferred();
     });
 
+    it('a organização não muda de tipo nem de criador', async () => {
+      await insertOrganization('teste-e01-org', 'teste-e01-ana');
+      await insertOrganization('teste-e01-pessoal', 'teste-e01-bia', true);
+      await expectError(`UPDATE identidade.organizations SET personal = true WHERE id = 'teste-e01-org'`, [], INTEGRITY);
+      await expectError(`UPDATE identidade.organizations SET personal = false WHERE id = 'teste-e01-pessoal'`, [], INTEGRITY);
+      await expectError(`UPDATE identidade.organizations SET created_by = 'teste-e01-ana' WHERE id = 'teste-e01-pessoal'`, [], INTEGRITY);
+      await expectError(`UPDATE identidade.organizations SET id = 'teste-e01-x' WHERE id = 'teste-e01-org'`, [], INTEGRITY);
+      await sql(`UPDATE identidade.organizations SET name = 'Novo nome' WHERE id = 'teste-e01-pessoal'`);
+    });
+
+    it('a organização pessoal só é apagada junto com o usuário', async () => {
+      await insertOrganization('teste-e01-pessoal', 'teste-e01-ana', true);
+      await checkDeferred();
+      await expectError(`DELETE FROM identidade.organizations WHERE id = 'teste-e01-pessoal'`, [], INTEGRITY);
+      await sql(`DELETE FROM identidade.users WHERE id = 'teste-e01-ana'`);
+      await sql(`DELETE FROM identidade.organizations WHERE id = 'teste-e01-pessoal'`);
+      await checkDeferred();
+    });
+
+    it('o usuário não é apagado deixando a organização pessoal para trás', async () => {
+      await insertOrganization('teste-e01-pessoal', 'teste-e01-ana', true);
+      await checkDeferred();
+      await sql(`DELETE FROM identidade.users WHERE id = 'teste-e01-ana'`);
+      await expectDeferredError('23503');
+    });
+
+    it('organização criada e apagada na mesma transação não acusa falta de administrador', async () => {
+      await insertOrganization('teste-e01-org', 'teste-e01-ana');
+      await sql(`DELETE FROM identidade.organizations WHERE id = 'teste-e01-org'`);
+      await checkDeferred();
+    });
+
     it('organização pessoal: só o criador, como ADMIN, e uma por usuário', async () => {
       await insertOrganization('teste-e01-pessoal', 'teste-e01-ana', true);
       await expectError(
@@ -219,7 +251,8 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
     });
 
     it('recusa concluir sem a prova e hash fora do formato', async () => {
-      await insertRecord('teste-e01-reg', 'CAPTURING');
+      await insertRecord('teste-e01-reg');
+      await sql(`UPDATE registros.evidence_records SET status = 'CAPTURING' WHERE id = 'teste-e01-reg'`);
       await expectError(`UPDATE registros.evidence_records SET status = 'COMPLETED' WHERE id = 'teste-e01-reg'`, [], CHECK);
       await expectError(`UPDATE registros.evidence_records SET sha256_hash = $1 WHERE id = 'teste-e01-reg'`, ['A'.repeat(64)], CHECK);
     });
@@ -241,6 +274,30 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
       await update(`title = 'Novo título'`);
       await update(`metadata = metadata || '{"internalReference": "Processo 2"}'`);
       await update(`metadata = metadata - 'internalReference'`);
+    });
+
+    it('um registro novo nasce PENDING: nenhuma prova é criada sem passar pela captura', async () => {
+      for (const status of ['CAPTURING', 'COMPLETED', 'FAILED']) {
+        await expectError(
+          `INSERT INTO registros.evidence_records (id, user_id, organization_id, target_url, status, sha256_hash, file_path, captured_at)
+           VALUES ('teste-e01-reg', 'teste-e01-ana', 'teste-e01-org', 'https://exemplo.com', $1, $2, 'x.png', now())`,
+          [status, SHA],
+          INTEGRITY
+        );
+      }
+    });
+
+    it('o identificador não muda e os registros não são apagados em massa', async () => {
+      await insertRecord('teste-e01-reg');
+      await completeRecord('teste-e01-reg');
+      await expectError(`UPDATE registros.evidence_records SET id = 'teste-e01-outro' WHERE id = 'teste-e01-reg'`, [], INTEGRITY);
+      await expectError('TRUNCATE registros.evidence_records CASCADE', [], INTEGRITY);
+    });
+
+    it('retomar uma captura abandonada: CAPTURING -> CAPTURING', async () => {
+      await insertRecord('teste-e01-reg');
+      await sql(`UPDATE registros.evidence_records SET status = 'CAPTURING', started_at = now() - interval '1 hour' WHERE id = 'teste-e01-reg'`);
+      await sql(`UPDATE registros.evidence_records SET status = 'CAPTURING', started_at = now() WHERE id = 'teste-e01-reg'`);
     });
 
     it('o registro não muda de organização nem de quem capturou', async () => {
@@ -273,17 +330,18 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
   describe('carteira e extrato de créditos (D64)', () => {
     const balance = async () =>
       (await sql(`SELECT balance FROM creditos.wallets WHERE id = 'teste-e01-cart'`)).rows[0].balance as number;
-    const entry = (id: string, type: string, amount: number, recordId: string | null) =>
-      sql(
-        `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, author_id) VALUES ($1, 'teste-e01-cart', $2, $3, $4, 'teste-e01-ana')`,
-        [id, type, amount, recordId]
-      );
-    const entryError = async (id: string, type: string, amount: number, recordId: string | null, code: string) =>
-      expectError(
-        `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, author_id) VALUES ($1, 'teste-e01-cart', $2, $3, $4, 'teste-e01-ana')`,
-        [id, type, amount, recordId],
-        code
-      );
+    const insertEntry = `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, reservation_id, author_id)
+       VALUES ($1, 'teste-e01-cart', $2, $3, $4, $5, 'teste-e01-ana')`;
+    const entry = (id: string, type: string, amount: number, recordId: string | null, reservationId: string | null = null) =>
+      sql(insertEntry, [id, type, amount, recordId, reservationId]);
+    const entryError = async (
+      id: string,
+      type: string,
+      amount: number,
+      recordId: string | null,
+      reservationId: string | null,
+      code: string
+    ) => expectError(insertEntry, [id, type, amount, recordId, reservationId], code);
 
     beforeEach(async () => {
       await sql(`INSERT INTO creditos.wallets (id, organization_id) VALUES ('teste-e01-cart', 'teste-e01-org')`);
@@ -298,25 +356,35 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
       expect(await balance()).toBe(10);
     });
 
-    it('reserva, confirma e estorna seguindo as regras', async () => {
+    it('reserva e estorna; a tentativa seguinte reserva de novo e confirma (D64, D65)', async () => {
       await entry('teste-e01-l1', 'GRANT', 10, null);
-      await entry('teste-e01-l2', 'RESERVE', -3, 'reg-1');
+      await entry('teste-e01-r1', 'RESERVE', -3, 'reg-1');
       expect(await balance()).toBe(7);
-      await entryError('teste-e01-l3', 'RESERVE', -3, 'reg-1', UNIQUE); // uma reserva por registro
-      await entryError('teste-e01-l3', 'CONFIRM', 0, 'reg-2', INTEGRITY); // sem reserva
-      await entryError('teste-e01-l3', 'REFUND', 2, 'reg-1', INTEGRITY); // estorno diferente do reservado
-      await entry('teste-e01-l3', 'REFUND', 3, 'reg-1');
+      await entryError('teste-e01-x', 'RESERVE', -3, 'reg-1', null, INTEGRITY); // já há reserva aberta
+      await entryError('teste-e01-x', 'REFUND', 2, 'reg-1', 'teste-e01-r1', INTEGRITY); // diferente do reservado
+      await entryError('teste-e01-x', 'CONFIRM', 0, 'reg-2', 'teste-e01-r1', INTEGRITY); // reserva de outro registro
+      await entryError('teste-e01-x', 'CONFIRM', 0, 'reg-1', 'teste-e01-l1', INTEGRITY); // não é uma reserva
+      await entry('teste-e01-e1', 'REFUND', 3, 'reg-1', 'teste-e01-r1');
       expect(await balance()).toBe(10);
-      await entryError('teste-e01-l4', 'CONFIRM', 0, 'reg-1', UNIQUE); // já concluído (estornado)
+      await entryError('teste-e01-x', 'CONFIRM', 0, 'reg-1', 'teste-e01-r1', UNIQUE); // reserva já concluída
+
+      // a captura falhou e é tentada de novo: reserva nova
+      await entry('teste-e01-r2', 'RESERVE', -3, 'reg-1');
+      await entry('teste-e01-c2', 'CONFIRM', 0, 'reg-1', 'teste-e01-r2');
+      expect(await balance()).toBe(7);
+      await entryError('teste-e01-x', 'RESERVE', -3, 'reg-1', null, INTEGRITY); // registro já cobrado
     });
 
-    it('recusa reserva sem saldo, sinais trocados e GRANT ligado a registro', async () => {
+    it('recusa reserva sem saldo, sinais trocados e lançamentos sem os vínculos certos', async () => {
       await entry('teste-e01-l1', 'GRANT', 2, null);
-      await entryError('teste-e01-l2', 'RESERVE', -3, 'reg-1', CHECK);
-      await entryError('teste-e01-l2', 'RESERVE', 3, 'reg-1', CHECK);
-      await entryError('teste-e01-l2', 'GRANT', -1, null, CHECK);
-      await entryError('teste-e01-l2', 'GRANT', 1, 'reg-1', CHECK);
-      await entryError('teste-e01-l2', 'RESERVE', -1, null, CHECK);
+      await entryError('teste-e01-x', 'RESERVE', -3, 'reg-1', null, CHECK); // saldo ficaria negativo
+      await entryError('teste-e01-x', 'RESERVE', 3, 'reg-1', null, CHECK);
+      await entryError('teste-e01-x', 'GRANT', -1, null, null, CHECK);
+      await entryError('teste-e01-x', 'GRANT', 1, 'reg-1', null, CHECK);
+      await entryError('teste-e01-x', 'RESERVE', -1, null, null, CHECK);
+      await entryError('teste-e01-x', 'CONFIRM', 0, 'reg-1', null, INTEGRITY); // conclusão sem a reserva (o trigger recusa antes do CHECK)
+      await entry('teste-e01-r1', 'RESERVE', -1, 'reg-1');
+      await entryError('teste-e01-x', 'RESERVE', -1, 'reg-2', 'teste-e01-r1', CHECK); // reserva não aponta reserva
     });
 
     it('lançamentos não mudam nem são apagados', async () => {
@@ -352,8 +420,16 @@ describe.skipIf(!database)('cadastro e captura com organização (integração, 
 
   async function cleanup() {
     await pool.query('DELETE FROM registros.evidence_records WHERE id = $1', [recordId]);
-    await pool.query('DELETE FROM identidade.organizations WHERE created_by = $1', [userId]);
-    await pool.query('DELETE FROM identidade.users WHERE id = $1', [userId]);
+    // A organização pessoal só sai junto com o usuário, na mesma transação (D63)
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM identidade.users WHERE id = ANY($1)', [[userId, 'teste-e01-cadastro-2']]);
+      await client.query('DELETE FROM identidade.organizations WHERE created_by = ANY($1)', [[userId, 'teste-e01-cadastro-2']]);
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
   }
 
   it('o cadastro cria o usuário, a organização pessoal e o usuário como ADMIN, numa transação', async () => {
@@ -380,21 +456,21 @@ describe.skipIf(!database)('cadastro e captura com organização (integração, 
     expect(membership.rows).toEqual([{ role: 'ADMIN' }]);
   });
 
-  it('o cadastro que falha não deixa a organização para trás', async () => {
+  it('o cadastro que falha no meio não deixa o usuário para trás', async () => {
     const users = new PostgresUserRepository(pool);
-    const duplicate = new User({
+    const other = new User({
       id: 'teste-e01-cadastro-2',
-      name: 'Duplicado',
-      email: 'teste.e01.cadastro@exemplo.com', // e-mail já usado
+      name: 'Segundo',
+      email: 'teste.e01.cadastro2@exemplo.com',
       passwordHash: 'x',
       accountType: 'common',
       cpf: '10002375753',
     });
+    // o usuário entra; a organização falha (id já usado pela organização do teste anterior)
     await expect(
-      users.saveWithPersonalOrganization(duplicate, { id: 'teste-e01-org-2', name: 'Duplicado', personal: true, createdBy: duplicate.id })
+      users.saveWithPersonalOrganization(other, { id: 'teste-e01-org-pessoal', name: 'Segundo', personal: true, createdBy: other.id })
     ).rejects.toThrow();
-    const orgs = await pool.query(`SELECT 1 FROM identidade.organizations WHERE id = 'teste-e01-org-2'`);
-    expect(orgs.rowCount).toBe(0);
+    expect(await users.findById(other.id)).toBeNull();
   });
 
   it('a captura só pega um registro PENDING ou FAILED, e uma vez só (D65)', async () => {
@@ -412,10 +488,30 @@ describe.skipIf(!database)('cadastro e captura com organização (integração, 
     );
     expect((await records.findById(recordId))?.organizationId).toBe('teste-e01-org-pessoal');
 
-    const [first, second] = await Promise.all([records.claimForCapture(recordId), records.claimForCapture(recordId)]);
+    const now = new Date();
+    const abandonedBefore = new Date(now.getTime() - 10 * 60 * 1000);
+    const [first, second] = await Promise.all([
+      records.claimForCapture(recordId, now, abandonedBefore),
+      records.claimForCapture(recordId, now, abandonedBefore),
+    ]);
     const claimed = [first, second].filter(Boolean);
     expect(claimed).toHaveLength(1);
     expect(claimed[0]?.status).toBe('CAPTURING');
     expect(claimed[0]?.startedAt).toBeInstanceOf(Date);
+  });
+
+  it('uma captura abandonada (iniciada antes do limite) pode ser retomada (D65)', async () => {
+    const records = new PostgresRecordRepository(pool);
+    const now = new Date();
+    // em captura agora: só seria retomada se tivesse começado antes de "daqui a 1 minuto"
+    expect(await records.claimForCapture(recordId, now, new Date(now.getTime() - 60_000))).toBeNull();
+    const retaken = await records.claimForCapture(recordId, new Date(now.getTime() + 1000), new Date(now.getTime() + 60_000));
+    expect(retaken?.status).toBe('CAPTURING');
+  });
+
+  it('as anotações não mudam durante a captura (a captura as regravaria)', async () => {
+    const records = new PostgresRecordRepository(pool);
+    expect(await records.updateAnnotations(recordId, { title: 'Durante a captura' })).toBe(false);
+    expect((await records.findById(recordId))?.title).toBe('Captura');
   });
 });

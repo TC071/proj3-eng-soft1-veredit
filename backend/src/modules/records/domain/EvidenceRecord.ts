@@ -69,13 +69,6 @@ export class EvidenceRecord {
     this.updatedAt = props.updatedAt || new Date();
   }
 
-  public markAsCapturing(): void {
-    this.status = 'CAPTURING';
-    this.startedAt = new Date();
-    this.finishedAt = undefined;
-    this.updatedAt = this.startedAt;
-  }
-
   public markAsCompleted(
     filePath: string,
     sha256Hash: string,
@@ -89,14 +82,19 @@ export class EvidenceRecord {
     this.serverIp = serverIp;
     this.capturedAt = capturedAt;
     this.httpHeaders = httpHeaders;
-    this.updatedAt = new Date();
-    this.finishedAt = this.updatedAt;
+    this.finish();
   }
 
   public markAsFailed(): void {
     this.status = 'FAILED';
-    this.updatedAt = new Date();
-    this.finishedAt = this.updatedAt;
+    this.finish();
+  }
+
+  /** Fim da captura, nunca antes do início (o banco confere: finished_at >= started_at). */
+  private finish(): void {
+    const now = new Date();
+    this.updatedAt = now;
+    this.finishedAt = this.startedAt && this.startedAt > now ? this.startedAt : now;
   }
 }
 

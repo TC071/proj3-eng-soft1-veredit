@@ -17,6 +17,12 @@ import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 
+/**
+ * Uma captura em andamento há mais que isto foi abandonada (o processo caiu no meio dela)
+ * e pode ser retomada. Bem acima do tempo máximo de uma captura.
+ */
+const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
+
 export interface CaptureEvidenceDTO {
   recordId: string;
   userId: string;
@@ -49,7 +55,12 @@ export class CaptureEvidenceUseCase {
 
     // D65: passa para CAPTURING (e registra started_at) num UPDATE atômico. Se outro pedido
     // pegou o registro antes, ou se ele foi concluído nesse meio-tempo, esta captura não roda.
-    const record = await this.recordRepository.claimForCapture(found.id);
+    const now = new Date();
+    const record = await this.recordRepository.claimForCapture(
+      found.id,
+      now,
+      new Date(now.getTime() - ABANDONED_CAPTURE_MS)
+    );
     if (!record) {
       const current = await this.recordRepository.findById(found.id);
       if (current?.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
