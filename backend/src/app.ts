@@ -8,6 +8,14 @@ import { BcryptPasswordHasher } from './modules/identity/infra/BcryptPasswordHas
 import { JwtTokenService } from './modules/identity/infra/JwtTokenService';
 import { PostgresUserRepository } from './modules/identity/infra/PostgresUserRepository';
 import { PostgresOrganizationRepository } from './modules/identity/infra/PostgresOrganizationRepository';
+import { OrganizationsController } from './modules/identity/infra/OrganizationsController';
+import { createOrganizationsRoutes } from './modules/identity/infra/organizationsRoutes';
+import { CreateOrganizationUseCase } from './modules/identity/usecases/CreateOrganizationUseCase';
+import { ListMyOrganizationsUseCase } from './modules/identity/usecases/ListMyOrganizationsUseCase';
+import { ListMembersUseCase } from './modules/identity/usecases/ListMembersUseCase';
+import { AddMemberUseCase } from './modules/identity/usecases/AddMemberUseCase';
+import { ChangeMemberRoleUseCase } from './modules/identity/usecases/ChangeMemberRoleUseCase';
+import { RemoveMemberUseCase } from './modules/identity/usecases/RemoveMemberUseCase';
 import { RegisterUserUseCase } from './modules/identity/usecases/RegisterUserUseCase';
 import { LoginUseCase } from './modules/identity/usecases/LoginUseCase';
 import { RequestPasswordResetUseCase } from './modules/identity/usecases/RequestPasswordResetUseCase';
@@ -93,6 +101,18 @@ export function createApp() {
     new LogoutUseCase(revocationList)
   );
 
+  // E-02 (N1): organizações e membros. Montado antes de /api/identity para não passar pelas rotas de lá
+  const organizationRepository = new PostgresOrganizationRepository(pool);
+  const organizationsController = new OrganizationsController(
+    new CreateOrganizationUseCase(organizationRepository),
+    new ListMyOrganizationsUseCase(organizationRepository),
+    new ListMembersUseCase(organizationRepository),
+    new AddMemberUseCase(organizationRepository, userRepository),
+    new ChangeMemberRoleUseCase(organizationRepository),
+    new RemoveMemberUseCase(organizationRepository)
+  );
+  app.use('/api/identity/organizations', createOrganizationsRoutes(organizationsController, auth));
+
   app.use('/api/identity', createIdentityRoutes(identityController, auth));
 
   // ==========================================
@@ -105,7 +125,7 @@ export function createApp() {
   const recordRepository = new PostgresRecordRepository(pool);
 
   // ADR 4: registros consulta identidade só por este adaptador
-  const userDirectory = new IdentityUserDirectory(userRepository, new PostgresOrganizationRepository(pool));
+  const userDirectory = new IdentityUserDirectory(userRepository, organizationRepository);
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, userDirectory);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,

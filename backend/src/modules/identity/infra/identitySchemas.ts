@@ -102,3 +102,35 @@ export const resetPasswordSchema = z.object({
     .max(200, 'O link de redefinição é inválido.'),
   password: passwordSchema,
 });
+
+// ---------------------------------------------------------------
+// E-02: organizações e membros
+// ---------------------------------------------------------------
+
+const organizationRoleSchema = z.enum(['ADMIN', 'RECORDER', 'VIEWER'], {
+  errorMap: () => ({ message: 'Informe o papel: "ADMIN" (administrador), "RECORDER" (registrador) ou "VIEWER" (consulta).' }),
+});
+
+export const createOrganizationSchema = z
+  .object({
+    name: z
+      .string({ required_error: 'Informe o nome da organização.', invalid_type_error: 'O nome deve ser um texto.' })
+      .trim()
+      .min(1, 'Informe o nome da organização.')
+      .max(255, 'O nome da organização deve ter no máximo 255 caracteres.'),
+  })
+  .strict();
+
+/** D67: o papel padrão de quem entra é registrador. */
+export const addMemberSchema = z
+  .object({
+    email: emailSchema,
+    role: organizationRoleSchema.default('RECORDER'),
+  })
+  .strict();
+
+export const changeMemberRoleSchema = z
+  .object({
+    role: organizationRoleSchema,
+  })
+  .strict();
