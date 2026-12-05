@@ -69,7 +69,8 @@ export class RecordsController {
         : err instanceof CaptureFailedError ? 422
         : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError ? 409
         : 500;
-      res.status(status).json({ error: err.message });
+      // Erro inesperado (do banco, por exemplo): a mensagem interna não vai para o usuário
+      res.status(status).json({ error: status === 500 ? 'Erro ao capturar o registro.' : err.message });
     }
   };
 

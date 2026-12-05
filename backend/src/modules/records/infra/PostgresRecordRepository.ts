@@ -32,14 +32,16 @@ export class PostgresRecordRepository implements IRecordRepository {
     );
   }
 
-  public async claimForCapture(id: string): Promise<EvidenceRecord | null> {
-    // Um UPDATE só: entre conferir o status e mudá-lo não cabe outro pedido (D65)
+  public async claimForCapture(id: string, startedAt: Date, abandonedBefore: Date): Promise<EvidenceRecord | null> {
+    // Um UPDATE só: entre conferir o status e mudá-lo não cabe outro pedido (D65).
+    // started_at vem da aplicação, o mesmo relógio do finished_at (CHECK finished_at >= started_at).
     const res = await this.pool.query(
       `UPDATE registros.evidence_records
-          SET status = 'CAPTURING', started_at = NOW(), finished_at = NULL
-        WHERE id = $1 AND status IN ('PENDING', 'FAILED')
+          SET status = 'CAPTURING', started_at = $2, finished_at = NULL
+        WHERE id = $1
+          AND (status IN ('PENDING', 'FAILED') OR (status = 'CAPTURING' AND started_at < $3))
         RETURNING id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id`,
-      [id]
+      [id, startedAt, abandonedBefore]
     );
     return res.rows.length === 0 ? null : this.mapToDomain(res.rows[0]);
   }
@@ -104,8 +106,8 @@ export class PostgresRecordRepository implements IRecordRepository {
   public async updateAnnotations(
     recordId: string,
     annotations: { title?: string; internalReference?: string }
-  ): Promise<void> {
-    await this.pool.query(
+  ): Promise<boolean> {
+    const res = await this.pool.query(
       `UPDATE registros.evidence_records SET
         title = $2,
         metadata = NULLIF(
@@ -116,9 +118,10 @@ export class PostgresRecordRepository implements IRecordRepository {
           '{}'::jsonb
         ),
         updated_at = NOW()
-      WHERE id = $1`,
+      WHERE id = $1 AND status <> 'CAPTURING'`,
       [recordId, annotations.title || null, annotations.internalReference || null]
     );
+    return res.rowCount === 1;
   }
 
   private mapToDomain(row: any): EvidenceRecord {

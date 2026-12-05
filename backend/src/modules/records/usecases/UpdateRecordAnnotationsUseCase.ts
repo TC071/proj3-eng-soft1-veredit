@@ -47,7 +47,10 @@ export class UpdateRecordAnnotationsUseCase {
       ? normalizeInternalReference(dto.internalReference)
       : record.internalReference;
 
-    await this.recordRepository.updateAnnotations(record.id, { title, internalReference });
+    // A conferência acima responde rápido; esta, no próprio UPDATE, vale se a captura começou agora
+    if (!(await this.recordRepository.updateAnnotations(record.id, { title, internalReference }))) {
+      throw new RecordBusyError();
+    }
 
     const updated = await this.recordRepository.findById(record.id);
     if (!updated) {
