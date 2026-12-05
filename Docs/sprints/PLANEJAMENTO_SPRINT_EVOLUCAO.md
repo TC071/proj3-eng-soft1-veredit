@@ -74,7 +74,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | ID | Item | Estimativa | Depende de | Referência |
 |---|---|---|---|---|
 | E-01 | ✅ Modelo de dados e migrações. **Concluído em 04/12/2026**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
-| E-02 | Organizações, membros e papéis | M | E-01 | N1 |
+| E-02 | ✅ Organizações, membros e papéis. **Concluído em 05/12/2026**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
 | E-03 | JWT com organização ativa e papel | M | E-02 | ADR 2 |
 | E-04 | Autorização por papel e operação | M | E-03 | ADR 5 |
 | E-05 | Isolamento lógico dos registros | M | E-04 | N3, ADR 4 |

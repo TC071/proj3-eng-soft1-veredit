@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMemberSchema,
+  changeMemberRoleSchema,
+  createOrganizationSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -115,5 +118,25 @@ describe('resetPasswordSchema', () => {
   it('exige o token', () => {
     const resultado = resetPasswordSchema.safeParse({ token: '  ', password: 'senha-segura' });
     expect(resultado.error?.issues[0].message).toBe('O link de redefinição está incompleto.');
+  });
+});
+
+describe('esquemas de organizações e membros (E-02)', () => {
+  it('nome da organização: obrigatório, sem espaços nas pontas, até 255 caracteres', () => {
+    expect(createOrganizationSchema.parse({ name: '  Escritório  ' })).toEqual({ name: 'Escritório' });
+    expect(createOrganizationSchema.safeParse({ name: '   ' }).success).toBe(false);
+    expect(createOrganizationSchema.safeParse({ name: 'a'.repeat(256) }).success).toBe(false);
+  });
+
+  it('adicionar membro: e-mail válido e papel registrador por padrão (D67)', () => {
+    expect(addMemberSchema.parse({ email: ' bia@exemplo.com ' })).toEqual({ email: 'bia@exemplo.com', role: 'RECORDER' });
+    expect(addMemberSchema.safeParse({ email: 'bia' }).success).toBe(false);
+    expect(addMemberSchema.safeParse({ email: 'bia@exemplo.com', role: 'OWNER' }).success).toBe(false);
+  });
+
+  it('mudar papel: só os três papéis, e nenhum campo a mais', () => {
+    expect(changeMemberRoleSchema.parse({ role: 'VIEWER' })).toEqual({ role: 'VIEWER' });
+    expect(changeMemberRoleSchema.safeParse({}).success).toBe(false);
+    expect(changeMemberRoleSchema.safeParse({ role: 'ADMIN', userId: 'x' }).success).toBe(false);
   });
 });

@@ -964,3 +964,50 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 **Correções da revisão do PR #30:** o PR #30 foi mergeado antes de as correções da revisão subirem. Por isso elas vêm numa migration nova, `correcoes-revisao-e01`, em vez de alterar as migrations já mergeadas, que podem ter sido aplicadas por alguém. As regras descritas na D62 a D65 já incluem essas correções (marcadas como "primeira versão" onde mudaram). Quem já rodou as migrations do PR #30 só precisa rodar `npm run migrate` de novo.
 
+## D66 — Gestão de organizações: papel conferido no banco a cada pedido; 404 para quem não é membro
+
+**Status:** implementada (E-02).
+
+- **Contexto:** o token ainda não tem organização (isso vem no E-03), e as rotas de membros recebem a organização na URL.
+- **Decisão:**
+  - as rotas de organizações e membros (`/api/identity/organizations`) conferem o papel de quem chama **no banco, a cada pedido** (`memberships`, por chave primária). Um papel rebaixado ou um membro removido vale já no pedido seguinte, sem esperar o token vencer;
+  - organização inexistente, ou de que o usuário não é membro, responde **404** com a mesma mensagem: não revela que a organização existe (mesmo padrão dos registros, D02);
+  - um membro que não é administrador recebe **403** ao gerenciar membros;
+  - ids fora do formato UUID respondem 404 sem ir ao banco.
+- **Para o E-03 e o E-04:** as operações comuns (capturar, consultar) podem usar o papel do token, mas **gerenciar membros continua conferindo no banco**.
+
+## D67 — Adicionar membro por e-mail de uma conta já cadastrada
+
+**Status:** implementada (E-02).
+
+- **Decisão:**
+  - o administrador adiciona uma conta **já cadastrada**, pelo e-mail (sem diferenciar maiúsculas, D58), escolhendo o papel. O padrão é registrador (`RECORDER`);
+  - e-mail sem conta responde **404** "Nenhuma conta com este e-mail". Isso revela se o e-mail tem conta, mas só para um administrador logado. Para limitar varreduras: no máximo **30 adições por usuário a cada 15 minutos** (contadas pelo usuário do token, não pelo IP), com 429;
+  - quem já é membro responde 409. Dois pedidos simultâneos para a mesma pessoa param na chave da tabela e recebem o mesmo 409.
+- **Alternativa rejeitada:** convite por e-mail, com a mesma resposta havendo conta ou não. Exige tabela de convites, e-mail e telas novas. Fica para uma versão futura.
+
+## D68 — A organização pessoal não é gerenciada
+
+**Status:** implementada (E-02). Completa a D63.
+
+- **Decisão:** a organização pessoal não recebe membros, não muda papéis e não se sai dela. A aplicação responde **409** "A organização pessoal é só sua. Crie uma organização para trabalhar em equipe." antes de chegar ao banco (que também recusa, D63).
+
+## D69 — Nunca sem administrador: mensagem clara e pedidos simultâneos
+
+**Status:** implementada (E-02). Usa a regra do banco da D63.
+
+- **Decisão:**
+  - o último administrador não se rebaixa, não sai e não é removido: **409** "A organização precisa de pelo menos um administrador. Promova outro membro antes.";
+  - o caso de uso confere antes (contando os administradores), para dar a mensagem. Para dois pedidos simultâneos (dois administradores se rebaixando ao mesmo tempo), vale a conferência do banco: o repositório roda a alteração numa transação explícita, o trigger adiado roda no `COMMIT`, e o erro dele (identificado pela função `ensure_organization_has_admin`) vira a mesma mensagem;
+  - **sair da organização:** qualquer membro remove a si mesmo (`DELETE .../members/{próprio id}`), com qualquer papel, exceto o último administrador. Remover outra pessoa exige ser administrador.
+- **Consequência:** testes de integração com pedidos simultâneos provam que um passa e o outro recebe o 409, e que sempre sobra um administrador.
+
+## D70 — Quem vê os membros; o que acontece com quem sai
+
+**Status:** implementada (E-02).
+
+- **Decisão:**
+  - **qualquer membro** vê a lista de membros (nome, e-mail, papel e desde quando), para saber com quem compartilhar (E-08). Sem CPF nem OAB;
+  - os registros de quem sai **ficam na organização** (ela é a dona, D65), e `user_id` continua mostrando quem capturou. A partir do E-05, quem saiu perde o acesso;
+  - apagar e renomear organização ficam fora do E-02: apagar envolve registros permanentes e créditos.
+- **Alerta para o E-03 e o E-04:** se o papel das operações comuns vier só do token, um membro removido ou rebaixado mantém o acesso até o token vencer (15 minutos). Proposta para lá: a remoção e a troca de papel invalidam os tokens daquela organização, como a D57 faz com a troca de senha.
