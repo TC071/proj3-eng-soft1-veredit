@@ -9,6 +9,7 @@ import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRe
 import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { IUserRepository } from '../../src/modules/identity/domain/IUserRepository';
 import { User } from '../../src/modules/identity/domain/User';
+import { Organization } from '../../src/modules/identity/domain/Organization';
 
 /** Usuários em memória. */
 export class InMemoryUserRepository implements IUserRepository {
@@ -16,7 +17,11 @@ export class InMemoryUserRepository implements IUserRepository {
 
   async findByCpf(cpf: string) { return this.users.find((u) => u.cpf === cpf) ?? null; }
   async findById(id: string) { return this.users.find((u) => u.id === id) ?? null; }
-  async save(user: User) { this.users.push(user); }
+  organizations: Organization[] = [];
+  async saveWithPersonalOrganization(user: User, organization: Organization) {
+    this.users.push(user);
+    this.organizations.push(organization);
+  }
   async findByEmailIgnoringCase(email: string) {
     const matches = this.users.filter((u) => u.email.toLowerCase() === email.toLowerCase());
     return matches.find((u) => u.email === email) ?? matches[0] ?? null;
@@ -90,8 +95,8 @@ export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0
     name: 'Maria Souza',
     email: 'Maria@Exemplo.com.br',
     passwordHash: 'hashed:senha-antiga',
-    role: 'common',
-    cpf: '123.456.789-09',
+    accountType: 'common',
+    cpf: '52998224725',
     ...overrides,
   });
 }

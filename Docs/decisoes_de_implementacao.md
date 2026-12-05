@@ -899,3 +899,56 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - vale para todas as rotas, porque o SPA não depende do Referer em lugar nenhum.
 - **Alternativa rejeitada:** o cabeçalho só em `/redefinir-senha`: o SPA troca de rota no navegador, então a primeira página carregada pode ser outra.
 
+## D61 — E-01 sem migração de dados: o banco de desenvolvimento é recriado
+
+**Status:** implementada (E-01).
+
+- **Contexto:** o plano da sprint previa migrar os usuários e registros atuais para organizações pessoais. Não há usuários reais: só contas de teste.
+- **Decisão:**
+  - as migrations do E-01 **recusam** um banco que já tenha usuários ou registros, com uma mensagem que manda recriar o banco;
+  - para aplicar: `DROP DATABASE veridit WITH (FORCE)`, `CREATE DATABASE veridit` e `npm run migrate`. Os bancos de teste também são recriados;
+  - sem migração de dados, as colunas novas nascem `NOT NULL` direto, sem fase intermediária com valores nulos.
+- **Consequência:** quem já tinha o banco de desenvolvimento perde as contas e registros de teste e se cadastra de novo. Tokens antigos são recusados (não têm `accountType`), então quem estava logado entra de novo.
+
+## D62 — Regras de integridade no próprio banco; CPF só com dígitos; `role` vira `account_type`
+
+**Status:** implementada (E-01).
+
+- **Contexto:** as regras só existiam na aplicação. Um bug ou um `INSERT` manual podia gravar um advogado sem OAB, um CPF inválido ou alterar uma prova concluída. O CPF era guardado como digitado, então `123.456.789-09` e `12345678909` passavam como CPFs diferentes no `UNIQUE`.
+- **Decisão:** a aplicação continua validando, para responder com mensagens claras; o banco passa a ser a última barreira:
+  - **usuários:** `account_type` só `lawyer` ou `common`, sem valor padrão; advogado exige OAB; OAB no formato `NÚMERO/UF` (`^[0-9]{1,6}/[A-Z]{2}$`); CPF com 11 dígitos e dígito verificador conferido pela função `identidade.cpf_valido`; e-mail em minúsculas e sem espaços (completa a D58); nome não vazio; `updated_at` mantido por trigger;
+  - **CPF:** a API aceita com ou sem pontuação e guarda só os dígitos (`normalizeCpf`); confere o dígito verificador antes do banco (`isValidCpf`), com a mensagem "CPF inválido: confira os dígitos.";
+  - **OAB:** o cadastro aceita a UF em minúsculas e grava em maiúsculas. A tela de cadastro só aceita dígitos no número;
+  - **`role` → `account_type`:** a coluna, o campo da API (`accountType`), o domínio e o token (claim `accountType`). O nome "papel" (`role`) fica só para o papel do usuário **na organização** (D63), para não confundir advogado/comum com administrador/membro;
+  - **registros:** `status` e `capture_type` só com os valores conhecidos; transições permitidas `PENDING → CAPTURING → COMPLETED | FAILED` e `FAILED → CAPTURING`; registro concluído exige arquivo, hash (64 hexadecimais minúsculos) e data; a prova concluída **não muda nem é apagada** (ADR 7). Só o título e a referência interna (`metadata.internalReference`, C-13) continuam editáveis;
+  - os erros dos triggers usam o código `23000` (`integrity_constraint_violation`).
+- **Consequência:** cada regra tem um teste de integração (`tests/integration/regrasDoBanco.pg.test.ts`), com o banco recusando o caso proibido e aceitando o permitido.
+
+## D63 — Organizações e membros; organização pessoal criada no cadastro
+
+**Status:** implementada (E-01). Base do E-02 (N1).
+
+- **Decisão:**
+  - `identidade.organizations` (`personal`, `created_by`) e `identidade.memberships` (chave `organization_id` + `user_id`, papel `ADMIN`, `RECORDER` ou `VIEWER`);
+  - **todo cadastro cria uma organização pessoal**, com o nome do usuário e ele como `ADMIN`, na **mesma transação** do usuário (`saveWithPersonalOrganization`). Se o cadastro falha, nada fica para trás;
+  - regras no banco: uma organização pessoal por usuário (índice único parcial); organização pessoal só tem o criador, como `ADMIN`; **nunca uma organização sem administrador**, conferido por triggers **adiados** (no fim da transação), para permitir trocar o administrador numa transação só e para valer também com duas remoções simultâneas.
+- **Alternativa rejeitada:** criar a organização pessoal só quando o usuário fosse capturar: deixaria usuários sem organização e cada módulo teria de tratar esse caso.
+
+## D64 — Carteira e extrato de créditos com as regras no banco; carteira criada pelo E-06
+
+**Status:** tabelas implementadas (E-01); uso no E-06.
+
+- **Decisão:**
+  - `creditos.wallets` (uma por organização, saldo nunca negativo) e `creditos.ledger_entries` (extrato **imutável**, C09). O valor tem sinal: `GRANT` +, `RESERVE` −, `CONFIRM` 0, `REFUND` + igual ao reservado;
+  - o **saldo é mantido pelo banco**: um trigger soma cada lançamento novo na carteira, e o saldo não pode ser alterado por fora dos lançamentos. Uma reserva sem saldo falha no próprio `INSERT`;
+  - uma reserva por registro, no máximo uma conclusão (`CONFIRM` ou `REFUND`), e só depois da reserva, na mesma carteira (ADR 3: captura que falha não consome créditos);
+  - **a carteira não é criada no cadastro**: o cadastro é do serviço de identidade, e a ADR 4 diz que cada serviço só escreve no seu esquema. O módulo de créditos (E-06) cria a carteira da organização no primeiro uso, com saldo 0. Pelo mesmo motivo, não há chave estrangeira entre esquemas.
+
+## D65 — Registros pertencem à organização; compartilhamento; captura reserva o registro de forma atômica
+
+**Status:** implementada (E-01). Base do E-05 e do E-08 (N2, N3).
+
+- **Decisão:**
+  - `evidence_records.organization_id` obrigatório e imutável. Até o E-03 (organização ativa no token), o registro vai para a **organização pessoal** de quem cria, que o módulo de registros consulta pelo adaptador `IdentityUserDirectory` (ADR 4). `user_id` continua sendo quem capturou;
+  - `registros.evidence_shares`: compartilhamento com um usuário ou com a organização inteira (`shared_with_user_id` nulo). Só pode ser **revogado** (`revoked_at`), uma vez, e nunca apagado, para guardar o histórico. Sem compartilhamento ativo repetido;
+  - **bug corrigido na captura:** o caso de uso não conferia o status, então um registro já concluído podia ser capturado de novo, trocando a prova. Agora a captura pega o registro com um `UPDATE ... WHERE status IN ('PENDING', 'FAILED') RETURNING` (atômico): registro concluído responde **409** ("a prova não pode ser refeita"), e registro em captura por outro pedido também responde **409** (`RecordBusyError`). Duas capturas simultâneas do mesmo registro não rodam mais.

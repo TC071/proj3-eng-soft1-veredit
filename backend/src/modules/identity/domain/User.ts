@@ -1,11 +1,12 @@
-export type UserRole = 'lawyer' | 'common';
+/** Tipo de conta (REQ 01): advogado ou usuário comum. Não confundir com o papel na organização. */
+export type AccountType = 'lawyer' | 'common';
 
 export interface UserProps {
   id: string;
   name: string;
   email: string;
   passwordHash: string;
-  role: UserRole;
+  accountType: AccountType;
   cpf: string;
   oab?: string;
   /** D57: sobe a cada redefinição de senha; tokens com outra versão deixam de valer */
@@ -19,7 +20,7 @@ export class User {
   public readonly name: string;
   public readonly email: string;
   public readonly passwordHash: string;
-  public readonly role: UserRole;
+  public readonly accountType: AccountType;
   public readonly cpf: string;
   public readonly oab?: string;
   public readonly sessionVersion: number;
@@ -31,7 +32,7 @@ export class User {
     this.name = props.name;
     this.email = props.email;
     this.passwordHash = props.passwordHash;
-    this.role = props.role;
+    this.accountType = props.accountType;
     this.cpf = props.cpf;
     this.oab = props.oab;
     this.sessionVersion = props.sessionVersion ?? 0;

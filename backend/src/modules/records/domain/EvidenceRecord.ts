@@ -3,7 +3,10 @@ export type CaptureType = 'SCREENSHOT' | 'VIDEO';
 
 export interface EvidenceRecordProps {
   id: string;
+  /** Quem capturou: o "usuário responsável pelo registro" (Apêndice A, REQ 13). */
   userId: string;
+  /** Organização dona do registro (D65). Nunca muda. */
+  organizationId: string;
   targetUrl: string;
   status: RecordStatus;
   captureType: CaptureType;
@@ -28,6 +31,7 @@ export interface EvidenceRecordProps {
 export class EvidenceRecord {
   public readonly id: string;
   public readonly userId: string;
+  public readonly organizationId: string;
   public readonly targetUrl: string;
   public status: RecordStatus;
   public readonly captureType: CaptureType;
@@ -47,6 +51,7 @@ export class EvidenceRecord {
   constructor(props: EvidenceRecordProps) {
     this.id = props.id;
     this.userId = props.userId;
+    this.organizationId = props.organizationId;
     this.targetUrl = props.targetUrl;
     this.status = props.status;
     this.captureType = props.captureType;

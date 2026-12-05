@@ -24,8 +24,8 @@ describe.skipIf(!database)('e-mail único e retenção no PostgreSQL (integraç�
     });
     await pool.query("DELETE FROM identidade.users WHERE id IN ($1, 'teste-pendencias-duplicado')", [userId]);
     await pool.query(
-      `INSERT INTO identidade.users (id, name, email, password_hash, role, cpf)
-       VALUES ($1, 'Teste de Pendências', $2, 'x', 'common', '000.000.000-01')`,
+      `INSERT INTO identidade.users (id, name, email, password_hash, account_type, cpf)
+       VALUES ($1, 'Teste de Pendências', $2, 'x', 'common', '11144477735')`,
       [userId, email]
     );
   });
@@ -40,23 +40,31 @@ describe.skipIf(!database)('e-mail único e retenção no PostgreSQL (integraç�
     const users = new PostgresUserRepository(pool);
     expect((await users.findByEmailIgnoringCase('Integracao.PENDENCIAS@exemplo.com'))?.id).toBe(userId);
 
-    const error = await pool
-      .query(
-        `INSERT INTO identidade.users (id, name, email, password_hash, role, cpf)
-         VALUES ('teste-pendencias-duplicado', 'Duplicado', $1, 'x', 'common', '000.000.000-02')`,
-        ['INTEGRACAO.pendencias@exemplo.com']
-      )
-      .catch((err) => err);
-    expect(error).toBeInstanceOf(DatabaseError);
-    expect(error.code).toBe('23505');
+    // D62: o banco só guarda e-mail em minúsculas (CHECK); com outra caixa, nem chega ao índice único
+    const insert = (email: string) =>
+      pool
+        .query(
+          `INSERT INTO identidade.users (id, name, email, password_hash, account_type, cpf)
+           VALUES ('teste-pendencias-duplicado', 'Duplicado', $1, 'x', 'common', '12345678909')`,
+          [email]
+        )
+        .catch((err) => err);
+
+    const mixedCase = await insert('INTEGRACAO.pendencias@exemplo.com');
+    expect(mixedCase).toBeInstanceOf(DatabaseError);
+    expect(mixedCase.code).toBe('23514');
+
+    const duplicate = await insert(email);
+    expect(duplicate).toBeInstanceOf(DatabaseError);
+    expect(duplicate.code).toBe('23505');
   });
 
   it('retenção: apaga links e e-mails enviados antigos, e mantém os recentes e os pendentes (D56)', async () => {
     await pool.query('DELETE FROM identidade.password_reset_tokens WHERE user_id = $1', [userId]);
     await pool.query(
       `INSERT INTO identidade.password_reset_tokens (id, user_id, token_hash, expires_at, used_at, requested_ip, created_at) VALUES
-         ('teste-retencao-antigo', $1, repeat('a', 64), now() - interval '40 days', now() - interval '40 days', '10.0.0.1', now() - interval '40 days'),
-         ('teste-retencao-recente', $1, repeat('b', 64), now() - interval '1 day', now() - interval '1 day', '10.0.0.2', now() - interval '1 day')`,
+         ('teste-retencao-antigo', $1, repeat('a', 64), now() - interval '40 days' + interval '30 minutes', now() - interval '40 days', '10.0.0.1', now() - interval '40 days'),
+         ('teste-retencao-recente', $1, repeat('b', 64), now() - interval '1 day' + interval '30 minutes', now() - interval '1 day', '10.0.0.2', now() - interval '1 day')`,
       [userId]
     );
     await pool.query(

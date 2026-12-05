@@ -30,8 +30,8 @@ describe.skipIf(!database)('recuperação de senha no PostgreSQL (integração)'
     });
     await pool.query('DELETE FROM identidade.users WHERE id = $1', [userId]);
     await pool.query(
-      `INSERT INTO identidade.users (id, name, email, password_hash, role, cpf)
-       VALUES ($1, 'Teste de Integração', $2, 'x', 'common', '000.000.000-00')`,
+      `INSERT INTO identidade.users (id, name, email, password_hash, account_type, cpf)
+       VALUES ($1, 'Teste de Integração', $2, 'x', 'common', '52998224725')`,
       [userId, email]
     );
   });

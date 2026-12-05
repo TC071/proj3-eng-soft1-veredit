@@ -4,7 +4,8 @@
 export interface TokenPayload {
   userId: string;
   email: string;
-  role: string;
+  /** Tipo de conta (lawyer ou common). O papel na organização entra no E-03 */
+  accountType: string;
   /** D57: versão das sessões do usuário no momento do login */
   sessionVersion: number;
 }

@@ -13,8 +13,8 @@ const cadastroValido = {
   name: 'Maria Souza',
   email: 'maria@exemplo.com.br',
   password: 'senha-segura',
-  role: 'common',
-  cpf: '123.456.789-09',
+  accountType: 'common',
+  cpf: '529.982.247-25',
 };
 
 describe('registerSchema', () => {
@@ -23,7 +23,7 @@ describe('registerSchema', () => {
   });
 
   it('exige a OAB no cadastro de advogado', () => {
-    const resultado = registerSchema.safeParse({ ...cadastroValido, role: 'lawyer' });
+    const resultado = registerSchema.safeParse({ ...cadastroValido, accountType: 'lawyer' });
     expect(resultado.success).toBe(false);
     expect(resultado.error?.issues[0]).toMatchObject({
       path: ['oab'],
@@ -50,6 +50,39 @@ describe('registerSchema', () => {
     const resultado = registerSchema.safeParse({ ...cadastroValido, email: 'maria' });
     expect(resultado.success).toBe(false);
     expect(resultado.error?.issues[0].message).toBe('Informe um e-mail válido.');
+  });
+
+  it('guarda o CPF só com os dígitos, com ou sem pontuação (D62)', () => {
+    for (const cpf of ['529.982.247-25', '52998224725']) {
+      const resultado = registerSchema.safeParse({ ...cadastroValido, cpf });
+      expect(resultado.success && resultado.data.cpf).toBe('52998224725');
+    }
+  });
+
+  it.each([
+    ['com dígito verificador errado', '529.982.247-26'],
+    ['com todos os dígitos iguais', '111.111.111-11'],
+  ])('recusa CPF %s (D62)', (_caso, cpf) => {
+    const resultado = registerSchema.safeParse({ ...cadastroValido, cpf });
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]).toMatchObject({ path: ['cpf'], message: 'CPF inválido: confira os dígitos.' });
+  });
+
+  it('aceita a OAB como NÚMERO/UF e guarda a UF em maiúsculas (D62)', () => {
+    const resultado = registerSchema.safeParse({ ...cadastroValido, accountType: 'lawyer', oab: ' 123456/ba ' });
+    expect(resultado.success && resultado.data.oab).toBe('123456/BA');
+  });
+
+  it.each(['123456', '1234567/BA', 'ABC/BA', '123/BAH'])('recusa a OAB "%s" fora do formato NÚMERO/UF (D62)', (oab) => {
+    const resultado = registerSchema.safeParse({ ...cadastroValido, accountType: 'lawyer', oab });
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]).toMatchObject({ path: ['oab'] });
+  });
+
+  it('recusa tipo de conta desconhecido', () => {
+    const resultado = registerSchema.safeParse({ ...cadastroValido, accountType: 'admin' });
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]).toMatchObject({ path: ['accountType'] });
   });
 });
 

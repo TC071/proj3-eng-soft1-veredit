@@ -6,7 +6,7 @@ import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { LogoutUseCase } from '../../src/modules/identity/usecases/LogoutUseCase';
 
 const token: VerifiedToken = {
-  userId: 'user-1', email: 'maria@exemplo.com.br', role: 'common',
+  userId: 'user-1', email: 'maria@exemplo.com.br', accountType: 'common',
   jti: 'jti-1', sessionVersion: 0, expiresAt: new Date('2026-12-04T20:00:00Z'),
 };
 

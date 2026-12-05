@@ -7,6 +7,7 @@ import { env } from './config/env';
 import { BcryptPasswordHasher } from './modules/identity/infra/BcryptPasswordHasher';
 import { JwtTokenService } from './modules/identity/infra/JwtTokenService';
 import { PostgresUserRepository } from './modules/identity/infra/PostgresUserRepository';
+import { PostgresOrganizationRepository } from './modules/identity/infra/PostgresOrganizationRepository';
 import { RegisterUserUseCase } from './modules/identity/usecases/RegisterUserUseCase';
 import { LoginUseCase } from './modules/identity/usecases/LoginUseCase';
 import { RequestPasswordResetUseCase } from './modules/identity/usecases/RequestPasswordResetUseCase';
@@ -103,7 +104,9 @@ export function createApp() {
   const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
   const recordRepository = new PostgresRecordRepository(pool);
 
-  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
+  // ADR 4: registros consulta identidade só por este adaptador
+  const userDirectory = new IdentityUserDirectory(userRepository, new PostgresOrganizationRepository(pool));
+  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, userDirectory);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
     captureStrategy,
@@ -115,7 +118,7 @@ export function createApp() {
     recordRepository,
     storageProvider,
     integrityHasher,
-    new IdentityUserDirectory(userRepository)
+    userDirectory
   );
 
   const recordsController = new RecordsController(
