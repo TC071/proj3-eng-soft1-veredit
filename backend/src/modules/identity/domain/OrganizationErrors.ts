@@ -74,3 +74,11 @@ export class MissingPersonalOrganizationError extends Error {
     this.name = 'MissingPersonalOrganizationError';
   }
 }
+
+/** 401. O token do pedido já foi usado numa troca de organização ou encerrado (D73). */
+export class SessionEndedError extends Error {
+  constructor() {
+    super('Sessão encerrada. Entre novamente.');
+    this.name = 'SessionEndedError';
+  }
+}

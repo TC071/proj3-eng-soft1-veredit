@@ -1,13 +1,15 @@
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
 import { ITokenRevocationList } from '../domain/ITokenRevocationList';
 import { IUserRepository } from '../domain/IUserRepository';
-import { OrganizationNotFoundError } from '../domain/OrganizationErrors';
+import { OrganizationNotFoundError, SessionEndedError } from '../domain/OrganizationErrors';
 import { VerifiedToken } from '../domain/TokenPayload';
 import { IssuedSession, SessionIssuer } from './SessionIssuer';
 
 /**
- * E-03 (D73): troca a organização ativa. Emite um token novo e revoga o do pedido, para a
- * sessão não acumular tokens válidos de organizações diferentes.
+ * E-03 (D73): troca a organização ativa. O token do pedido é CONSUMIDO (vai para a lista de
+ * bloqueio) antes de o novo ser emitido, de forma atômica: entre pedidos simultâneos com o
+ * mesmo token, ou com um logout ao mesmo tempo, no máximo um consegue trocar. O novo token
+ * herda a expiração e a versão de sessões do antigo: trocar não estende nem renova a sessão.
  */
 export class SwitchOrganizationUseCase {
   constructor(
@@ -18,16 +20,18 @@ export class SwitchOrganizationUseCase {
   ) {}
 
   public async execute(current: VerifiedToken, organizationId: string): Promise<IssuedSession> {
-    // Não-membro recebe o mesmo 404 de organização inexistente (D66)
+    // Não-membro recebe o mesmo 404 de organização inexistente (D66), sem consumir o token
     const role = await this.organizationRepository.findMembershipRole(organizationId, current.userId);
     if (!role) throw new OrganizationNotFoundError();
 
+    // Senha trocada depois da conferência do middleware: a sessão acabou (D57)
     const user = await this.userRepository.findById(current.userId);
-    if (!user) throw new Error('Sessão sem usuário.'); // o middleware acabou de conferir
+    if (!user || user.sessionVersion !== current.sessionVersion) throw new SessionEndedError();
 
-    const session = await this.sessionIssuer.issue(user, organizationId);
-    // Só depois de tudo pronto: se a revogação falhar, o pedido falha e o token antigo segue valendo
-    await this.revocationList.revoke(current.jti, current.userId, current.expiresAt);
-    return session;
+    // Só quem consumir o token segue. Se a emissão falhar depois disso, a pessoa entra de novo
+    if (!(await this.revocationList.revoke(current.jti, current.userId, current.expiresAt))) {
+      throw new SessionEndedError();
+    }
+    return this.sessionIssuer.issue(user, organizationId, current);
   }
 }
