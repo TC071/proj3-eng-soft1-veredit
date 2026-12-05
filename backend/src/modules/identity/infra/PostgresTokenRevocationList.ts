@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { ITokenRevocationList } from '../domain/ITokenRevocationList';
+import { ITokenRevocationList, SessionCheck } from '../domain/ITokenRevocationList';
 import { VerifiedToken } from '../domain/TokenPayload';
 
 /** E-10 e D57: lista de bloqueio em identidade.revoked_tokens e versão das sessões em identidade.users. */
@@ -25,14 +25,20 @@ export class PostgresTokenRevocationList implements ITokenRevocationList {
     }
   }
 
-  /** Uma consulta só por requisição, as duas partes por chave primária. */
-  public async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion'>): Promise<boolean> {
+  /** Uma consulta só por requisição, as três partes por chave primária. */
+  public async checkSession(
+    token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion' | 'organizationId'>
+  ): Promise<SessionCheck> {
+    // E-03 (D71): o papel atual vem na mesma consulta, por chave primária de memberships
     const res = await this.pool.query(
       `SELECT EXISTS (SELECT 1 FROM identidade.revoked_tokens WHERE jti = $1)
            OR NOT EXISTS (SELECT 1 FROM identidade.users WHERE id = $2 AND session_version = $3)
-           AS revoked`,
-      [token.jti, token.userId, token.sessionVersion]
+           AS revoked,
+              (SELECT role FROM identidade.memberships WHERE organization_id = $4 AND user_id = $2)
+           AS organization_role`,
+      [token.jti, token.userId, token.sessionVersion, token.organizationId]
     );
-    return res.rows[0].revoked === true;
+    const row = res.rows[0];
+    return { revoked: row.revoked === true, organizationRole: row.organization_role ?? null };
   }
 }

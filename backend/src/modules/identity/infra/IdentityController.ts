@@ -7,6 +7,11 @@ import { ResetPasswordUseCase } from '../usecases/ResetPasswordUseCase';
 import { InvalidResetTokenError } from '../domain/InvalidResetTokenError';
 import { LogoutUseCase } from '../usecases/LogoutUseCase';
 import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
+import { GetSessionUseCase } from '../usecases/GetSessionUseCase';
+import { SwitchOrganizationUseCase } from '../usecases/SwitchOrganizationUseCase';
+import { OrganizationNotFoundError } from '../domain/OrganizationErrors';
+import { InvalidCredentialsError } from '../domain/InvalidCredentialsError';
+import { ID_PATTERN } from './ids';
 
 /** REQ 02 (S1): a mesma resposta para e-mail cadastrado ou não. */
 export const FORGOT_PASSWORD_MESSAGE =
@@ -18,7 +23,9 @@ export class IdentityController {
     private readonly loginUseCase: LoginUseCase,
     private readonly requestPasswordResetUseCase: RequestPasswordResetUseCase,
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
-    private readonly logoutUseCase: LogoutUseCase
+    private readonly logoutUseCase: LogoutUseCase,
+    private readonly getSessionUseCase: GetSessionUseCase,
+    private readonly switchOrganizationUseCase: SwitchOrganizationUseCase
   ) {}
 
   public register = async (req: Request, res: Response): Promise<void> => {
@@ -62,12 +69,14 @@ export class IdentityController {
       const result = await this.loginUseCase.execute({ email, password });
       res.status(200).json(result);
     } catch (err: any) {
-      if (err instanceof DatabaseError) {
-        console.error('Erro no login:', err);
-        res.status(500).json({ error: 'Não foi possível realizar o login.' });
+      if (err instanceof InvalidCredentialsError) {
+        res.status(401).json({ error: err.message });
         return;
       }
-      res.status(401).json({ error: err.message });
+      // C-03: qualquer outro erro (banco, usuário sem organização pessoal, bug) não vira
+      // "credenciais inválidas" nem expõe a mensagem interna
+      console.error('Erro no login:', err);
+      res.status(500).json({ error: 'Não foi possível realizar o login.' });
     }
   };
 
@@ -110,6 +119,32 @@ export class IdentityController {
     } catch (err: any) {
       console.error('Erro no logout:', err?.message ?? err);
       res.status(500).json({ error: 'Não foi possível encerrar a sessão. Tente novamente.' });
+    }
+  };
+
+  /** E-03 (D74): a sessão atual, com o papel atual na organização ativa. */
+  public session = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      res.status(200).json(await this.getSessionUseCase.execute(req.user!));
+    } catch (err: any) {
+      console.error('Erro ao ler a sessão:', err?.message ?? err);
+      res.status(500).json({ error: 'Não foi possível ler a sessão. Tente novamente.' });
+    }
+  };
+
+  /** E-03 (D73): troca a organização ativa; devolve um token novo e revoga o do pedido. */
+  public switchOrganization = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const { organizationId } = req.body;
+      if (!ID_PATTERN.test(organizationId)) throw new OrganizationNotFoundError();
+      res.status(200).json(await this.switchOrganizationUseCase.execute(req.user!, organizationId));
+    } catch (err: any) {
+      if (err instanceof OrganizationNotFoundError) {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      console.error('Erro ao trocar de organização:', err?.message ?? err);
+      res.status(500).json({ error: 'Não foi possível trocar de organização. Tente novamente.' });
     }
   };
 }

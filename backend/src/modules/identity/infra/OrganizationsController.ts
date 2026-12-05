@@ -16,9 +16,8 @@ import {
   OrganizationNotFoundError,
   PersonalOrganizationError,
 } from '../domain/OrganizationErrors';
+import { ID_PATTERN } from './ids';
 
-/** Ids gerados pelo Veridit (UUID). Outro formato não existe: responde 404 sem ir ao banco. */
-const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** E-02 (N1): rotas de organizações e membros. Todas exigem login. */
 export class OrganizationsController {

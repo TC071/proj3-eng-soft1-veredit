@@ -75,7 +75,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 |---|---|---|---|---|
 | E-01 | ✅ Modelo de dados e migrações. **Concluído em 04/12/2026**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
 | E-02 | ✅ Organizações, membros e papéis. **Concluído em 05/12/2026**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
-| E-03 | JWT com organização ativa e papel | M | E-02 | ADR 2 |
+| E-03 | ✅ JWT com organização ativa. **Concluído em 05/12/2026**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
 | E-04 | Autorização por papel e operação | M | E-03 | ADR 5 |
 | E-05 | Isolamento lógico dos registros | M | E-04 | N3, ADR 4 |
 | E-06 | Carteira de créditos por organização | M | E-01 | C09, N2 |
@@ -125,7 +125,7 @@ Regras:
 
 ### E-04 — Autorização por papel e operação
 
-- O middleware recebe a operação exigida (por exemplo, `records:create`, `records:read`, `members:manage`, `records:share`) e confere com o papel do token, sem consultar o banco.
+- O middleware recebe a operação exigida (por exemplo, `records:create`, `records:read`, `members:manage`, `records:share`) e confere com o papel da requisição (`req.user.organizationRole`). ~~Papel do token, sem consultar o banco~~: desde o E-03 (D71), o papel é o **atual**, lido na mesma consulta da sessão que já acontece a cada pedido. Papel nulo (a pessoa saiu da organização ativa) responde 403 com o código `ORGANIZATION_ACCESS_ENDED` (D72).
 - Matriz inicial:
 
   | Operação | Administrador | Registrador | Consulta |
@@ -155,7 +155,7 @@ Novo módulo `credits`, seguindo o C09 da arquitetura:
 ### E-07 — Captura integrada à carteira
 
 Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
-1. ao iniciar a captura, **reserva** os créditos. O `record_id` é chave única da reserva, o que impede reservar duas vezes;
+1. ao iniciar a captura, **reserva** os créditos. ~~O `record_id` é chave única da reserva~~: desde o PR #31 (D64), a reserva é **por tentativa de captura**. Só uma reserva aberta por registro, e a confirmação ou o estorno apontam a reserva que concluem (`reservation_id`);
 2. sem saldo, a captura não começa e a mensagem é clara;
 3. captura concluída → **confirmação** da reserva;
 4. captura com falha, incluindo as de C-02 (resposta 4xx/5xx), → **estorno**.

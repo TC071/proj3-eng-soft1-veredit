@@ -1015,3 +1015,39 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - os registros de quem sai **ficam na organização** (ela é a dona, D65), e `user_id` continua mostrando quem capturou. A partir do E-05, quem saiu perde o acesso;
   - apagar e renomear organização ficam fora do E-02: apagar envolve registros permanentes e créditos.
 - **Alerta para o E-03 e o E-04:** se o papel das operações comuns vier só do token, um membro removido ou rebaixado mantém o acesso até o token vencer (15 minutos). Proposta para lá: a remoção e a troca de papel invalidam os tokens daquela organização, como a D57 faz com a troca de senha.
+
+## D71 — O token leva a organização ativa; o papel é lido do banco a cada pedido
+
+**Status:** implementada (E-03). Muda o texto do plano da sprint para o E-03 e o E-04.
+
+- **Contexto:** o plano previa o token com `organizationId` e `organizationRole`, e o E-04 conferindo o papel "do token, sem consultar o banco". Com o papel no token, um membro removido ou rebaixado manteria o acesso até o token vencer, em até 15 minutos (alerta da D70).
+- **Decisão:**
+  - o token leva só a **organização ativa** (claim `org`), sem o papel;
+  - o papel **atual** é lido do banco a cada pedido, **na mesma consulta** que já confere a lista de bloqueio e a versão das sessões (D54, D57), com mais uma busca por chave primária em `memberships`. O pedido continua com uma consulta de sessão só;
+  - o `authMiddleware` põe o papel em `req.user.organizationRole`. Remover ou rebaixar um membro vale **no pedido seguinte**, com o mesmo token;
+  - tokens sem `org` (de antes do E-03) são recusados, como na D62: quem estava logado entra de novo uma vez.
+- **Alternativa rejeitada:** papel no token e uma versão por membership, subida a cada mudança, para invalidar os tokens. Seria mais código e mais um campo conferido, com o mesmo custo de consulta.
+
+## D72 — Quem sai da organização ativa continua logado, com papel nulo
+
+**Status:** implementada (E-03). O E-04 usa.
+
+- **Decisão:** se a pessoa não é mais membro da organização ativa (saiu ou foi removida), o token **continua válido** para o que não depende da organização: ver a sessão, listar as organizações, trocar de organização e sair. O papel fica **nulo**. As rotas da organização (E-04) recusam com 403 e o código `ORGANIZATION_ACCESS_ENDED`, e o frontend troca para a organização pessoal.
+- **Por que não 401:** obrigaria a entrar de novo só para trocar de organização.
+
+## D73 — Login na organização pessoal; troca de organização com token novo
+
+**Status:** implementada (E-03).
+
+- **Decisão:**
+  - o login entra **sempre na organização pessoal**. A resposta mantém `token` e `user`, e ganha `activeOrganization` (id, nome, pessoal, papel) e `organizations` (a lista de `GET /organizations`). O frontend atual ignora os campos novos e continua funcionando;
+  - `POST /api/identity/session/organization { organizationId }` troca a organização ativa e responde como o login, com um **token novo**. O token do pedido vai para a **lista de bloqueio**, para a sessão não acumular tokens válidos de organizações diferentes. Não sendo membro, ou com id fora do formato: 404, sem revogar nada;
+  - lembrar a última organização usada fica para depois (seria uma coluna nova em `users`).
+- **Correção junto:** o login respondia 401 com a mensagem de **qualquer** erro que não fosse do banco. Um bug virava "credenciais inválidas" e expunha a mensagem interna. Agora só `InvalidCredentialsError` (e-mail ou senha errados) responde 401; o resto responde 500 genérico, com log.
+
+## D74 — A sessão atual pode ser consultada
+
+**Status:** implementada (E-03).
+
+- **Decisão:** `GET /api/identity/session` devolve o usuário, a organização ativa com o **papel atual** (nulo se a pessoa saiu, D72) e a lista de organizações. O frontend usa isso para se atualizar depois de uma mudança de papel ou de uma remoção, sem novo login.
+- **Registros no E-03:** nada mudou. Criar registro na organização ativa exige conferir o papel (quem só consulta não cria), e isso é do E-04. Mudar a criação no E-03 abriria uma janela, entre os dois PRs, em que um membro de consulta poderia criar registros.

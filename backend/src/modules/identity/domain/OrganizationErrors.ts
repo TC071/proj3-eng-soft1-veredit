@@ -66,3 +66,11 @@ export class LastAdminError extends Error {
     this.name = 'LastAdminError';
   }
 }
+
+/** 500. Usuário sem organização pessoal: não deveria acontecer (o cadastro cria, D63). */
+export class MissingPersonalOrganizationError extends Error {
+  constructor(userId: string) {
+    super(`Usuário ${userId} sem organização pessoal.`);
+    this.name = 'MissingPersonalOrganizationError';
+  }
+}
