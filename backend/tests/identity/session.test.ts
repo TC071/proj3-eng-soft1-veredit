@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakePasswordHasher, InMemoryOrganizationRepository, InMemoryRevocationList, InMemoryUserRepository, makeUser } from './fakes';
-import { ITokenGenerator } from '../../src/modules/identity/domain/ITokenGenerator';
+import { ITokenGenerator, TokenOptions } from '../../src/modules/identity/domain/ITokenGenerator';
 import { AuthenticatedUser, TokenPayload, VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { SessionIssuer } from '../../src/modules/identity/usecases/SessionIssuer';
 import { LoginUseCase } from '../../src/modules/identity/usecases/LoginUseCase';
 import { SwitchOrganizationUseCase } from '../../src/modules/identity/usecases/SwitchOrganizationUseCase';
 import { GetSessionUseCase } from '../../src/modules/identity/usecases/GetSessionUseCase';
-import { MissingPersonalOrganizationError, OrganizationNotFoundError } from '../../src/modules/identity/domain/OrganizationErrors';
+import {
+  MissingPersonalOrganizationError,
+  OrganizationNotFoundError,
+  SessionEndedError,
+} from '../../src/modules/identity/domain/OrganizationErrors';
 import { InvalidCredentialsError } from '../../src/modules/identity/domain/InvalidCredentialsError';
 
 /** Gera "tokens" legíveis, para conferir o que foi emitido. */
 class RecordingTokenGenerator implements ITokenGenerator {
   issued: TokenPayload[] = [];
-  generateToken(payload: TokenPayload) {
+  options: (TokenOptions | undefined)[] = [];
+  generateToken(payload: TokenPayload, options?: TokenOptions) {
     this.issued.push(payload);
+    this.options.push(options);
     return `token-${this.issued.length}`;
   }
 }
@@ -95,6 +101,30 @@ describe('sessão com organização ativa (E-03)', () => {
       expect(tokens.issued.at(-1)).toMatchObject({ userId: 'ana', organizationId: 'escritorio' });
       expect(result.activeOrganization).toEqual({ id: 'escritorio', name: 'Escritório', personal: false, role: 'RECORDER' });
       expect(revocation.revoked.get('jti-atual')).toEqual({ userId: 'ana', expiresAt: current.expiresAt });
+    });
+
+    it('o token novo herda a expiração e a versão de sessões do antigo: trocar não estende a sessão', async () => {
+      await switchOrganization.execute(current, 'escritorio');
+      expect(tokens.options.at(-1)).toEqual({ expiresAt: current.expiresAt });
+      expect(tokens.issued.at(-1)?.sessionVersion).toBe(current.sessionVersion);
+    });
+
+    it('o mesmo token não troca duas vezes: a segunda recebe "sessão encerrada", sem token novo', async () => {
+      await switchOrganization.execute(current, 'escritorio');
+      await expect(switchOrganization.execute(current, 'pessoal-ana')).rejects.toBeInstanceOf(SessionEndedError);
+      expect(tokens.issued).toHaveLength(1);
+    });
+
+    it('depois do logout, o token não troca de organização', async () => {
+      await revocation.revoke(current.jti, current.userId, current.expiresAt); // logout
+      await expect(switchOrganization.execute(current, 'escritorio')).rejects.toBeInstanceOf(SessionEndedError);
+      expect(tokens.issued).toHaveLength(0);
+    });
+
+    it('senha trocada no meio do pedido: sessão encerrada, sem token na versão nova (D57)', async () => {
+      await users.updatePassword('ana', 'hashed:nova');
+      await expect(switchOrganization.execute(current, 'escritorio')).rejects.toBeInstanceOf(SessionEndedError);
+      expect(tokens.issued).toHaveLength(0);
     });
 
     it('organização de que não é membro, ou inexistente: 404, sem token novo e sem revogar o atual', async () => {

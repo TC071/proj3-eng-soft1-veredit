@@ -1,5 +1,6 @@
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
 import { ITokenGenerator } from '../domain/ITokenGenerator';
+import { VerifiedToken } from '../domain/TokenPayload';
 import { OrganizationRole, OrganizationSummary } from '../domain/Organization';
 import { User } from '../domain/User';
 
@@ -40,18 +41,30 @@ export class SessionIssuer {
     private readonly tokenGenerator: ITokenGenerator
   ) {}
 
-  public async issue(user: User, organizationId: string): Promise<IssuedSession> {
+  /**
+   * @param continuing Na troca de organização (D73), o token que está sendo substituído: o novo
+   * mantém a versão de sessões que acabou de ser conferida (uma troca de senha no meio do pedido
+   * não gera um token válido na versão nova, D57) e a expiração dele (trocar não estende a sessão).
+   */
+  public async issue(
+    user: User,
+    organizationId: string,
+    continuing?: Pick<VerifiedToken, 'sessionVersion' | 'expiresAt'>
+  ): Promise<IssuedSession> {
     const organizations = await this.organizationRepository.listForUser(user.id);
     const active = organizations.find((o) => o.id === organizationId);
     if (!active) throw new Error(`Organização ${organizationId} fora das organizações do usuário ${user.id}.`);
 
-    const token = this.tokenGenerator.generateToken({
-      userId: user.id,
-      email: user.email,
-      accountType: user.accountType,
-      sessionVersion: user.sessionVersion,
-      organizationId,
-    });
+    const token = this.tokenGenerator.generateToken(
+      {
+        userId: user.id,
+        email: user.email,
+        accountType: user.accountType,
+        sessionVersion: continuing ? continuing.sessionVersion : user.sessionVersion,
+        organizationId,
+      },
+      continuing ? { expiresAt: continuing.expiresAt } : {}
+    );
     return {
       token,
       user: toSessionUser(user),

@@ -1,6 +1,6 @@
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
-import { ITokenGenerator } from '../domain/ITokenGenerator';
+import { ITokenGenerator, TokenOptions } from '../domain/ITokenGenerator';
 import { IAuthTokenVerifier } from '../domain/IAuthTokenVerifier';
 import { TokenPayload, VerifiedToken } from '../domain/TokenPayload';
 import { env } from '../../../config/env';
@@ -10,7 +10,7 @@ import { env } from '../../../config/env';
  * no LoginUseCase (como ITokenGenerator) e no authMiddleware (como IAuthTokenVerifier).
  */
 export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
-  public generateToken(payload: TokenPayload): string {
+  public generateToken(payload: TokenPayload, options: TokenOptions = {}): string {
     // jwtid: identificador único, usado pela lista de bloqueio no logout (E-10)
     // sv: versão das sessões do usuário, conferida a cada requisição (D57)
     // org: organização ativa (E-03, D71). O papel não vai no token: é lido do banco a cada pedido
@@ -21,8 +21,12 @@ export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
       sv: payload.sessionVersion,
       org: payload.organizationId,
     };
-    return jwt.sign(claims, env.jwtSecret, {
-      expiresIn: env.jwtExpiresIn as any,
+    // Expiração fixa (troca de organização, D73): vai como claim exp, em segundos
+    const expiry = options.expiresAt
+      ? { exp: Math.floor(options.expiresAt.getTime() / 1000) }
+      : undefined;
+    return jwt.sign(expiry ? { ...claims, ...expiry } : claims, env.jwtSecret, {
+      ...(expiry ? {} : { expiresIn: env.jwtExpiresIn as any }),
       jwtid: uuidv4(),
     });
   }

@@ -9,7 +9,7 @@ import { LogoutUseCase } from '../usecases/LogoutUseCase';
 import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
 import { GetSessionUseCase } from '../usecases/GetSessionUseCase';
 import { SwitchOrganizationUseCase } from '../usecases/SwitchOrganizationUseCase';
-import { OrganizationNotFoundError } from '../domain/OrganizationErrors';
+import { OrganizationNotFoundError, SessionEndedError } from '../domain/OrganizationErrors';
 import { InvalidCredentialsError } from '../domain/InvalidCredentialsError';
 import { ID_PATTERN } from './ids';
 
@@ -141,6 +141,10 @@ export class IdentityController {
     } catch (err: any) {
       if (err instanceof OrganizationNotFoundError) {
         res.status(404).json({ error: err.message });
+        return;
+      }
+      if (err instanceof SessionEndedError) {
+        res.status(401).json({ error: err.message });
         return;
       }
       console.error('Erro ao trocar de organização:', err?.message ?? err);

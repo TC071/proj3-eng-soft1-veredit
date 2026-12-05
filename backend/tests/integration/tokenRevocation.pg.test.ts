@@ -59,8 +59,8 @@ describe.skipIf(!database)('lista de bloqueio de tokens no PostgreSQL (integraç
     const expiresAt = new Date(Date.now() + 15 * 60_000);
 
     expect(await isRevoked(list, { jti: jti, userId, sessionVersion: 0 })).toBe(false);
-    await list.revoke(jti, userId, expiresAt);
-    await list.revoke(jti, userId, expiresAt); // de novo: não é erro
+    expect(await list.revoke(jti, userId, expiresAt)).toBe(true);
+    expect(await list.revoke(jti, userId, expiresAt)).toBe(false); // de novo: não é erro, e diz que já estava (D73)
     expect(await isRevoked(list, { jti: jti, userId, sessionVersion: 0 })).toBe(true);
     expect(await isRevoked(list, { jti: 'teste-expirado-ha-10-min', userId, sessionVersion: 0 })).toBe(false); // limpo
     expect(await isRevoked(list, { jti: 'teste-expirado-ha-1-min', userId, sessionVersion: 0 })).toBe(true); // dentro da folga
@@ -69,7 +69,7 @@ describe.skipIf(!database)('lista de bloqueio de tokens no PostgreSQL (integraç
   it('revoga token de um usuário que não existe mais (sem chave estrangeira), e o token dele não passa', async () => {
     const list = new PostgresTokenRevocationList(pool);
     const gone = 'teste-usuario-apagado';
-    await expect(list.revoke('jti-de-usuario-apagado', gone, new Date(Date.now() + 60_000))).resolves.toBeUndefined();
+    await expect(list.revoke('jti-de-usuario-apagado', gone, new Date(Date.now() + 60_000))).resolves.toBe(true);
     expect(await isRevoked(list, { jti: 'outro-jti', userId: gone, sessionVersion: 0 })).toBe(true);
   });
 

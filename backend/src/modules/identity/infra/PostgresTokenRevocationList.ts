@@ -6,11 +6,13 @@ import { VerifiedToken } from '../domain/TokenPayload';
 export class PostgresTokenRevocationList implements ITokenRevocationList {
   constructor(private readonly pool: Pool) {}
 
-  public async revoke(jti: string, userId: string, expiresAt: Date): Promise<void> {
-    await this.pool.query(
+  public async revoke(jti: string, userId: string, expiresAt: Date): Promise<boolean> {
+    // Atômico: entre dois pedidos com o mesmo jti, só um insere (e recebe true)
+    const inserted = await this.pool.query(
       `INSERT INTO identidade.revoked_tokens (jti, user_id, expires_at)
        VALUES ($1, $2, $3)
-       ON CONFLICT (jti) DO NOTHING`,
+       ON CONFLICT (jti) DO NOTHING
+       RETURNING jti`,
       [jti, userId, expiresAt]
     );
     // Limpeza oportunista das entradas de tokens já expirados. A folga de 5 min cobre diferença
@@ -23,6 +25,7 @@ export class PostgresTokenRevocationList implements ITokenRevocationList {
     } catch (err: any) {
       console.error('Erro ao limpar a lista de bloqueio de tokens:', err?.message ?? err);
     }
+    return inserted.rowCount === 1;
   }
 
   /** Uma consulta só por requisição, as três partes por chave primária. */
