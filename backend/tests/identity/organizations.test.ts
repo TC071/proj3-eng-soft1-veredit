@@ -160,6 +160,27 @@ describe('organizações e membros (E-02)', () => {
       expect(await orgs.countAdmins(orgId)).toBe(1);
     });
 
+    it('quem foi posto como administrador sem querer consegue sair: a organização fica vazia', async () => {
+      // davi cria uma organização, põe a ana como administradora e sai (revisão do PR #32)
+      const unwanted = (await create.execute({ userId: 'davi', name: 'Indesejada' })).id;
+      await addMember.execute({ organizationId: unwanted, userId: 'davi', email: 'ana@exemplo.com', role: 'ADMIN' });
+      await removeMember.execute({ organizationId: unwanted, userId: 'davi', memberId: 'davi' });
+
+      await removeMember.execute({ organizationId: unwanted, userId: 'ana', memberId: 'ana' });
+      expect(await orgs.countMembers(unwanted)).toBe(0);
+      expect((await new ListMyOrganizationsUseCase(orgs).execute('ana')).map((o) => o.id)).not.toContain(unwanted);
+    });
+
+    it('o último administrador com outros membros não sai: remove os demais ou promove alguém antes', async () => {
+      await removeMember.execute({ organizationId: orgId, userId: 'ana', memberId: 'bia' });
+      await expect(removeMember.execute({ organizationId: orgId, userId: 'ana', memberId: 'ana' })).rejects.toBeInstanceOf(
+        LastAdminError
+      );
+      await removeMember.execute({ organizationId: orgId, userId: 'ana', memberId: 'caio' });
+      await removeMember.execute({ organizationId: orgId, userId: 'ana', memberId: 'ana' });
+      expect(await orgs.countMembers(orgId)).toBe(0);
+    });
+
     it('qualquer membro sai por conta própria', async () => {
       await removeMember.execute({ organizationId: orgId, userId: 'caio', memberId: 'caio' });
       await expect(listMembers.execute({ organizationId: orgId, userId: 'caio' })).rejects.toBeInstanceOf(OrganizationNotFoundError);

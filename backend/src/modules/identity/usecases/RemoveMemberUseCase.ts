@@ -16,8 +16,9 @@ export interface RemoveMemberDTO {
 
 /**
  * E-02 (D69): o administrador remove um membro, ou o próprio membro sai, com qualquer papel.
- * O último administrador não sai nem é removido. Os registros de quem sai ficam na
- * organização (D65, D70).
+ * O último administrador só sai se for também o último membro: a organização fica vazia,
+ * e ninguém fica preso numa organização em que foi posto sem querer (D67 não pede aceite).
+ * Os registros de quem sai ficam na organização (D65, D70).
  */
 export class RemoveMemberUseCase {
   private readonly access: OrganizationAccess;
@@ -35,9 +36,13 @@ export class RemoveMemberUseCase {
     const target = leaving ? role : await this.organizationRepository.findMembershipRole(organization.id, dto.memberId);
     if (!target) throw new MemberNotFoundError();
 
-    if (target === 'ADMIN' && (await this.organizationRepository.countAdmins(organization.id)) <= 1) {
+    if (
+      target === 'ADMIN' &&
+      (await this.organizationRepository.countAdmins(organization.id)) <= 1 &&
+      (await this.organizationRepository.countMembers(organization.id)) > 1
+    ) {
       throw new LastAdminError();
     }
-    await this.organizationRepository.removeMember(organization.id, dto.memberId);
+    await this.organizationRepository.removeMember(organization.id, dto.memberId, leaving ? null : dto.userId);
   }
 }

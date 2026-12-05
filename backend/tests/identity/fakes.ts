@@ -16,7 +16,12 @@ import {
   OrganizationSummary,
 } from '../../src/modules/identity/domain/Organization';
 import { IOrganizationRepository } from '../../src/modules/identity/domain/IOrganizationRepository';
-import { AlreadyMemberError, LastAdminError } from '../../src/modules/identity/domain/OrganizationErrors';
+import {
+  AlreadyMemberError,
+  LastAdminError,
+  NotOrganizationAdminError,
+  OrganizationNotFoundError,
+} from '../../src/modules/identity/domain/OrganizationErrors';
 
 /** Usuários em memória. */
 export class InMemoryUserRepository implements IUserRepository {
@@ -167,11 +172,13 @@ export class InMemoryOrganizationRepository implements IOrganizationRepository {
     const user = m ? await this.users.findById(userId) : null;
     return m && user ? { userId, name: user.name, email: user.email, role: m.role, since: m.since } : null;
   }
-  async addMember(organizationId: string, userId: string, role: OrganizationRole) {
+  async addMember(organizationId: string, userId: string, role: OrganizationRole, actingAdminId: string) {
+    this.requireAdmin(organizationId, actingAdminId);
     if (this.find(organizationId, userId)) throw new AlreadyMemberError();
     this.memberships.push({ organizationId, userId, role, since: new Date() });
   }
-  async changeRole(organizationId: string, userId: string, role: OrganizationRole) {
+  async changeRole(organizationId: string, userId: string, role: OrganizationRole, actingAdminId: string) {
+    this.requireAdmin(organizationId, actingAdminId);
     const m = this.find(organizationId, userId);
     if (!m) return;
     const previous = m.role;
@@ -181,16 +188,26 @@ export class InMemoryOrganizationRepository implements IOrganizationRepository {
       throw new LastAdminError();
     }
   }
-  async removeMember(organizationId: string, userId: string) {
+  async removeMember(organizationId: string, userId: string, actingAdminId: string | null) {
+    if (actingAdminId) this.requireAdmin(organizationId, actingAdminId);
     const before = this.memberships;
     this.memberships = before.filter((m) => !(m.organizationId === organizationId && m.userId === userId));
-    if ((await this.countAdmins(organizationId)) === 0) {
+    // Como no banco: sem administrador só se ficou vazia (D69)
+    if ((await this.countAdmins(organizationId)) === 0 && (await this.countMembers(organizationId)) > 0) {
       this.memberships = before;
       throw new LastAdminError();
     }
   }
   async countAdmins(organizationId: string) {
     return this.memberships.filter((m) => m.organizationId === organizationId && m.role === 'ADMIN').length;
+  }
+  async countMembers(organizationId: string) {
+    return this.memberships.filter((m) => m.organizationId === organizationId).length;
+  }
+  private requireAdmin(organizationId: string, userId: string) {
+    const m = this.find(organizationId, userId);
+    if (!m) throw new OrganizationNotFoundError();
+    if (m.role !== 'ADMIN') throw new NotOrganizationAdminError();
   }
   private find(organizationId: string, userId: string) {
     return this.memberships.find((m) => m.organizationId === organizationId && m.userId === userId);

@@ -41,7 +41,7 @@ export class AddMemberUseCase {
     if (await this.organizationRepository.findMembershipRole(organization.id, account.id)) {
       throw new AlreadyMemberError();
     }
-    await this.organizationRepository.addMember(organization.id, account.id, dto.role);
+    await this.organizationRepository.addMember(organization.id, account.id, dto.role, dto.userId);
 
     const member = await this.organizationRepository.findMember(organization.id, account.id);
     if (!member) throw new MemberNotFoundError(); // removido logo em seguida por outro pedido

@@ -973,7 +973,8 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - as rotas de organizações e membros (`/api/identity/organizations`) conferem o papel de quem chama **no banco, a cada pedido** (`memberships`, por chave primária). Um papel rebaixado ou um membro removido vale já no pedido seguinte, sem esperar o token vencer;
   - organização inexistente, ou de que o usuário não é membro, responde **404** com a mesma mensagem: não revela que a organização existe (mesmo padrão dos registros, D02);
   - um membro que não é administrador recebe **403** ao gerenciar membros;
-  - ids fora do formato UUID respondem 404 sem ir ao banco.
+  - ids fora do formato UUID respondem 404 sem ir ao banco;
+  - nas alterações (adicionar, mudar papel, remover outra pessoa), quem pede é conferido como administrador **de novo, na mesma transação da alteração**, com a linha dele travada (`FOR SHARE`) até o fim. Um administrador rebaixado enquanto o pedido dele está em andamento não consegue concluí-lo (revisão do PR #32). Se dois pedidos travarem um ao outro, o banco desfaz um deles e a resposta é 409 "tente de novo".
 - **Para o E-03 e o E-04:** as operações comuns (capturar, consultar) podem usar o papel do token, mas **gerenciar membros continua conferindo no banco**.
 
 ## D67 — Adicionar membro por e-mail de uma conta já cadastrada
@@ -983,7 +984,8 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - o administrador adiciona uma conta **já cadastrada**, pelo e-mail (sem diferenciar maiúsculas, D58), escolhendo o papel. O padrão é registrador (`RECORDER`);
   - e-mail sem conta responde **404** "Nenhuma conta com este e-mail". Isso revela se o e-mail tem conta, mas só para um administrador logado. Para limitar varreduras: no máximo **30 adições por usuário a cada 15 minutos** (contadas pelo usuário do token, não pelo IP), com 429;
-  - quem já é membro responde 409. Dois pedidos simultâneos para a mesma pessoa param na chave da tabela e recebem o mesmo 409.
+  - quem já é membro responde 409. Dois pedidos simultâneos para a mesma pessoa param na chave da tabela e recebem o mesmo 409;
+  - **sem aceite:** a pessoa adicionada não é consultada. Quem adiciona também vê o nome dela, na resposta e na lista de membros. Para ninguém ficar preso numa organização em que foi posto sem querer (inclusive como administrador), qualquer membro pode sair, e o último membro também (D69). Risco aceito até existir o convite com aceite.
 - **Alternativa rejeitada:** convite por e-mail, com a mesma resposta havendo conta ou não. Exige tabela de convites, e-mail e telas novas. Fica para uma versão futura.
 
 ## D68 — A organização pessoal não é gerenciada
@@ -999,8 +1001,10 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - o último administrador não se rebaixa, não sai e não é removido: **409** "A organização precisa de pelo menos um administrador. Promova outro membro antes.";
   - o caso de uso confere antes (contando os administradores), para dar a mensagem. Para dois pedidos simultâneos (dois administradores se rebaixando ao mesmo tempo), vale a conferência do banco: o repositório roda a alteração numa transação explícita, o trigger adiado roda no `COMMIT`, e o erro dele (identificado pela função `ensure_organization_has_admin`) vira a mesma mensagem;
-  - **sair da organização:** qualquer membro remove a si mesmo (`DELETE .../members/{próprio id}`), com qualquer papel, exceto o último administrador. Remover outra pessoa exige ser administrador.
-- **Consequência:** testes de integração com pedidos simultâneos provam que um passa e o outro recebe o 409, e que sempre sobra um administrador.
+  - **sair da organização:** qualquer membro remove a si mesmo (`DELETE .../members/{próprio id}`), com qualquer papel. Remover outra pessoa exige ser administrador;
+  - **o último membro pode sair:** a organização fica **vazia**, sem acesso de ninguém, e os registros e a carteira dela continuam guardados (provas são permanentes, ADR 7). A regra do banco passou de "nunca sem administrador" para "**nunca com membros e sem administrador**" (migration `organizacao-vazia`). O último administrador só é barrado enquanto houver outros membros: ele promove alguém ou remove os demais antes. A organização pessoal continua nunca ficando vazia;
+  - **por quê:** a revisão do PR #32 mostrou que, sem aceite (D67), alguém podia criar uma organização, adicionar outra pessoa como administradora e sair. A pessoa ficava presa: não podia sair (último administrador) nem apagar a organização.
+- **Consequência:** um teste de integração força a sobreposição das duas transações: as duas conferem a regra antes de qualquer uma terminar. Ele prova que a segunda espera a trava da primeira e é recusada. Sem a trava `FOR UPDATE` no trigger, o teste falha (conferido).
 
 ## D70 — Quem vê os membros; o que acontece com quem sai
 

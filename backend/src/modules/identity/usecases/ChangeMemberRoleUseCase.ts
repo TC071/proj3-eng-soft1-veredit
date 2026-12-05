@@ -31,7 +31,7 @@ export class ChangeMemberRoleUseCase {
       if (current === 'ADMIN' && (await this.organizationRepository.countAdmins(organization.id)) <= 1) {
         throw new LastAdminError();
       }
-      await this.organizationRepository.changeRole(organization.id, dto.memberId, dto.role);
+      await this.organizationRepository.changeRole(organization.id, dto.memberId, dto.role, dto.userId);
     }
 
     const member = await this.organizationRepository.findMember(organization.id, dto.memberId);

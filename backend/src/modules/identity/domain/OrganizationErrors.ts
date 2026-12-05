@@ -51,10 +51,18 @@ export class PersonalOrganizationError extends Error {
   }
 }
 
+/** 409. Dois pedidos alteraram os mesmos membros ao mesmo tempo e o banco desfez um deles. */
+export class ConcurrentMembershipChangeError extends Error {
+  constructor() {
+    super('Outra alteração nos membros aconteceu ao mesmo tempo. Confira a lista e tente de novo.');
+    this.name = 'ConcurrentMembershipChangeError';
+  }
+}
+
 /** 409. A organização ficaria sem administrador (D69). */
 export class LastAdminError extends Error {
   constructor() {
-    super('A organização precisa de pelo menos um administrador. Promova outro membro antes.');
+    super('A organização precisa de pelo menos um administrador. Promova outro membro antes, ou remova os demais membros para poder sair.');
     this.name = 'LastAdminError';
   }
 }

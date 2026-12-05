@@ -163,13 +163,21 @@ describe.skipIf(!database)('regras garantidas pelo banco (integração, E-01)', 
       await expectDeferredError(INTEGRITY);
     });
 
-    it('recusa remover ou rebaixar o último administrador', async () => {
+    it('recusa remover ou rebaixar o último administrador enquanto houver outros membros', async () => {
       await insertOrganization('teste-e01-org', 'teste-e01-ana');
+      await sql(`INSERT INTO identidade.memberships (organization_id, user_id, role) VALUES ('teste-e01-org', 'teste-e01-bia', 'VIEWER')`);
       await checkDeferred();
       await sql(`UPDATE identidade.memberships SET role = 'VIEWER' WHERE user_id = 'teste-e01-ana'`);
       await expectDeferredError(INTEGRITY);
       await sql(`DELETE FROM identidade.memberships WHERE user_id = 'teste-e01-ana'`);
       await expectDeferredError(INTEGRITY);
+    });
+
+    it('o último membro pode sair: a organização fica vazia (D69)', async () => {
+      await insertOrganization('teste-e01-org', 'teste-e01-ana');
+      await checkDeferred();
+      await sql(`DELETE FROM identidade.memberships WHERE user_id = 'teste-e01-ana'`);
+      await checkDeferred();
     });
 
     it('permite trocar o administrador na mesma transação', async () => {

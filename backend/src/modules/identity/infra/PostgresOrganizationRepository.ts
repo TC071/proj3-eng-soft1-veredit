@@ -1,7 +1,13 @@
 import { DatabaseError, Pool, PoolClient } from 'pg';
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
 import { Organization, OrganizationMember, OrganizationRole, OrganizationSummary } from '../domain/Organization';
-import { AlreadyMemberError, LastAdminError } from '../domain/OrganizationErrors';
+import {
+  AlreadyMemberError,
+  ConcurrentMembershipChangeError,
+  LastAdminError,
+  NotOrganizationAdminError,
+  OrganizationNotFoundError,
+} from '../domain/OrganizationErrors';
 
 /** E-01 e E-02: organizações e membros em identidade.organizations e identidade.memberships. */
 export class PostgresOrganizationRepository implements IOrganizationRepository {
@@ -83,31 +89,41 @@ export class PostgresOrganizationRepository implements IOrganizationRepository {
     return res.rows[0] ? mapMember(res.rows[0]) : null;
   }
 
-  public async addMember(organizationId: string, userId: string, role: OrganizationRole): Promise<void> {
-    try {
-      await this.pool.query(
-        'INSERT INTO identidade.memberships (organization_id, user_id, role) VALUES ($1, $2, $3)',
-        [organizationId, userId, role]
-      );
-    } catch (err) {
-      // Dois pedidos simultâneos para a mesma pessoa: a chave (organização, usuário) barra o segundo
-      if (err instanceof DatabaseError && err.code === '23505') throw new AlreadyMemberError();
-      throw err;
-    }
+  public async addMember(
+    organizationId: string,
+    userId: string,
+    role: OrganizationRole,
+    actingAdminId: string
+  ): Promise<void> {
+    await this.changeMembers(
+      organizationId,
+      actingAdminId,
+      'INSERT INTO identidade.memberships (organization_id, user_id, role) VALUES ($1, $2, $3)',
+      [organizationId, userId, role]
+    );
   }
 
-  public async changeRole(organizationId: string, userId: string, role: OrganizationRole): Promise<void> {
+  public async changeRole(
+    organizationId: string,
+    userId: string,
+    role: OrganizationRole,
+    actingAdminId: string
+  ): Promise<void> {
     await this.changeMembers(
+      organizationId,
+      actingAdminId,
       'UPDATE identidade.memberships SET role = $3 WHERE organization_id = $1 AND user_id = $2',
       [organizationId, userId, role]
     );
   }
 
-  public async removeMember(organizationId: string, userId: string): Promise<void> {
-    await this.changeMembers('DELETE FROM identidade.memberships WHERE organization_id = $1 AND user_id = $2', [
+  public async removeMember(organizationId: string, userId: string, actingAdminId: string | null): Promise<void> {
+    await this.changeMembers(
       organizationId,
-      userId,
-    ]);
+      actingAdminId,
+      'DELETE FROM identidade.memberships WHERE organization_id = $1 AND user_id = $2',
+      [organizationId, userId]
+    );
   }
 
   public async countAdmins(organizationId: string): Promise<number> {
@@ -118,34 +134,67 @@ export class PostgresOrganizationRepository implements IOrganizationRepository {
     return res.rows[0].admins;
   }
 
+  public async countMembers(organizationId: string): Promise<number> {
+    const res = await this.pool.query(
+      'SELECT count(*)::int AS members FROM identidade.memberships WHERE organization_id = $1',
+      [organizationId]
+    );
+    return res.rows[0].members;
+  }
+
   /**
-   * Rebaixar ou remover membro. O caso de uso já confere o último administrador antes; aqui fica
-   * a rede de segurança para dois pedidos simultâneos (D69). A conferência do banco é um trigger
-   * adiado, que só roda no COMMIT: por isso a transação explícita, para o erro sair neste método.
+   * Alteração de membros numa transação:
+   * 1. confere que quem pediu ainda é ADMIN e trava a linha dele (FOR SHARE) até o fim (D66);
+   * 2. faz a alteração;
+   * 3. no COMMIT, o trigger adiado confere que a organização não ficou sem administrador.
+   *    O caso de uso já confere antes, para dar a mensagem; aqui fica a rede de segurança para
+   *    pedidos simultâneos (D69). Por isso a transação explícita: o erro sai neste método.
    */
-  private async changeMembers(sql: string, params: unknown[]): Promise<void> {
+  private async changeMembers(
+    organizationId: string,
+    actingAdminId: string | null,
+    sql: string,
+    params: unknown[]
+  ): Promise<void> {
     try {
-      await this.inTransaction((client) => client.query(sql, params));
+      await this.inTransaction(async (client) => {
+        if (actingAdminId) {
+          const res = await client.query(
+            'SELECT role FROM identidade.memberships WHERE organization_id = $1 AND user_id = $2 FOR SHARE',
+            [organizationId, actingAdminId]
+          );
+          if (res.rows.length === 0) throw new OrganizationNotFoundError();
+          if (res.rows[0].role !== 'ADMIN') throw new NotOrganizationAdminError();
+        }
+        await client.query(sql, params);
+      });
     } catch (err) {
       if (isNoAdminLeftError(err)) throw new LastAdminError();
+      if (err instanceof DatabaseError && err.code === '23505') throw new AlreadyMemberError(); // mesma pessoa duas vezes
+      if (err instanceof DatabaseError && err.code === '40P01') throw new ConcurrentMembershipChangeError(); // impasse
       throw err;
     }
   }
 
   private async inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    let result: T;
     try {
       await client.query('BEGIN');
-      const result = await work(client);
+      result = await work(client);
       await client.query('COMMIT');
-      return result;
     } catch (err) {
-      // Um COMMIT que falhou já desfez a transação; o ROLLBACK extra só gera um aviso
-      await client.query('ROLLBACK').catch(() => undefined);
+      // Um COMMIT que falhou já desfez a transação; o ROLLBACK extra só gera um aviso.
+      // Se nem o ROLLBACK funcionar, a conexão caiu: é descartada em vez de voltar ao pool
+      let broken: Error | undefined;
+      await client.query('ROLLBACK').catch((rollbackErr: Error) => {
+        broken = rollbackErr;
+      });
+      client.release(broken);
       throw err;
-    } finally {
-      client.release();
     }
+    client.release();
+    return result;
   }
 }
 

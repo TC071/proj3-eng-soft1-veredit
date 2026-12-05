@@ -9,6 +9,7 @@ import { RemoveMemberUseCase } from '../usecases/RemoveMemberUseCase';
 import {
   AccountNotFoundError,
   AlreadyMemberError,
+  ConcurrentMembershipChangeError,
   LastAdminError,
   MemberNotFoundError,
   NotOrganizationAdminError,
@@ -108,7 +109,10 @@ export class OrganizationsController {
           ? 404
           : err instanceof NotOrganizationAdminError
             ? 403
-            : err instanceof AlreadyMemberError || err instanceof PersonalOrganizationError || err instanceof LastAdminError
+            : err instanceof AlreadyMemberError ||
+                err instanceof PersonalOrganizationError ||
+                err instanceof LastAdminError ||
+                err instanceof ConcurrentMembershipChangeError
               ? 409
               : 500;
       // C-03: erro inesperado (do banco, por exemplo) não vai para o cliente

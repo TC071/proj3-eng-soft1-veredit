@@ -28,14 +28,25 @@ export interface IOrganizationRepository {
 
   findMember(organizationId: string, userId: string): Promise<OrganizationMember | null>;
 
+  /*
+   * Alterações de membros. actingAdminId: quem pediu a alteração, conferido como ADMIN na
+   * MESMA transação da alteração (D66), com a linha dele travada até o fim: um administrador
+   * rebaixado ao mesmo tempo não consegue concluir a alteração. null = o próprio membro saindo.
+   *
+   * Todas podem lançar NotOrganizationAdminError, OrganizationNotFoundError (quem pediu não é
+   * mais membro) e ConcurrentMembershipChangeError (impasse entre pedidos simultâneos).
+   */
+
   /** @throws AlreadyMemberError */
-  addMember(organizationId: string, userId: string, role: OrganizationRole): Promise<void>;
+  addMember(organizationId: string, userId: string, role: OrganizationRole, actingAdminId: string): Promise<void>;
 
   /** @throws LastAdminError */
-  changeRole(organizationId: string, userId: string, role: OrganizationRole): Promise<void>;
+  changeRole(organizationId: string, userId: string, role: OrganizationRole, actingAdminId: string): Promise<void>;
 
   /** @throws LastAdminError */
-  removeMember(organizationId: string, userId: string): Promise<void>;
+  removeMember(organizationId: string, userId: string, actingAdminId: string | null): Promise<void>;
 
   countAdmins(organizationId: string): Promise<number>;
+
+  countMembers(organizationId: string): Promise<number>;
 }
