@@ -21,8 +21,12 @@ export interface SessionCheck {
  * (Postgres no piloto; Redis quando o C18 chegar, como prevê a arquitetura).
  */
 export interface ITokenRevocationList {
-  /** Revoga o token até `expiresAt`. Revogar de novo o mesmo token não é erro. */
-  revoke(jti: string, userId: string, expiresAt: Date): Promise<void>;
+  /**
+   * Revoga o token até `expiresAt`. Revogar de novo o mesmo token não é erro.
+   * Devolve true se ESTA chamada revogou, e false se o token já estava revogado: a troca de
+   * organização usa isso para que só um pedido consuma o token (D73).
+   */
+  revoke(jti: string, userId: string, expiresAt: Date): Promise<boolean>;
   /** Uma consulta só por pedido: o token ainda vale? E qual o papel atual na organização ativa? */
   checkSession(
     token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion' | 'organizationId'>

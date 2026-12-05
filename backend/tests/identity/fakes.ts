@@ -125,7 +125,11 @@ export class InMemoryRevocationList implements ITokenRevocationList {
     private readonly users?: InMemoryUserRepository,
     private readonly organizations?: IOrganizationRepository
   ) {}
-  async revoke(jti: string, userId: string, expiresAt: Date) { this.revoked.set(jti, { userId, expiresAt }); }
+  async revoke(jti: string, userId: string, expiresAt: Date) {
+    if (this.revoked.has(jti)) return false;
+    this.revoked.set(jti, { userId, expiresAt });
+    return true;
+  }
   async checkSession(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion' | 'organizationId'>): Promise<SessionCheck> {
     if (this.failing) throw new Error('banco fora do ar');
     const organizationRole = this.organizations

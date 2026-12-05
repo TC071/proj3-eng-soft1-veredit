@@ -1041,7 +1041,10 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:**
   - o login entra **sempre na organização pessoal**. A resposta mantém `token` e `user`, e ganha `activeOrganization` (id, nome, pessoal, papel) e `organizations` (a lista de `GET /organizations`). O frontend atual ignora os campos novos e continua funcionando;
-  - `POST /api/identity/session/organization { organizationId }` troca a organização ativa e responde como o login, com um **token novo**. O token do pedido vai para a **lista de bloqueio**, para a sessão não acumular tokens válidos de organizações diferentes. Não sendo membro, ou com id fora do formato: 404, sem revogar nada;
+  - `POST /api/identity/session/organization { organizationId }` troca a organização ativa e responde como o login, com um **token novo**. Não sendo membro, ou com id fora do formato: 404, sem revogar nada;
+  - **o token do pedido é consumido antes de o novo ser emitido**, de forma atômica: ele vai para a lista de bloqueio com um `INSERT ... ON CONFLICT DO NOTHING RETURNING`, e só segue o pedido que de fato o inseriu. Os outros recebem 401 "Sessão encerrada". Assim, pedidos simultâneos com o mesmo token geram **no máximo um** token novo, e um logout ao mesmo tempo também consome o token: só um dos dois vence;
+  - **o token novo herda a expiração e a versão de sessões do antigo.** Trocar de organização não estende nem renova a sessão, e uma troca de senha no meio do pedido não gera um token válido na versão nova (D57): nesse caso, a resposta também é 401;
+  - **por quê:** a revisão do PR #33 mostrou que a primeira versão (emitir e só depois revogar) transformava um token em vários, cada um com 15 minutos novos. Isso dava para renovar sem fim, inclusive depois do logout;
   - lembrar a última organização usada fica para depois (seria uma coluna nova em `users`).
 - **Correção junto:** o login respondia 401 com a mensagem de **qualquer** erro que não fosse do banco. Um bug virava "credenciais inválidas" e expunha a mensagem interna. Agora só `InvalidCredentialsError` (e-mail ou senha errados) responde 401; o resto responde 500 genérico, com log.
 
