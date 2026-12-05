@@ -18,7 +18,7 @@ describe('JwtTokenService (E-10)', () => {
 
   it('cada token tem um jti próprio e a expiração', async () => {
     const service = await loadService();
-    const payload = { userId: 'user-1', email: 'maria@exemplo.com.br', role: 'common', sessionVersion: 3 };
+    const payload = { userId: 'user-1', email: 'maria@exemplo.com.br', accountType: 'common', sessionVersion: 3 };
     const a = service.verifyToken(service.generateToken(payload))!;
     const b = service.verifyToken(service.generateToken(payload))!;
 
@@ -31,13 +31,13 @@ describe('JwtTokenService (E-10)', () => {
 
   it('recusa um token sem jti (emitido antes do E-10), mesmo com assinatura válida', async () => {
     const service = await loadService();
-    const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', role: 'common' }, SECRET, { expiresIn: '15m' });
+    const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', accountType: 'common' }, SECRET, { expiresIn: '15m' });
     expect(service.verifyToken(old)).toBeNull();
   });
 
   it('recusa um token sem a versão das sessões (emitido antes da D57)', async () => {
     const service = await loadService();
-    const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', role: 'common' }, SECRET, { expiresIn: '15m', jwtid: 'abc' });
+    const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', accountType: 'common' }, SECRET, { expiresIn: '15m', jwtid: 'abc' });
     expect(service.verifyToken(old)).toBeNull();
   });
 });

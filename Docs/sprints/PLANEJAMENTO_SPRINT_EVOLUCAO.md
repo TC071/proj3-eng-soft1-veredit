@@ -73,7 +73,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 
 | ID | Item | Estimativa | Depende de | Referência |
 |---|---|---|---|---|
-| E-01 | Modelo de dados e migrações | M | C-05 | ADR 4 |
+| E-01 | ✅ Modelo de dados e migrações. **Concluído em 04/12/2026**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
 | E-02 | Organizações, membros e papéis | M | E-01 | N1 |
 | E-03 | JWT com organização ativa e papel | M | E-02 | ADR 2 |
 | E-04 | Autorização por papel e operação | M | E-03 | ADR 5 |
@@ -99,7 +99,9 @@ Migrações novas, que dependem do C-05:
 | `registros` | `evidence_records` | + `organization_id`, + `created_by` |
 | `registros` | `evidence_shares` | record_id, compartilhado_com (usuário ou organização), por, criado_em |
 
-Inclui a **migração de dados**: cada usuário atual ganha uma organização pessoal (Q3), e os registros atuais passam para ela.
+~~Inclui a **migração de dados**: cada usuário atual ganha uma organização pessoal (Q3), e os registros atuais passam para ela.~~
+
+**Como ficou (D61 a D65):** não há migração de dados, porque não havia usuários reais: o banco de desenvolvimento é recriado. Todo cadastro novo cria a organização pessoal com o usuário como `ADMIN`. Em vez de `created_by`, o registro mantém o `user_id` (quem capturou) e ganha `organization_id`. `users.role` passou a se chamar `account_type`. As regras de integridade (CPF, OAB, transições de status, prova imutável, saldo e extrato, administrador obrigatório) ficam no próprio banco.
 
 ### E-02 — Organizações, membros e papéis
 

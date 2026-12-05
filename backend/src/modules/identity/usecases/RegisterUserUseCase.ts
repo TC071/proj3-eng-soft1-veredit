@@ -1,5 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import { User, UserRole } from '../domain/User';
+import { AccountType, User } from '../domain/User';
+import { isValidCpf, normalizeCpf } from '../domain/Cpf';
+import { Organization } from '../domain/Organization';
 import { IUserRepository } from '../domain/IUserRepository';
 import { IPasswordHasher } from '../domain/IPasswordHasher';
 
@@ -7,13 +9,16 @@ export interface RegisterUserDTO {
   name: string;
   email: string;
   password: string;
-  role: UserRole;
+  accountType: AccountType;
   cpf: string;
   oab?: string;
 }
 
 /**
  * REQ 01: Cadastrar Usuário
+ * E-01: o cadastro também cria a organização pessoal do usuário, da qual ele é o administrador,
+ * na mesma transação (D63). A carteira dessa organização é criada pelo módulo de créditos
+ * quando for usada pela primeira vez (E-06): este serviço não escreve no esquema creditos (ADR 4).
  * Princípio SOLID:
  * - S (Single Responsibility): Responsável exclusivamente pelas regras de negócio de cadastro.
  * - D (Dependency Inversion): Depende das abstrações IUserRepository e IPasswordHasher via construtor.
@@ -32,12 +37,17 @@ export class RegisterUserUseCase {
       throw new Error('E-mail já cadastrado no sistema.');
     }
 
-    const cpfExists = await this.userRepository.findByCpf(dto.cpf);
+    // D62: CPF guardado só com os dígitos, para que o mesmo CPF não entre duas vezes com outra pontuação
+    const cpf = normalizeCpf(dto.cpf);
+    if (!isValidCpf(cpf)) {
+      throw new Error('CPF inválido.');
+    }
+    const cpfExists = await this.userRepository.findByCpf(cpf);
     if (cpfExists) {
       throw new Error('CPF já cadastrado no sistema.');
     }
 
-    if (dto.role === 'lawyer' && !dto.oab) {
+    if (dto.accountType === 'lawyer' && !dto.oab) {
       throw new Error('Número de OAB é obrigatório para cadastro de advogado.');
     }
 
@@ -48,12 +58,19 @@ export class RegisterUserUseCase {
       name: dto.name,
       email,
       passwordHash,
-      role: dto.role,
-      cpf: dto.cpf,
-      oab: dto.oab,
+      accountType: dto.accountType,
+      cpf,
+      oab: dto.accountType === 'lawyer' ? dto.oab : undefined,
     });
 
-    await this.userRepository.save(newUser);
+    const personalOrganization: Organization = {
+      id: uuidv4(),
+      name: newUser.name,
+      personal: true,
+      createdBy: newUser.id,
+    };
+
+    await this.userRepository.saveWithPersonalOrganization(newUser, personalOrganization);
     return newUser;
   }
 }

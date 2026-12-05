@@ -23,12 +23,12 @@ export class IdentityController {
 
   public register = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { name, email, password, role, cpf, oab } = req.body;
+      const { name, email, password, accountType, cpf, oab } = req.body;
       const user = await this.registerUserUseCase.execute({
         name,
         email,
         password,
-        role,
+        accountType,
         cpf,
         oab,
       });
@@ -39,7 +39,7 @@ export class IdentityController {
           id: user.id,
           name: user.name,
           email: user.email,
-          role: user.role,
+          accountType: user.accountType,
         },
       });
     } catch (err: any) {

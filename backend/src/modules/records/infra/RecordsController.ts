@@ -12,7 +12,7 @@ import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { manifestDownloadName, readManifestInfo } from '../domain/EvidenceManifest';
 import { UpdateRecordAnnotationsUseCase } from '../usecases/UpdateRecordAnnotationsUseCase';
 import { RecordValidationError } from '../domain/RecordValidationError';
-import { RecordBusyError } from '../domain/RecordBusyError';
+import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 
 export class RecordsController {
   constructor(
@@ -67,6 +67,7 @@ export class RecordsController {
         err instanceof RecordNotFoundError ? 404
         : err instanceof TargetUrlNotAllowedError ? 400
         : err instanceof CaptureFailedError ? 422
+        : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError ? 409
         : 500;
       res.status(status).json({ error: err.message });
     }

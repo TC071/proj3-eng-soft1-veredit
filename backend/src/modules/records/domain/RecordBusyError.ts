@@ -5,3 +5,11 @@ export class RecordBusyError extends Error {
     this.name = 'RecordBusyError';
   }
 }
+
+/** A prova deste registro já foi concluída: não é capturada de novo (ADR 7). O controller responde 409. */
+export class RecordAlreadyCompletedError extends Error {
+  constructor() {
+    super('Este registro já foi capturado e a prova não pode ser refeita. Crie um novo registro para capturar de novo.');
+    this.name = 'RecordAlreadyCompletedError';
+  }
+}

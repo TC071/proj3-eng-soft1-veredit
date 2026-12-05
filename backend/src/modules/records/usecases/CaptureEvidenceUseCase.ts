@@ -15,6 +15,7 @@ import {
 } from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 
 export interface CaptureEvidenceDTO {
   recordId: string;
@@ -39,14 +40,21 @@ export class CaptureEvidenceUseCase {
   ) {}
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
-    const record = await this.recordRepository.findById(dto.recordId);
+    const found = await this.recordRepository.findById(dto.recordId);
     // ADR 3 (Segurança) + ADR 5: só o dono do registro (userId vindo do JWT) pode capturá-lo
-    if (!record || record.userId !== dto.userId) {
+    if (!found || found.userId !== dto.userId) {
       throw new RecordNotFoundError();
     }
+    if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
 
-    record.markAsCapturing(); // registra o início da captura (started_at)
-    await this.recordRepository.update(record);
+    // D65: passa para CAPTURING (e registra started_at) num UPDATE atômico. Se outro pedido
+    // pegou o registro antes, ou se ele foi concluído nesse meio-tempo, esta captura não roda.
+    const record = await this.recordRepository.claimForCapture(found.id);
+    if (!record) {
+      const current = await this.recordRepository.findById(found.id);
+      if (current?.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
+      throw new RecordBusyError();
+    }
 
     try {
       // 0. C11 (ADR 3): confere de novo o destino (registros antigos, DNS que mudou desde a criação)

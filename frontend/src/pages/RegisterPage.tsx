@@ -8,7 +8,7 @@ interface RegisterPageProps {
 }
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
-  const [role, setRole] = useState<'lawyer' | 'common'>('lawyer');
+  const [accountType, setAccountType] = useState<'lawyer' | 'common'>('lawyer');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,7 +34,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
     setLoading(true);
 
     try {
-      const fullOab = role === 'lawyer' ? `${oab}/${oabUf}` : undefined;
+      const fullOab = accountType === 'lawyer' ? `${oab}/${oabUf}` : undefined;
 
       await apiRequest('/identity/register', {
         method: 'POST',
@@ -43,7 +43,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
           email,
           password,
           cpf,
-          role,
+          accountType,
           oab: fullOab,
         }),
       });
@@ -131,39 +131,39 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                 <div
-                  onClick={() => setRole('lawyer')}
+                  onClick={() => setAccountType('lawyer')}
                   style={{
                     border: '1px solid #111827',
                     padding: '0.85rem',
-                    backgroundColor: role === 'lawyer' ? '#111827' : '#ffffff',
-                    color: role === 'lawyer' ? '#ffffff' : '#111827',
+                    backgroundColor: accountType === 'lawyer' ? '#111827' : '#ffffff',
+                    color: accountType === 'lawyer' ? '#ffffff' : '#111827',
                     cursor: 'pointer',
                     transition: 'all 0.2s'
                   }}
                 >
                   <div style={{ fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.2rem' }}>
-                    {role === 'lawyer' ? '● ' : '○ '}Advogado
+                    {accountType === 'lawyer' ? '● ' : '○ '}Advogado
                   </div>
-                  <div style={{ fontSize: '0.7rem', color: role === 'lawyer' ? '#9ca3af' : '#6b7280' }}>
+                  <div style={{ fontSize: '0.7rem', color: accountType === 'lawyer' ? '#9ca3af' : '#6b7280' }}>
                     Inclui número da OAB no relatório.
                   </div>
                 </div>
 
                 <div
-                  onClick={() => setRole('common')}
+                  onClick={() => setAccountType('common')}
                   style={{
                     border: '1px solid #111827',
                     padding: '0.85rem',
-                    backgroundColor: role === 'common' ? '#111827' : '#ffffff',
-                    color: role === 'common' ? '#ffffff' : '#111827',
+                    backgroundColor: accountType === 'common' ? '#111827' : '#ffffff',
+                    color: accountType === 'common' ? '#ffffff' : '#111827',
                     cursor: 'pointer',
                     transition: 'all 0.2s'
                   }}
                 >
                   <div style={{ fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.2rem' }}>
-                    {role === 'common' ? '● ' : '○ '}Usuário comum
+                    {accountType === 'common' ? '● ' : '○ '}Usuário comum
                   </div>
-                  <div style={{ fontSize: '0.7rem', color: role === 'common' ? '#9ca3af' : '#6b7280' }}>
+                  <div style={{ fontSize: '0.7rem', color: accountType === 'common' ? '#9ca3af' : '#6b7280' }}>
                     Pessoa física.
                   </div>
                 </div>
@@ -202,6 +202,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
               <input
                 type="text"
                 required
+                inputMode="numeric"
+                maxLength={14}
                 value={cpf}
                 onChange={(e) => setCpf(e.target.value)}
                 style={{
@@ -219,7 +221,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
             </div>
 
             {/* Campos OAB (Se Advogado) */}
-            {role === 'lawyer' && (
+            {accountType === 'lawyer' && (
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1.5rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.4rem', color: '#111827', textTransform: 'uppercase' }}>
@@ -228,8 +230,12 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onSuccess }) => {
                   <input
                     type="text"
                     required
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="[0-9]{1,6}"
+                    title="Só os números da OAB, até 6 dígitos"
                     value={oab}
-                    onChange={(e) => setOab(e.target.value)}
+                    onChange={(e) => setOab(e.target.value.replace(/\D/g, ''))}
                     style={{
                       width: '100%',
                       padding: '0.5rem 0',

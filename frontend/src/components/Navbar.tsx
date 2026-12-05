@@ -148,10 +148,10 @@ export const Navbar: React.FC = () => {
             {/* C-11: o saldo de créditos fica oculto até existir a carteira (E-06 da sprint de
                 evolução). Antes era um valor fixo ("12 créditos") que não vinha do backend. */}
             <div>
-              {user?.role === 'lawyer' ? 'Dr(a). ' : ''}
+              {user?.accountType === 'lawyer' ? 'Dr(a). ' : ''}
               <strong style={{ color: '#000000' }}>{user?.name}</strong> ·{' '}
-              {user?.role === 'lawyer' ? 'Advogado' : 'Cidadão'}
-              {user?.role === 'lawyer' && ' · OAB Autenticada'}
+              {user?.accountType === 'lawyer' ? 'Advogado' : 'Cidadão'}
+              {user?.accountType === 'lawyer' && ' · OAB Autenticada'}
             </div>
           </div>
         </div>

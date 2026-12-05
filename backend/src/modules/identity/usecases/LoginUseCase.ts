@@ -13,7 +13,7 @@ export interface LoginResult {
     id: string;
     name: string;
     email: string;
-    role: string;
+    accountType: string;
   };
 }
 
@@ -44,7 +44,7 @@ export class LoginUseCase {
     const token = this.tokenGenerator.generateToken({
       userId: user.id,
       email: user.email,
-      role: user.role,
+      accountType: user.accountType,
       sessionVersion: user.sessionVersion,
     });
 
@@ -54,7 +54,7 @@ export class LoginUseCase {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: user.role,
+        accountType: user.accountType,
       },
     };
   }

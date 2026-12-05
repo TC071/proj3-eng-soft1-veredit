@@ -21,8 +21,8 @@ describe.skipIf(!database)('lista de bloqueio de tokens no PostgreSQL (integraç
     // D57: só passa o token de um usuário que existe e com a versão de sessões atual
     await pool.query('DELETE FROM identidade.users WHERE id = $1', [userId]);
     await pool.query(
-      `INSERT INTO identidade.users (id, name, email, password_hash, role, cpf)
-       VALUES ($1, 'Teste de Revogação', 'integracao.revogacao@exemplo.com', 'x', 'common', '000.000.000-03')`,
+      `INSERT INTO identidade.users (id, name, email, password_hash, account_type, cpf)
+       VALUES ($1, 'Teste de Revogação', 'integracao.revogacao@exemplo.com', 'x', 'common', '39053344705')`,
       [userId]
     );
   });

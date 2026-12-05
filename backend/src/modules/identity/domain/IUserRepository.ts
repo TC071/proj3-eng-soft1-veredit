@@ -1,3 +1,4 @@
+import { Organization } from './Organization';
 import { User } from './User';
 
 /**
@@ -7,8 +8,13 @@ import { User } from './User';
  * - I (Interface Segregation): Contrato exclusivo de persistência de identidade.
  */
 export interface IUserRepository {
+  /** CPF só com os dígitos (normalizeCpf). */
   findByCpf(cpf: string): Promise<User | null>;
-  save(user: User): Promise<void>;
+  /**
+   * E-01: grava o usuário, a organização pessoal dele e a membership de administrador numa
+   * transação só. Se qualquer parte falhar, nada fica gravado.
+   */
+  saveWithPersonalOrganization(user: User, organization: Organization): Promise<void>;
   findById(id: string): Promise<User | null>;
   /**
    * Busca pelo e-mail sem diferenciar maiúsculas e minúsculas, usada no cadastro, no login e

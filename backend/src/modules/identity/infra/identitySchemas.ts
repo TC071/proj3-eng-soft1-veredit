@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCpf, normalizeCpf } from '../domain/Cpf';
 
 /**
  * C-03: esquemas de entrada do módulo de identidade (REQ 01 e REQ 03).
@@ -7,6 +8,7 @@ import { z } from 'zod';
  */
 
 const CPF_PATTERN = /^(\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/;
+const OAB_PATTERN = /^\d{1,6}\/[A-Z]{2}$/;
 const PASSWORD_MIN_LENGTH = 8;
 /**
  * O bcrypt só considera os primeiros 72 bytes da senha (D43). O limite é em bytes UTF-8,
@@ -44,22 +46,27 @@ export const registerSchema = z
       .max(255, 'O nome deve ter no máximo 255 caracteres.'),
     email: emailSchema,
     password: passwordSchema,
-    role: z.enum(['lawyer', 'common'], {
-      errorMap: () => ({ message: 'Informe o tipo de usuário: "common" (usuário comum) ou "lawyer" (advogado).' }),
+    accountType: z.enum(['lawyer', 'common'], {
+      errorMap: () => ({ message: 'Informe o tipo de conta: "common" (usuário comum) ou "lawyer" (advogado).' }),
     }),
+    // D62: aceita com ou sem pontuação e guarda só os dígitos
     cpf: z
       .string({ required_error: 'Informe o CPF.', invalid_type_error: 'O CPF deve ser um texto.' })
       .trim()
-      .regex(CPF_PATTERN, 'Informe um CPF com 11 dígitos, com ou sem pontuação (ex.: 000.000.000-00).'),
+      .regex(CPF_PATTERN, 'Informe um CPF com 11 dígitos, com ou sem pontuação (ex.: 000.000.000-00).')
+      .transform(normalizeCpf)
+      .refine(isValidCpf, 'CPF inválido: confira os dígitos.'),
+    // D62: número da OAB e UF, como "123456/BA" (o banco confere o mesmo formato)
     oab: z
       .string({ invalid_type_error: 'O número da OAB deve ser um texto.' })
       .trim()
-      .max(50, 'O número da OAB deve ter no máximo 50 caracteres.')
+      .toUpperCase()
       .nullish()
-      .transform((value) => value || undefined),
+      .transform((value) => value || undefined)
+      .refine((value) => value === undefined || OAB_PATTERN.test(value), 'Informe a OAB com o número e a UF, como 123456/BA.'),
   })
   .superRefine((data, ctx) => {
-    if (data.role === 'lawyer' && !data.oab) {
+    if (data.accountType === 'lawyer' && !data.oab) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['oab'],
