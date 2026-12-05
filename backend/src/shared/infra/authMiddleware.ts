@@ -1,10 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { IAuthTokenVerifier } from '../../modules/identity/domain/IAuthTokenVerifier';
 import { ITokenRevocationList } from '../../modules/identity/domain/ITokenRevocationList';
-import { VerifiedToken } from '../../modules/identity/domain/TokenPayload';
+import { AuthenticatedUser } from '../../modules/identity/domain/TokenPayload';
 
 export interface AuthenticatedRequest extends Request {
-  user?: VerifiedToken;
+  user?: AuthenticatedUser;
 }
 
 /**
@@ -13,6 +13,8 @@ export interface AuthenticatedRequest extends Request {
  *
  * E-10 (REQ 04): além da assinatura e da validade, confere se o token não está na lista de
  * bloqueio (logout) nem é de antes de uma redefinição de senha do usuário (D57).
+ * E-03 (D71): a mesma consulta devolve o papel ATUAL na organização ativa do token, que vai
+ * em req.user.organizationRole (null se a pessoa não é mais membro, D72: não é 401).
  * Essa é a única consulta por requisição, por chave primária. Se a lista
  * não puder ser consultada, a requisição é recusada (503): na dúvida, um token revogado não passa.
  */
@@ -36,18 +38,21 @@ export function createAuthMiddleware(tokenVerifier: IAuthTokenVerifier, revocati
       return;
     }
 
+    let organizationRole: AuthenticatedUser['organizationRole'];
     try {
-      if (await revocationList.isRevoked(token)) {
+      const session = await revocationList.checkSession(token);
+      if (session.revoked) {
         res.status(401).json({ error: 'Sessão encerrada. Entre novamente.' });
         return;
       }
+      organizationRole = session.organizationRole;
     } catch (err: any) {
       console.error('Erro ao consultar a lista de bloqueio de tokens:', err?.message ?? err);
       res.status(503).json({ error: 'Não foi possível validar a sessão. Tente novamente.' });
       return;
     }
 
-    req.user = token;
+    req.user = { ...token, organizationRole };
     next();
   };
 }

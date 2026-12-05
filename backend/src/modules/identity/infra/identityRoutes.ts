@@ -2,7 +2,13 @@ import { RequestHandler, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { IdentityController } from './IdentityController';
 import { validateBody } from '../../../shared/infra/validateBody';
-import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from './identitySchemas';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  switchOrganizationSchema,
+} from './identitySchemas';
 
 /**
  * REQ 02 (S7): no máximo 10 pedidos por IP a cada 15 minutos, somando as duas rotas de
@@ -30,6 +36,9 @@ export function createIdentityRoutes(controller: IdentityController, auth: Reque
   router.post('/login', validateBody(loginSchema), controller.login);
   // REQ 04 (E-10): revoga o token da própria requisição
   router.post('/logout', auth, controller.logout);
+  // E-03: sessão atual e troca da organização ativa
+  router.get('/session', auth, controller.session);
+  router.post('/session/organization', auth, validateBody(switchOrganizationSchema), controller.switchOrganization);
 
   const passwordRecoveryLimiter = createPasswordRecoveryLimiter();
   router.post('/password/forgot', passwordRecoveryLimiter, validateBody(forgotPasswordSchema), controller.forgotPassword);

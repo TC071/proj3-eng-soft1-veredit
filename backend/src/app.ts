@@ -16,6 +16,9 @@ import { ListMembersUseCase } from './modules/identity/usecases/ListMembersUseCa
 import { AddMemberUseCase } from './modules/identity/usecases/AddMemberUseCase';
 import { ChangeMemberRoleUseCase } from './modules/identity/usecases/ChangeMemberRoleUseCase';
 import { RemoveMemberUseCase } from './modules/identity/usecases/RemoveMemberUseCase';
+import { SessionIssuer } from './modules/identity/usecases/SessionIssuer';
+import { GetSessionUseCase } from './modules/identity/usecases/GetSessionUseCase';
+import { SwitchOrganizationUseCase } from './modules/identity/usecases/SwitchOrganizationUseCase';
 import { RegisterUserUseCase } from './modules/identity/usecases/RegisterUserUseCase';
 import { LoginUseCase } from './modules/identity/usecases/LoginUseCase';
 import { RequestPasswordResetUseCase } from './modules/identity/usecases/RequestPasswordResetUseCase';
@@ -64,7 +67,10 @@ export function createApp() {
   const userRepository = new PostgresUserRepository(pool);
 
   const registerUserUseCase = new RegisterUserUseCase(userRepository, passwordHasher);
-  const loginUseCase = new LoginUseCase(userRepository, passwordHasher, tokenService);
+  const organizationRepository = new PostgresOrganizationRepository(pool);
+  // E-03: login e troca de organização emitem o token com a organização ativa
+  const sessionIssuer = new SessionIssuer(organizationRepository, tokenService);
+  const loginUseCase = new LoginUseCase(userRepository, passwordHasher, organizationRepository, sessionIssuer);
 
   // C17 + E-10: validador de JWT com a lista de bloqueio, compartilhado pelos módulos
   const revocationList = new PostgresTokenRevocationList(pool);
@@ -98,11 +104,12 @@ export function createApp() {
     loginUseCase,
     requestPasswordResetUseCase,
     resetPasswordUseCase,
-    new LogoutUseCase(revocationList)
+    new LogoutUseCase(revocationList),
+    new GetSessionUseCase(userRepository, organizationRepository),
+    new SwitchOrganizationUseCase(userRepository, organizationRepository, revocationList, sessionIssuer)
   );
 
   // E-02 (N1): organizações e membros. Montado antes de /api/identity para não passar pelas rotas de lá
-  const organizationRepository = new PostgresOrganizationRepository(pool);
   const organizationsController = new OrganizationsController(
     new CreateOrganizationUseCase(organizationRepository),
     new ListMyOrganizationsUseCase(organizationRepository),

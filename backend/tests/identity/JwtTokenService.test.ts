@@ -18,7 +18,7 @@ describe('JwtTokenService (E-10)', () => {
 
   it('cada token tem um jti próprio e a expiração', async () => {
     const service = await loadService();
-    const payload = { userId: 'user-1', email: 'maria@exemplo.com.br', accountType: 'common', sessionVersion: 3 };
+    const payload = { userId: 'user-1', email: 'maria@exemplo.com.br', accountType: 'common', sessionVersion: 3, organizationId: 'org-1' };
     const a = service.verifyToken(service.generateToken(payload))!;
     const b = service.verifyToken(service.generateToken(payload))!;
 
@@ -39,5 +39,23 @@ describe('JwtTokenService (E-10)', () => {
     const service = await loadService();
     const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', accountType: 'common' }, SECRET, { expiresIn: '15m', jwtid: 'abc' });
     expect(service.verifyToken(old)).toBeNull();
+  });
+
+  it('recusa um token sem a organização ativa (emitido antes do E-03, D71)', async () => {
+    const service = await loadService();
+    const old = jwt.sign({ userId: 'user-1', email: 'x@exemplo.com', accountType: 'common', sv: 0 }, SECRET, {
+      expiresIn: '15m',
+      jwtid: 'abc',
+    });
+    expect(service.verifyToken(old)).toBeNull();
+  });
+
+  it('o papel na organização não vai no token (D71)', async () => {
+    const service = await loadService();
+    const token = service.generateToken({ userId: 'u', email: 'x@exemplo.com', accountType: 'common', sessionVersion: 0, organizationId: 'org-1' });
+    const claims = jwt.decode(token) as Record<string, unknown>;
+    expect(claims.org).toBe('org-1');
+    expect(Object.keys(claims)).not.toContain('role');
+    expect(Object.keys(claims)).not.toContain('organizationRole');
   });
 });

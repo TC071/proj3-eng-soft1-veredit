@@ -13,7 +13,14 @@ export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
   public generateToken(payload: TokenPayload): string {
     // jwtid: identificador único, usado pela lista de bloqueio no logout (E-10)
     // sv: versão das sessões do usuário, conferida a cada requisição (D57)
-    const claims = { userId: payload.userId, email: payload.email, accountType: payload.accountType, sv: payload.sessionVersion };
+    // org: organização ativa (E-03, D71). O papel não vai no token: é lido do banco a cada pedido
+    const claims = {
+      userId: payload.userId,
+      email: payload.email,
+      accountType: payload.accountType,
+      sv: payload.sessionVersion,
+      org: payload.organizationId,
+    };
     return jwt.sign(claims, env.jwtSecret, {
       expiresIn: env.jwtExpiresIn as any,
       jwtid: uuidv4(),
@@ -22,17 +29,21 @@ export class JwtTokenService implements ITokenGenerator, IAuthTokenVerifier {
 
   public verifyToken(token: string): VerifiedToken | null {
     try {
-      const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload & Omit<TokenPayload, 'sessionVersion'> & { sv?: unknown };
+      const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload &
+        Omit<TokenPayload, 'sessionVersion' | 'organizationId'> & { sv?: unknown; org?: unknown };
       // Sem jti (D54) ou sem sv (D57), o token não poderia ser revogado: é recusado
       if (typeof decoded.jti !== 'string' || typeof decoded.exp !== 'number' || !Number.isInteger(decoded.sv)) return null;
       // E-01: tokens de antes da troca de role por accountType são recusados (D62)
       if (typeof decoded.accountType !== 'string') return null;
+      // E-03: tokens sem organização ativa (de antes do E-03) são recusados (D71)
+      if (typeof decoded.org !== 'string' || decoded.org === '') return null;
       return {
         userId: decoded.userId,
         email: decoded.email,
         accountType: decoded.accountType,
         jti: decoded.jti,
         sessionVersion: decoded.sv as number,
+        organizationId: decoded.org,
         expiresAt: new Date(decoded.exp * 1000),
       };
     } catch {

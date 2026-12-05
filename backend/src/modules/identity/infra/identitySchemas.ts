@@ -134,3 +134,13 @@ export const changeMemberRoleSchema = z
     role: organizationRoleSchema,
   })
   .strict();
+
+/** E-03 (D73): trocar a organização ativa. */
+export const switchOrganizationSchema = z
+  .object({
+    organizationId: z.string({
+      required_error: 'Informe a organização.',
+      invalid_type_error: 'A organização deve ser um texto.',
+    }),
+  })
+  .strict();

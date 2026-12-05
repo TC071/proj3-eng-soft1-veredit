@@ -5,7 +5,7 @@ import {
   IPasswordResetTokenRepository,
   NewPasswordResetToken,
 } from '../../src/modules/identity/domain/IPasswordResetTokenRepository';
-import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRevocationList';
+import { ITokenRevocationList, SessionCheck } from '../../src/modules/identity/domain/ITokenRevocationList';
 import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { IUserRepository } from '../../src/modules/identity/domain/IUserRepository';
 import { User } from '../../src/modules/identity/domain/User';
@@ -115,19 +115,26 @@ export function makeUser(overrides: Partial<ConstructorParameters<typeof User>[0
 
 /**
  * Lista de bloqueio em memória: tokens revogados pelo jti e versão das sessões (D57),
- * lida do repositório de usuários, como faz o Postgres.
+ * lida do repositório de usuários, como faz o Postgres. O papel na organização ativa (D71)
+ * vem do repositório de organizações; sem ele, o papel é sempre ADMIN.
  */
 export class InMemoryRevocationList implements ITokenRevocationList {
   revoked = new Map<string, { userId: string; expiresAt: Date }>();
   failing = false;
-  constructor(private readonly users?: InMemoryUserRepository) {}
+  constructor(
+    private readonly users?: InMemoryUserRepository,
+    private readonly organizations?: IOrganizationRepository
+  ) {}
   async revoke(jti: string, userId: string, expiresAt: Date) { this.revoked.set(jti, { userId, expiresAt }); }
-  async isRevoked(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion'>) {
+  async checkSession(token: Pick<VerifiedToken, 'jti' | 'userId' | 'sessionVersion' | 'organizationId'>): Promise<SessionCheck> {
     if (this.failing) throw new Error('banco fora do ar');
-    if (this.revoked.has(token.jti)) return true;
-    if (!this.users) return false;
+    const organizationRole = this.organizations
+      ? await this.organizations.findMembershipRole(token.organizationId, token.userId)
+      : 'ADMIN';
+    if (this.revoked.has(token.jti)) return { revoked: true, organizationRole };
+    if (!this.users) return { revoked: false, organizationRole };
     const user = await this.users.findById(token.userId);
-    return !user || user.sessionVersion !== token.sessionVersion;
+    return { revoked: !user || user.sessionVersion !== token.sessionVersion, organizationRole };
   }
 }
 

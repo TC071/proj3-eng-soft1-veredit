@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthMiddleware } from '../../src/shared/infra/authMiddleware';
 import { ITokenRevocationList } from '../../src/modules/identity/domain/ITokenRevocationList';
-import { InMemoryRevocationList, InMemoryUserRepository, makeUser } from './fakes';
+import { InMemoryOrganizationRepository, InMemoryRevocationList, InMemoryUserRepository, makeUser } from './fakes';
 import { VerifiedToken } from '../../src/modules/identity/domain/TokenPayload';
 import { LogoutUseCase } from '../../src/modules/identity/usecases/LogoutUseCase';
 
 const token: VerifiedToken = {
   userId: 'user-1', email: 'maria@exemplo.com.br', accountType: 'common',
-  jti: 'jti-1', sessionVersion: 0, expiresAt: new Date('2026-12-04T20:00:00Z'),
+  jti: 'jti-1', sessionVersion: 0, expiresAt: new Date('2026-12-04T20:00:00Z'), organizationId: 'org-1',
 };
 
 function run(list: ITokenRevocationList, verified: VerifiedToken | null, header = 'Bearer abc') {
@@ -24,7 +24,26 @@ describe('authMiddleware com a lista de bloqueio (E-10)', () => {
   it('token válido e não revogado passa, com o usuário na requisição', async () => {
     const { req, next } = await run(new InMemoryRevocationList(), token);
     expect(next).toHaveBeenCalledOnce();
-    expect(req.user).toEqual(token);
+    expect(req.user).toEqual({ ...token, organizationRole: 'ADMIN' });
+  });
+
+  it('o papel na requisição é o atual, lido do banco; quem saiu da organização passa com papel nulo (D71, D72)', async () => {
+    const users = new InMemoryUserRepository();
+    users.users.push(makeUser({ id: 'user-1' }), makeUser({ id: 'admin', email: 'admin@exemplo.com' }));
+    const orgs = new InMemoryOrganizationRepository(users);
+    await orgs.createWithAdmin({ id: 'org-1', name: 'Escritório', personal: false, createdBy: 'admin' });
+    await orgs.addMember('org-1', 'user-1', 'RECORDER', 'admin');
+    const list = new InMemoryRevocationList(users, orgs);
+
+    expect((await run(list, token)).req.user.organizationRole).toBe('RECORDER');
+
+    await orgs.changeRole('org-1', 'user-1', 'VIEWER', 'admin'); // vale no pedido seguinte, com o mesmo token
+    expect((await run(list, token)).req.user.organizationRole).toBe('VIEWER');
+
+    await orgs.removeMember('org-1', 'user-1', 'admin');
+    const removed = await run(list, token);
+    expect(removed.next).toHaveBeenCalledOnce(); // não é 401: ainda pode trocar de organização ou sair
+    expect(removed.req.user.organizationRole).toBeNull();
   });
 
   it('depois do logout, o mesmo token recebe 401', async () => {
