@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl } from '../services/api';
+import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, getStoredToken } from '../services/api';
 import { ROUTES } from '../routes';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../services/permissions';
@@ -86,6 +86,9 @@ const SharedBadge: React.FC = () => (
   </span>
 );
 
+/** A organização ativa mudou no meio da captura (E-09): a captura para em vez de seguir com outro token. */
+class OrganizationChangedError extends Error {}
+
 interface DashboardProps {
   /** Tela definida pela rota: /capturar, /registros ou /registros/:recordId */
   view: 'capture' | 'records' | 'details';
@@ -94,7 +97,7 @@ interface DashboardProps {
 export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const navigate = useNavigate();
   const { recordId } = useParams<{ recordId: string }>();
-  const { activeOrganization, canDo } = useAuth();
+  const { activeOrganization, canDo, lockOrganization } = useAuth();
   const organizationId = activeOrganization?.id;
   // F4: o papel decide o que aparece; o backend continua recusando com 403 (D75)
   const canCapture = canDo('records:capture');
@@ -120,12 +123,19 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
 
+  // Só a resposta do pedido mais recente vale: depois de uma troca de organização, a lista
+  // (ou o erro) da organização anterior que chegar atrasada é descartada
+  const latestRecordsRequest = useRef(0);
+
   const fetchRecords = async () => {
+    const requestId = ++latestRecordsRequest.current;
     try {
       const data = await apiRequest('/records');
+      if (requestId !== latestRecordsRequest.current) return;
       setRecords(data.records || []);
       setRecordsError('');
     } catch (err: any) {
+      if (requestId !== latestRecordsRequest.current) return;
       // Não esconder a falha: sem isso a tela dizia "Nenhum registro encontrado"
       setRecordsError(err.message || 'Não foi possível carregar os registros.');
     }
@@ -172,6 +182,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     setLoading(true);
     setActiveStep(1); // Pedido recebido
 
+    // E-09: o registro nasce na organização ativa (D79) e a captura usa o mesmo token. O seletor
+    // fica travado durante a captura; se a organização mudar mesmo assim (volta forçada para a
+    // pessoal, D72, ou troca em outra aba), a captura para com um aviso claro
+    const unlockOrganization = lockOrganization();
+    const startToken = getStoredToken();
+    const organizationChanged = () => getStoredToken() !== startToken;
+
     try {
       // 1. REQ 08: Iniciar registro de conteúdo
       const createRes = await apiRequest('/records', {
@@ -180,6 +197,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       });
 
       const recordId = createRes.record.id;
+      if (organizationChanged()) {
+        throw new OrganizationChangedError(
+          'A organização ativa mudou durante a captura. O registro foi iniciado na organização anterior, ' +
+            'mas a página não foi capturada. Volte para aquela organização e tente de novo.'
+        );
+      }
       setActiveStep(2); // Página acessada pelo servidor
 
       setTimeout(() => {
@@ -198,9 +221,14 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       setReference('');
       navigate(ROUTES.recordDetails(recordId));
     } catch (err: any) {
-      setError(err.message || 'Erro ao realizar captura da prova.');
+      setError(
+        !(err instanceof OrganizationChangedError) && organizationChanged()
+          ? 'A organização ativa mudou durante a captura e ela foi interrompida. Confira o livro de registros e tente de novo.'
+          : err.message || 'Erro ao realizar captura da prova.'
+      );
       await fetchRecords();
     } finally {
+      unlockOrganization();
       setLoading(false);
       setActiveStep(0);
     }

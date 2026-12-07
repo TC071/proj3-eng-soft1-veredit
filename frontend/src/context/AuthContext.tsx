@@ -5,6 +5,8 @@ import {
   SESSION_CHANGED_EVENT,
   SESSION_EXPIRED_EVENT,
   apiRequest,
+  getStoredToken,
+  runSessionSwitch,
 } from '../services/api';
 import { can, type Operation, type OrganizationRole } from '../services/permissions';
 
@@ -58,6 +60,13 @@ interface AuthContextData {
   /** Saldo da carteira da organização ativa (E-06); null se ainda não carregou ou falhou. */
   balance: number | null;
   refreshBalance: () => Promise<void>;
+  /**
+   * Trava a troca de organização pelo seletor enquanto uma operação depende da organização ativa
+   * (ex.: a captura cria o registro numa organização e captura em seguida). Devolve a função que destrava.
+   */
+  lockOrganization: () => () => void;
+  /** Há uma operação travando a troca de organização. */
+  organizationLocked: boolean;
   /** Aviso sobre a organização (ex.: a pessoa saiu e voltou para a pessoal, D72); null se não houver. */
   organizationNotice: string | null;
   clearOrganizationNotice: () => void;
@@ -160,24 +169,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [organizations, setOrganizations] = useState<OrganizationSummary[]>(initialSession.organizations);
   const [balance, setBalance] = useState<number | null>(null);
   const [organizationNotice, setOrganizationNotice] = useState<string | null>(null);
+  const [organizationLocks, setOrganizationLocks] = useState(0);
   const [sessionMessage, setSessionMessage] = useState<string | null>(
     initialSession.expired ? SESSION_EXPIRED_MESSAGE : null
   );
-  // Troca de organização em andamento: duas trocas ao mesmo tempo usariam o mesmo token, e a
-  // segunda receberia 401, porque a primeira já o consumiu (D73)
-  const switchInFlight = useRef<Promise<void> | null>(null);
+  /**
+   * Geração da sessão: muda ao sair, ao expirar e quando outra aba troca o token. Respostas
+   * (troca, sessão, saldo) de pedidos feitos numa geração anterior são descartadas: sem isso,
+   * uma troca que termina depois do "Sair" logaria a pessoa de novo.
+   */
+  const sessionGeneration = useRef(0);
   const returningToPersonal = useRef<Promise<void> | null>(null);
+  const latestBalanceRequest = useRef(0);
+  // Token do estado, para os ouvintes de eventos (sincronização entre abas)
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
-  /** Apaga a sessão só no navegador. */
-  const clearSession = useCallback(() => {
+  /** Zera a sessão no estado desta aba (sem mexer no localStorage). */
+  const resetSessionState = useCallback(() => {
+    sessionGeneration.current++;
     setToken(null);
     setUser(null);
     setActiveOrganization(null);
     setOrganizations([]);
     setBalance(null);
     setOrganizationNotice(null);
-    clearStoredSession();
   }, []);
+
+  /** Apaga a sessão só no navegador. */
+  const clearSession = useCallback(() => {
+    resetSessionState();
+    clearStoredSession();
+  }, [resetSessionState]);
 
   /** Guarda a organização ativa e a lista (no estado e no localStorage). */
   const applyOrganizations = useCallback((session: Partial<SessionOrganizations>) => {
@@ -197,20 +220,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   /**
-   * REQ 04 (E-10): "Sair". Pede à API para revogar o token e, em seguida, apaga a sessão
-   * local. A sessão local é apagada mesmo se a API falhar: o usuário pediu para sair.
+   * REQ 04 (E-10): "Sair". Apaga a sessão local e pede à API para revogar o token. A sessão local
+   * é apagada mesmo se a API falhar: o usuário pediu para sair.
+   * Uma troca de organização em andamento (D73) não loga a pessoa de novo: a geração muda, a troca
+   * descarta a resposta e revoga o token novo que recebeu (ver switchOrganization). O token antigo
+   * é consumido pela troca ou por este logout, o que chegar primeiro ao servidor.
    */
   const logout = useCallback(async (): Promise<void> => {
+    const currentToken = getStoredToken();
+    clearSession();
+    if (!currentToken) return;
     // Espera a API no máximo 3 s: com o backend travado, o "Sair" não pode ficar sem resposta
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 3000);
     try {
-      await apiRequest('/identity/logout', { method: 'POST', signal: controller.signal });
+      await apiRequest('/identity/logout', { method: 'POST', signal: controller.signal }, { token: currentToken });
     } catch {
       // Token já inválido, API fora do ar ou demora: o token expira sozinho
     } finally {
       window.clearTimeout(timeout);
-      clearSession();
     }
   }, [clearSession]);
 
@@ -223,43 +251,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   /**
    * As rotas de /identity respondem 401 sem disparar o evento de sessão expirada (lá, 401 também
    * é "senha errada"). Para a sessão e a troca de organização, 401 com o token atual é sessão encerrada.
+   * O apiRequest já esperou as trocas em andamento e repetiu o pedido com o token novo, se havia um.
    */
   const expireIfUnauthorized = useCallback(
-    (err: unknown, usedToken: string | null) => {
-      if (err instanceof ApiError && err.status === 401 && localStorage.getItem(STORAGE_KEYS.token) === usedToken) {
+    (err: unknown, usedToken: string | null, generation: number) => {
+      if (
+        err instanceof ApiError &&
+        err.status === 401 &&
+        sessionGeneration.current === generation &&
+        getStoredToken() === usedToken
+      ) {
         expireSession();
       }
     },
     [expireSession]
   );
 
-  /** D73: troca a organização ativa e grava o token novo (o antigo foi revogado pela API). */
+  /**
+   * D73: troca a organização ativa e grava o token novo (o antigo foi revogado pela API).
+   * As trocas entram numa fila (runSessionSwitch): cada uma usa o token deixado pela anterior.
+   */
   const switchOrganization = useCallback(
-    async (organizationId: string): Promise<void> => {
-      if (switchInFlight.current) await switchInFlight.current.catch(() => undefined);
-
-      const usedToken = localStorage.getItem(STORAGE_KEYS.token);
-      const work = (async () => {
+    (organizationId: string): Promise<void> => {
+      const generation = sessionGeneration.current;
+      return runSessionSwitch(async () => {
+        // Saiu (ou outra aba trocou a sessão) enquanto esperava na fila: não troca
+        if (sessionGeneration.current !== generation) return;
+        const usedToken = getStoredToken();
+        if (!usedToken) return;
         try {
-          const data = await apiRequest('/identity/session/organization', {
-            method: 'POST',
-            body: JSON.stringify({ organizationId }),
-          });
-          setToken(data.token);
+          const data = await apiRequest(
+            '/identity/session/organization',
+            { method: 'POST', body: JSON.stringify({ organizationId }) },
+            { sessionSwitch: true }
+          );
+          if (sessionGeneration.current !== generation) {
+            // A sessão acabou durante a troca: o token novo não é de ninguém, então é revogado
+            apiRequest('/identity/logout', { method: 'POST' }, { token: data.token }).catch(() => undefined);
+            return;
+          }
           localStorage.setItem(STORAGE_KEYS.token, data.token);
+          setToken(data.token);
           applyUser(data.user);
           applyOrganizations(data);
         } catch (err) {
-          expireIfUnauthorized(err, usedToken);
+          expireIfUnauthorized(err, usedToken, generation);
           throw err;
         }
-      })();
-      switchInFlight.current = work;
-      try {
-        await work;
-      } finally {
-        if (switchInFlight.current === work) switchInFlight.current = null;
-      }
+      });
     },
     [applyUser, applyOrganizations, expireIfUnauthorized]
   );
@@ -270,16 +309,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    */
   const returnToPersonalImpl = useCallback(
     async (previousName?: string): Promise<void> => {
-      // Uma troca já está em andamento: ela resolve
-      if (switchInFlight.current) {
-        await switchInFlight.current.catch(() => undefined);
-        return;
-      }
-      const usedToken = localStorage.getItem(STORAGE_KEYS.token);
+      const generation = sessionGeneration.current;
+      const usedToken = getStoredToken();
+      if (!usedToken) return;
       try {
         const session: SessionOrganizations = await apiRequest('/identity/session');
-        // Outra troca terminou enquanto a sessão era lida: nada a fazer
-        if (localStorage.getItem(STORAGE_KEYS.token) !== usedToken) return;
+        // A sessão mudou enquanto era lida (outra troca, "Sair" ou outra aba): nada a fazer
+        if (sessionGeneration.current !== generation || getStoredToken() !== usedToken) return;
         if (session.activeOrganization.role !== null) {
           applyOrganizations(session);
           return;
@@ -287,9 +323,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const personal = session.organizations.find((o) => o.personal);
         if (!personal) return;
         await switchOrganization(personal.id);
+        if (sessionGeneration.current !== generation) return;
         setOrganizationNotice(accessEndedMessage(previousName ?? session.activeOrganization.name));
       } catch (err) {
-        expireIfUnauthorized(err, usedToken);
+        expireIfUnauthorized(err, usedToken, generation);
       }
     },
     [applyOrganizations, switchOrganization, expireIfUnauthorized]
@@ -310,30 +347,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   /** D74: relê a sessão. Papel nulo na organização ativa: volta para a pessoal (D72). */
   const refreshSession = useCallback(async (): Promise<void> => {
-    const usedToken = localStorage.getItem(STORAGE_KEYS.token);
+    const generation = sessionGeneration.current;
+    const usedToken = getStoredToken();
     if (!usedToken) return;
     try {
       const data = await apiRequest('/identity/session');
-      if (localStorage.getItem(STORAGE_KEYS.token) !== usedToken) return;
+      // Resposta de uma sessão que já mudou (troca, "Sair" ou outra aba): descartada
+      if (sessionGeneration.current !== generation || getStoredToken() !== usedToken) return;
       applyUser(data.user);
       applyOrganizations(data);
       if (data.activeOrganization?.role === null) {
         await switchToPersonal(data.activeOrganization.name);
       }
     } catch (err) {
-      expireIfUnauthorized(err, usedToken);
+      expireIfUnauthorized(err, usedToken, generation);
     }
   }, [applyUser, applyOrganizations, switchToPersonal, expireIfUnauthorized]);
 
   /** E-06 (D85): saldo da carteira da organização ativa. Todos os papéis veem. */
   const refreshBalance = useCallback(async (): Promise<void> => {
-    if (!localStorage.getItem(STORAGE_KEYS.token)) return;
+    const usedToken = getStoredToken();
+    if (!usedToken) return;
+    const generation = sessionGeneration.current;
+    const requestId = ++latestBalanceRequest.current;
+    // Só a resposta do pedido mais recente, da mesma sessão e com o mesmo token, vale: depois de
+    // uma troca, o saldo da organização anterior (ou a recusa do token antigo) é descartado
+    const isCurrent = () =>
+      requestId === latestBalanceRequest.current &&
+      sessionGeneration.current === generation &&
+      getStoredToken() === usedToken;
     try {
       const data = await apiRequest('/credits/wallet');
-      setBalance(typeof data.balance === 'number' ? data.balance : null);
+      if (isCurrent()) setBalance(typeof data.balance === 'number' ? data.balance : null);
     } catch {
-      setBalance(null);
+      if (isCurrent()) setBalance(null);
     }
+  }, []);
+
+  /** Trava a troca de organização pelo seletor; devolve a função que destrava (uma vez só). */
+  const lockOrganization = useCallback(() => {
+    setOrganizationLocks((n) => n + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setOrganizationLocks((n) => Math.max(n - 1, 0));
+    };
   }, []);
 
   // Apaga do navegador o token vencido encontrado ao abrir o app
@@ -353,6 +412,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (token) refreshBalance();
     else setBalance(null);
   }, [token, refreshBalance]);
+
+  /**
+   * Várias abas dividem o mesmo localStorage. Se outra aba troca de organização (token novo),
+   * entra ou sai, esta aba adota a sessão guardada; senão continuaria mostrando a organização
+   * anterior enquanto os pedidos já vão com o token da nova.
+   */
+  useEffect(() => {
+    const sessionKeys: readonly string[] = Object.values(STORAGE_KEYS);
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage || (e.key !== null && !sessionKeys.includes(e.key))) return;
+      const storedToken = getStoredToken();
+      if (!storedToken) {
+        // Saiu em outra aba
+        if (tokenRef.current) resetSessionState();
+        return;
+      }
+      if (storedToken !== tokenRef.current) {
+        sessionGeneration.current++;
+        setToken(storedToken);
+        setSessionMessage(null);
+      }
+      const storedUser = readStoredJson<User>(STORAGE_KEYS.user);
+      if (storedUser) setUser(storedUser);
+      const storedOrganization = readStoredJson<ActiveOrganization>(STORAGE_KEYS.activeOrganization);
+      setActiveOrganization(storedOrganization);
+      const storedOrganizations = readStoredJson<OrganizationSummary[]>(STORAGE_KEYS.organizations);
+      setOrganizations(Array.isArray(storedOrganizations) ? storedOrganizations : []);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [resetSessionState]);
 
   // A API avisa (evento) quando recusa o token com 401
   useEffect(() => {
@@ -395,6 +485,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * lista; se faltar (backend antigo), a sessão é relida na API.
    */
   const login = (newToken: string, newUser: User, session?: Partial<SessionOrganizations>) => {
+    sessionGeneration.current++;
     setToken(newToken);
     setUser(newUser);
     setSessionMessage(null);
@@ -431,6 +522,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         canDo,
         balance,
         refreshBalance,
+        lockOrganization,
+        organizationLocked: organizationLocks > 0,
         organizationNotice,
         clearOrganizationNotice,
         sessionMessage,

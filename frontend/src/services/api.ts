@@ -2,6 +2,85 @@ const BASE_URL = 'http://localhost:8000/api';
 
 const TOKEN_KEY = '@veridit:token';
 
+/** Token da sessão atual (o que vai no cabeçalho Authorization), ou null. */
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+// ---------------------------------------------------------------
+// E-09 (D73): trocas de organização em andamento
+// ---------------------------------------------------------------
+// A troca revoga o token antigo no servidor ANTES de a resposta (com o token novo) chegar. Um
+// pedido que saiu com o token antigo pode receber 401 (ou 403 da organização anterior) enquanto
+// o navegador ainda guarda o token antigo. Para não deslogar a pessoa por isso, o pedido recusado
+// espera as trocas em andamento e, se o token mudou, repete uma vez com o token novo.
+
+/** Trocas registradas desde que o app abriu (muda quando uma troca começa). */
+let switchSequence = 0;
+/** Trocas registradas que ainda não terminaram. */
+let pendingSwitches = 0;
+/** Fila das trocas: cada uma começa só depois da anterior terminar (o token antigo é consumido). */
+let switchQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Roda uma troca de sessão (troca de organização) na fila, uma de cada vez: cada troca usa o
+ * token deixado pela anterior. Os pedidos recusados nesse meio-tempo esperam a fila.
+ * `work` deve chamar apiRequest com `{ sessionSwitch: true }` (o pedido da troca não espera a si mesmo).
+ */
+export function runSessionSwitch<T>(work: () => Promise<T>): Promise<T> {
+  switchSequence++;
+  pendingSwitches++;
+  const run = switchQueue.then(work).finally(() => {
+    pendingSwitches--;
+  });
+  switchQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** Espera todas as trocas registradas (inclusive as que entrarem na fila enquanto espera). */
+export async function waitForSessionSwitches(): Promise<void> {
+  while (pendingSwitches > 0) await switchQueue;
+}
+
+interface RequestControl {
+  /** O próprio pedido da troca de organização: não espera a fila de trocas. */
+  sessionSwitch?: boolean;
+  /** Token a usar no lugar do guardado (ex.: revogar um token que não chegou a ser gravado). */
+  token?: string;
+}
+
+/**
+ * Envia o pedido com o token atual. Recusado com 401 ou 403 enquanto havia uma troca de
+ * organização em andamento (ou uma que começou depois do envio): espera as trocas e, se o token
+ * mudou, repete uma vez com o token novo, mas só leituras (GET). Um POST/PATCH/DELETE não é
+ * repetido: com o token novo, ele valeria para OUTRA organização (ex.: criar o registro na nova).
+ * Nesse caso a recusa vai para quem chamou, sem deslogar (o token usado não é mais o atual).
+ * Devolve a resposta e o token usado nela.
+ */
+async function sendWithSession(
+  endpoint: string,
+  buildInit: (token: string | null) => RequestInit,
+  control: RequestControl = {}
+): Promise<{ response: Response; usedToken: string | null }> {
+  const sequenceAtStart = switchSequence;
+  const token = control.token ?? getStoredToken();
+  const response = await fetch(`${BASE_URL}${endpoint}`, buildInit(token));
+
+  const refused = response.status === 401 || response.status === 403;
+  const switchOverlapped = pendingSwitches > 0 || switchSequence !== sequenceAtStart;
+  if (!refused || control.sessionSwitch || control.token || !switchOverlapped) {
+    return { response, usedToken: token };
+  }
+
+  await waitForSessionSwitches();
+  const current = getStoredToken();
+  const method = (buildInit(token).method ?? 'GET').toUpperCase();
+  if (current && current !== token && method === 'GET') {
+    return { response: await fetch(`${BASE_URL}${endpoint}`, buildInit(current)), usedToken: current };
+  }
+  return { response, usedToken: token };
+}
+
 /** Evento disparado quando a API recusa o JWT (expirado ou inválido). O AuthContext escuta e desloga. */
 export const SESSION_EXPIRED_EVENT = 'veridit:session-expired';
 
@@ -27,7 +106,7 @@ export const SESSION_CHANGED_EVENT = 'veridit:session-changed';
  * sessão tenha acabado.
  */
 function notifySessionProblem(endpoint: string, status: number, code: string | undefined, usedToken: string | null): void {
-  if (localStorage.getItem(TOKEN_KEY) !== usedToken) return;
+  if (getStoredToken() !== usedToken) return;
   if (status === 401 && !endpoint.startsWith('/identity')) {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   } else if (status === 403 && code === 'ORGANIZATION_ACCESS_ENDED') {
@@ -68,28 +147,28 @@ export function describeRequestError(err: unknown): string {
   return NETWORK_ERROR_MESSAGE;
 }
 
-export async function apiRequest(endpoint: string, options: RequestInit = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+export async function apiRequest(endpoint: string, options: RequestInit = {}, control: RequestControl = {}) {
+  const { response, usedToken } = await sendWithSession(
+    endpoint,
+    (token) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options.headers as Record<string, string>),
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      return { ...options, headers };
+    },
+    control
+  );
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     const code = typeof data.code === 'string' ? data.code : undefined;
-    notifySessionProblem(endpoint, response.status, code, token);
+    // Pedido com um token avulso (control.token) não é a sessão atual: não mexe nela
+    if (!control.token) notifySessionProblem(endpoint, response.status, code, usedToken);
     throw new ApiError(data.error || 'Erro na requisição à API.', response.status, code);
   }
 
@@ -99,15 +178,13 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
 
 /** Baixa um arquivo protegido com o token no cabeçalho Authorization (ADR 5) e devolve uma URL blob:. */
 async function fetchProtectedBlobUrl(endpoint: string, fallbackError: string): Promise<string> {
-  const token = localStorage.getItem(TOKEN_KEY);
-
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const { response, usedToken } = await sendWithSession(endpoint, (token): RequestInit => ({
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  }));
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    notifySessionProblem(endpoint, response.status, typeof data.code === 'string' ? data.code : undefined, token);
+    notifySessionProblem(endpoint, response.status, typeof data.code === 'string' ? data.code : undefined, usedToken);
     throw new Error(data.error || fallbackError);
   }
 

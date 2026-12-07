@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, describeRequestError } from '../services/api';
+import { ApiError, apiRequest, describeRequestError } from '../services/api';
 import { ROLE_LABELS, ROLE_OPTIONS, type OrganizationRole } from '../services/permissions';
 import { ROUTES } from '../routes';
 
@@ -41,16 +41,18 @@ const tdStyle: React.CSSProperties = { padding: '1rem 1.25rem' };
 const formatDate = (value: string) => new Date(value).toLocaleDateString('pt-BR');
 
 /**
- * E-09 (F3): membros da organização ativa. Só para o administrador de uma organização que não é
- * a pessoal (D68). Adicionar por e-mail de uma conta já cadastrada (D67), mudar o papel e remover.
- * As regras (último administrador, D69; e-mail sem conta; limite de adições) são do backend:
- * a tela mostra a mensagem que ele devolve.
+ * E-09 (F3): membros da organização ativa (não na pessoal, D68). Todo membro vê a lista (D70) e
+ * pode sair dela (D69). O administrador também adiciona por e-mail de uma conta já cadastrada
+ * (D67), muda o papel e remove. As regras (último administrador, D69; e-mail sem conta; limite
+ * de adições) são do backend: a tela mostra a mensagem que ele devolve.
  */
 export const MembersPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, activeOrganization, organizations, canDo, refreshSession, switchOrganization } = useAuth();
   const organizationId = activeOrganization?.id;
-  const manageable = !!activeOrganization && !activeOrganization.personal && canDo('members:manage');
+  const isTeamOrganization = !!activeOrganization && !activeOrganization.personal;
+  const isAdmin = canDo('members:manage');
+  const manageable = isTeamOrganization && isAdmin;
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(false);
@@ -63,27 +65,49 @@ export const MembersPage: React.FC = () => {
   // Membro com uma alteração em andamento (papel ou remoção)
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  /**
+   * As rotas de membros não mandam os códigos da D76 (D78): 403 é "não é mais administrador" e
+   * 404 é "não é mais membro". Nos dois casos, relê a sessão: a tela se ajusta ao papel novo, e
+   * papel nulo volta para a organização pessoal (D72).
+   */
+  const handleRequestError = useCallback(
+    (err: unknown, show: (message: string) => void) => {
+      show(describeRequestError(err));
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) refreshSession();
+    },
+    [refreshSession]
+  );
+
+  // Só a resposta do pedido mais recente vale (troca de organização com a lista a caminho)
+  const latestRequest = useRef(0);
+
   const fetchMembers = useCallback(async () => {
     if (!organizationId) return;
+    const requestId = ++latestRequest.current;
     setLoading(true);
+    setLoadError('');
     try {
       const data = await apiRequest(`/identity/organizations/${organizationId}/members`);
+      if (requestId !== latestRequest.current) return;
       setMembers(data.members || []);
-      setLoadError('');
     } catch (err) {
-      setLoadError(describeRequestError(err));
+      if (requestId !== latestRequest.current) return;
+      handleRequestError(err, setLoadError);
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [organizationId]);
+  }, [organizationId, handleRequestError]);
 
-  // Recarrega ao trocar de organização
+  // Recarrega ao trocar de organização (ou de papel)
   useEffect(() => {
+    latestRequest.current++;
     setMembers([]);
+    setLoading(false);
+    setLoadError('');
     setError('');
     setSuccess('');
-    if (manageable) fetchMembers();
-  }, [organizationId, manageable, fetchMembers]);
+    if (isTeamOrganization) fetchMembers();
+  }, [organizationId, isTeamOrganization, isAdmin, fetchMembers]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +127,7 @@ export const MembersPage: React.FC = () => {
       // Atualiza a contagem de membros na lista de organizações
       refreshSession();
     } catch (err) {
-      setError(describeRequestError(err));
+      handleRequestError(err, setError);
     } finally {
       setAdding(false);
     }
@@ -135,7 +159,7 @@ export const MembersPage: React.FC = () => {
         await fetchMembers();
       }
     } catch (err) {
-      setError(describeRequestError(err));
+      handleRequestError(err, setError);
     } finally {
       setBusyId(null);
     }
@@ -166,7 +190,7 @@ export const MembersPage: React.FC = () => {
       await fetchMembers();
       refreshSession();
     } catch (err) {
-      setError(describeRequestError(err));
+      handleRequestError(err, setError);
     } finally {
       setBusyId(null);
     }
@@ -205,56 +229,57 @@ export const MembersPage: React.FC = () => {
             Para trabalhar em equipe, crie uma organização no seletor "Organização", logo abaixo do menu, e adicione os membros nela.
           </p>
         </div>
-      ) : !manageable ? (
-        <div style={{ textAlign: 'center', padding: '4rem 0', color: '#4b5563' }}>
-          <p style={{ fontSize: '1.1rem', marginBottom: '1.5rem', color: '#111827' }}>
-            Só o administrador da organização gerencia os membros.
-          </p>
-          <button onClick={() => navigate(ROUTES.records)} style={primaryButton}>
-            Ver livro de registros →
-          </button>
-        </div>
       ) : (
         <>
-          {/* Adicionar membro (D67): conta já cadastrada, papel padrão registrador */}
-          <form
-            onSubmit={handleAdd}
-            style={{ border: '1px solid #111827', padding: '1.25rem', marginBottom: '2rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '1.25rem' }}
-          >
-            <div style={{ flex: '2 1 16rem', minWidth: 0 }}>
-              <label style={labelStyle} htmlFor="member-email">E-mail da pessoa</label>
-              <input
-                id="member-email"
-                type="email"
-                required
-                maxLength={255}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="pessoa@escritorio.com.br"
-                style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
-              />
-            </div>
-            <div style={{ flex: '1 1 10rem', minWidth: 0 }}>
-              <label style={labelStyle} htmlFor="member-role">Papel</label>
-              <select
-                id="member-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value as OrganizationRole)}
-                style={{ width: '100%', padding: '0.45rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.9rem' }}
-              >
-                {ROLE_OPTIONS.map((r) => (
-                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                ))}
-              </select>
-            </div>
-            <button type="submit" disabled={adding} style={{ ...primaryButton, opacity: adding ? 0.7 : 1 }}>
-              {adding ? 'Adicionando...' : '+ Adicionar membro'}
-            </button>
-            <p style={{ flexBasis: '100%', fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>
-              A pessoa precisa ter conta no Veridit. Administrador gerencia membros e créditos; Registrador captura e
-              edita os próprios registros; Consulta só vê e baixa o que for compartilhado com ela.
+          {!manageable && (
+            <p style={{ fontSize: '0.85rem', color: '#4b5563', marginBottom: '1.5rem' }}>
+              {activeOrganization.role ? `Seu papel aqui é ${ROLE_LABELS[activeOrganization.role]}. ` : ''}
+              Só o administrador da organização adiciona, remove e muda o papel dos membros. Você pode sair da
+              organização na sua linha da tabela.
             </p>
-          </form>
+          )}
+
+          {/* Adicionar membro (D67): conta já cadastrada, papel padrão registrador */}
+          {manageable && (
+            <form
+              onSubmit={handleAdd}
+              style={{ border: '1px solid #111827', padding: '1.25rem', marginBottom: '2rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '1.25rem' }}
+            >
+              <div style={{ flex: '2 1 16rem', minWidth: 0 }}>
+                <label style={labelStyle} htmlFor="member-email">E-mail da pessoa</label>
+                <input
+                  id="member-email"
+                  type="email"
+                  required
+                  maxLength={255}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="pessoa@escritorio.com.br"
+                  style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
+                />
+              </div>
+              <div style={{ flex: '1 1 10rem', minWidth: 0 }}>
+                <label style={labelStyle} htmlFor="member-role">Papel</label>
+                <select
+                  id="member-role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as OrganizationRole)}
+                  style={{ width: '100%', padding: '0.45rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.9rem' }}
+                >
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" disabled={adding} style={{ ...primaryButton, opacity: adding ? 0.7 : 1 }}>
+                {adding ? 'Adicionando...' : '+ Adicionar membro'}
+              </button>
+              <p style={{ flexBasis: '100%', fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>
+                A pessoa precisa ter conta no Veridit. Administrador gerencia membros e créditos; Registrador captura e
+                edita os próprios registros; Consulta só vê e baixa o que for compartilhado com ela.
+              </p>
+            </form>
+          )}
 
           {error && (
             <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.75rem 1rem', borderLeft: '3px solid #991b1b', marginBottom: '1.5rem', fontSize: '0.85rem', overflowWrap: 'anywhere' }}>
@@ -303,27 +328,33 @@ export const MembersPage: React.FC = () => {
                         </td>
                         <td style={{ ...tdStyle, color: '#4b5563', overflowWrap: 'anywhere' }}>{member.email}</td>
                         <td style={tdStyle}>
-                          <select
-                            value={member.role}
-                            disabled={busy}
-                            aria-label={`Papel de ${member.name}`}
-                            onChange={(e) => handleChangeRole(member, e.target.value as OrganizationRole)}
-                            style={{ padding: '0.3rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.8rem' }}
-                          >
-                            {ROLE_OPTIONS.map((r) => (
-                              <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                            ))}
-                          </select>
+                          {!manageable ? (
+                            <span style={{ color: '#111827' }}>{ROLE_LABELS[member.role]}</span>
+                          ) : (
+                            <select
+                              value={member.role}
+                              disabled={busy}
+                              aria-label={`Papel de ${member.name}`}
+                              onChange={(e) => handleChangeRole(member, e.target.value as OrganizationRole)}
+                              style={{ padding: '0.3rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.8rem' }}
+                            >
+                              {ROLE_OPTIONS.map((r) => (
+                                <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                              ))}
+                            </select>
+                          )}
                         </td>
                         <td style={{ ...tdStyle, color: '#4b5563', whiteSpace: 'nowrap' }}>{formatDate(member.since)}</td>
                         <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button
-                            onClick={() => handleRemove(member)}
-                            disabled={busy}
-                            style={{ background: 'none', border: 'none', padding: 0, color: '#991b1b', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'underline' }}
-                          >
-                            {isSelf ? 'Sair da organização' : 'Remover'}
-                          </button>
+                          {(manageable || isSelf) && (
+                            <button
+                              onClick={() => handleRemove(member)}
+                              disabled={busy}
+                              style={{ background: 'none', border: 'none', padding: 0, color: '#991b1b', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'underline' }}
+                            >
+                              {isSelf ? 'Sair da organização' : 'Remover'}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

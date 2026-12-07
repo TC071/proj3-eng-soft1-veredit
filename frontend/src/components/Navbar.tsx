@@ -44,9 +44,10 @@ export const Navbar: React.FC = () => {
   const isCaptureActive = pathname === ROUTES.capture;
   const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
 
-  // F4: o perfil de consulta não captura; a pessoal não tem membros para gerenciar (D68)
+  // F4: o perfil de consulta não captura. A pessoal não tem membros (D68); nas outras, todo membro
+  // vê a lista (D70) e pode sair (D69); só o administrador gerencia
   const canCapture = canDo('records:capture');
-  const canManageMembers = !!activeOrganization && !activeOrganization.personal && canDo('members:manage');
+  const showMembers = !!activeOrganization && !activeOrganization.personal;
   const home = canCapture ? ROUTES.capture : ROUTES.records;
 
   return (
@@ -86,7 +87,7 @@ export const Navbar: React.FC = () => {
               <NavItem label="Capturar" active={isCaptureActive} onClick={() => navigate(ROUTES.capture)} />
             )}
             <NavItem label="Registros" active={isRecordsActive} onClick={() => navigate(ROUTES.records)} />
-            {canManageMembers && (
+            {showMembers && (
               <NavItem label="Membros" active={pathname === ROUTES.members} onClick={() => navigate(ROUTES.members)} />
             )}
             <NavItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />

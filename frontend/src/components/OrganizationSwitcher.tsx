@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, describeRequestError } from '../services/api';
+import { ApiError, apiRequest, describeRequestError } from '../services/api';
 import { ROLE_LABELS } from '../services/permissions';
 
 /** Valor da opção "Nova organização" no seletor (não é um id de organização). */
@@ -25,7 +25,7 @@ const smallButton: React.CSSProperties = {
  * Trocar pede um token novo à API (D73); as telas recarregam os dados ao ver a organização mudar.
  */
 export const OrganizationSwitcher: React.FC = () => {
-  const { activeOrganization, organizations, switchOrganization, refreshSession } = useAuth();
+  const { activeOrganization, organizations, switchOrganization, refreshSession, organizationLocked } = useAuth();
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -40,12 +40,16 @@ export const OrganizationSwitcher: React.FC = () => {
       setCreating(true);
       return;
     }
+    // Escolheu uma organização com o formulário de criação aberto: fecha o formulário
+    if (creating) cancelCreate();
     if (!activeOrganization || value === activeOrganization.id) return;
     setSwitching(true);
     try {
       await switchOrganization(value);
     } catch (err) {
       setError(describeRequestError(err));
+      // 404: a pessoa não é mais membro dela (D66). Relê a sessão para a lista sair do seletor
+      if (err instanceof ApiError && err.status === 404) refreshSession();
     } finally {
       setSwitching(false);
     }
@@ -94,8 +98,8 @@ export const OrganizationSwitcher: React.FC = () => {
         <select
           value={creating ? NEW_ORGANIZATION : activeOrganization?.id ?? ''}
           onChange={handleChange}
-          disabled={switching || saving || !activeOrganization}
-          title="Trocar a organização ativa"
+          disabled={switching || saving || !activeOrganization || organizationLocked}
+          title={organizationLocked ? 'Aguarde a captura terminar para trocar de organização' : 'Trocar a organização ativa'}
           style={{
             maxWidth: '100%',
             minWidth: 0,
@@ -123,6 +127,7 @@ export const OrganizationSwitcher: React.FC = () => {
           {activeOrganization && <option value={NEW_ORGANIZATION}>+ Nova organização...</option>}
         </select>
         {switching && <span style={{ color: '#6b7280' }}>Trocando...</span>}
+        {organizationLocked && !switching && <span style={{ color: '#6b7280' }}>Captura em andamento...</span>}
       </label>
 
       {creating && (
@@ -156,8 +161,9 @@ export const OrganizationSwitcher: React.FC = () => {
           </label>
           <button
             type="submit"
-            disabled={saving}
-            style={{ ...smallButton, backgroundColor: '#111827', color: '#ffffff', opacity: saving ? 0.7 : 1 }}
+            disabled={saving || (enterNow && organizationLocked)}
+            title={enterNow && organizationLocked ? 'Aguarde a captura terminar para entrar na nova organização' : undefined}
+            style={{ ...smallButton, backgroundColor: '#111827', color: '#ffffff', opacity: saving || (enterNow && organizationLocked) ? 0.7 : 1 }}
           >
             {saving ? 'Criando...' : 'Criar'}
           </button>
