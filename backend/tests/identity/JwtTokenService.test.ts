@@ -58,4 +58,14 @@ describe('JwtTokenService (E-10)', () => {
     expect(Object.keys(claims)).not.toContain('role');
     expect(Object.keys(claims)).not.toContain('organizationRole');
   });
+
+  it('com expiração fixa (troca de organização), o token vence junto com o anterior (D73)', async () => {
+    const service = await loadService();
+    const expiresAt = new Date(Math.floor(Date.now() / 1000 + 300) * 1000);
+    const token = service.generateToken(
+      { userId: 'u', email: 'x@exemplo.com', accountType: 'common', sessionVersion: 0, organizationId: 'org-1' },
+      { expiresAt }
+    );
+    expect(service.verifyToken(token)?.expiresAt).toEqual(expiresAt);
+  });
 });
