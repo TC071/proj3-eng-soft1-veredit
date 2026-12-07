@@ -19,6 +19,9 @@ export interface IWalletRepository {
   /**
    * Reserva para a captura de um registro (E-07): bloqueia a carteira (FOR UPDATE), confere o saldo e grava.
    * Sem saldo: InsufficientCreditsError. Reserva aberta ou captura já cobrada: CaptureAlreadyReservedError.
+   * amount precisa ser um inteiro positivo (senão, CreditValidationError).
+   * ATENÇÃO (E-07): quem chama garante que o registro é da organização. A trava do banco por registro vale
+   * para todas as carteiras: uma reserva de outra organização no mesmo registro bloquearia a captura dele.
    */
   reserve(organizationId: string, recordId: string, amount: number, authorId: string): Promise<LedgerEntry>;
   /** Captura concluída: a reserva vira consumo. Reserva inexistente ou já concluída: ReservationNotOpenError. */

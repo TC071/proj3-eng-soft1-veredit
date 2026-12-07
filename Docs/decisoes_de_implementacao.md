@@ -1160,6 +1160,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:** o módulo novo (`backend/src/modules/credits`) só lê e escreve o esquema `creditos` (ADR 4). Os nomes dos autores vêm do módulo de identidade por um adaptador (`IdentityMemberDirectory`).
 - `IWalletRepository` já sai com saldo, extrato, concessão, **reserva, confirmação e estorno**. Os três últimos ficam testados no PostgreSQL (concorrência, saldo insuficiente, estorno, nova tentativa, conclusão dupla), mas **sem rota e sem uso na captura**: ligar à captura é o E-07. `CAPTURE_COST = 1` (Q1).
+- **Para o E-07 (revisão do PR #38):** a trava do banco por registro (reserva aberta, já cobrado) vale para todas as carteiras. Quem chama a reserva precisa garantir que o registro é da organização, senão uma reserva de outra organização bloquearia a captura dele. O E-07 confere isso antes de reservar.
 
 ## D87 — A carteira nasce no primeiro lançamento
 
@@ -1173,6 +1174,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:** concessão, reserva, confirmação e estorno abrem uma transação e fazem `SELECT ... FOR UPDATE` na carteira, como pede o plano da sprint. A reserva confere o saldo antes de gravar. Sem saldo: `InsufficientCreditsError` ("Saldo insuficiente: a captura custa 1 crédito e a organização tem 0. Peça créditos ao administrador da organização.").
 - **Defesa em camadas:** o `CHECK` do saldo no banco (E-01) continua sendo a última barreira. Se ele disparar, também vira `InsufficientCreditsError`. Por isso, mesmo sem o `FOR UPDATE`, duas reservas simultâneas não passariam sem saldo. O bloqueio garante a mensagem certa e o saldo devolvido certo em cada concessão, e é isso que o teste de concessões simultâneas prova (os saldos devolvidos são 1 a 10).
+- **O que os testes provam:** o bloqueio é provado pelo teste de concessões simultâneas. Nas reservas simultâneas e na conclusão dupla, o banco também segura sozinho (o `CHECK`, o índice único por reserva e o trigger), então esses testes provam o resultado, e não qual camada recusou. É intencional (revisão do PR #38).
 - **Erros do banco viram erros do domínio:** reserva aberta ou captura já cobrada → `CaptureAlreadyReservedError`; reserva inexistente, de outra carteira ou já concluída (inclusive por outro pedido ao mesmo tempo) → `ReservationNotOpenError`.
 
 ## D89 — Limites da concessão
@@ -1180,6 +1182,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 **Status:** implementada (E-06).
 
 - **Decisão:** `amount` inteiro de **1 a 10.000** por concessão, contra erro de digitação e abuso (D84). `note` (motivo) obrigatório, de 3 a 500 caracteres, porque o lançamento é a auditoria. Validado no schema da rota e de novo no caso de uso.
+- **Teto do saldo:** 1.000.000.000 por carteira. A coluna é `INTEGER`, e, com a autoconcessão (D84), sem teto o saldo estouraria com um erro 500 sem explicação. Acima do teto, a concessão responde 400 com o saldo atual. A reserva também recusa um valor que não seja inteiro positivo (`CreditValidationError`), em vez de deixar o banco recusar.
 
 ## D90 — Rotas da carteira, sempre da organização ativa
 
@@ -1191,3 +1194,12 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - `POST /api/credits/wallet/grants { amount, note }` → 201 com o lançamento e o saldo novo (`credits:grant`).
 - A organização **não vem na URL**: é sempre a ativa da sessão. Não há como pedir a carteira de outra.
 - **Índice:** o extrato filtra pela carteira com `idx_ledger_wallet_created` e ordena os lançamentos dela em memória. No volume do piloto, isso não pede migração. Se o extrato crescer, um índice `(wallet_id, created_at DESC, id DESC)` evita a ordenação.
+
+## D91 — A data do lançamento é o momento do INSERT, e não o início da transação
+
+**Status:** implementada (E-06, correção da revisão do PR #38).
+
+- **Contexto:** `created_at` tinha `DEFAULT CURRENT_TIMESTAMP`, que no PostgreSQL é o horário do **início da transação**. Cada lançamento espera o bloqueio da carteira depois de começar. Por isso, uma transação que começou antes podia gravar depois, com um horário mais antigo que lançamentos já gravados. A revisão reproduziu isso com 15 concessões simultâneas: o extrato saía fora da ordem em que o saldo mudou. Quem paginasse enquanto alguém gravava podia **pular** um lançamento.
+- **Decisão:** o lançamento grava `created_at = clock_timestamp()`, o momento do `INSERT`, já com a carteira bloqueada. Dentro de uma carteira, a ordem do extrato passa a ser a ordem em que o saldo mudou. O cursor `(created_at, id)` continua desempatando pelo id.
+- **Testes:** ordem do extrato nas concessões simultâneas; paginação com lançamentos de mesmo horário; cursor de outra carteira mais novo. As três mutações que a revisão fez agora fazem algum teste falhar.
+- **Também na revisão:** os nomes dos autores do extrato vêm numa consulta só (`findByIds`), e não uma por autor.

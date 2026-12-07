@@ -16,6 +16,8 @@ export interface IUserRepository {
    */
   saveWithPersonalOrganization(user: User, organization: Organization): Promise<void>;
   findById(id: string): Promise<User | null>;
+  /** Vários usuários numa consulta só (nomes no extrato de créditos). Ids sem usuário ficam de fora. */
+  findByIds(ids: string[]): Promise<User[]>;
   /**
    * Busca pelo e-mail sem diferenciar maiúsculas e minúsculas, usada no cadastro, no login e
    * no pedido de redefinição (S13, D49): "Fulano@..." e "fulano@..." são a mesma conta.

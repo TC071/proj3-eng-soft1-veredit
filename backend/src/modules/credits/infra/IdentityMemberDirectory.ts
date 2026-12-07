@@ -9,11 +9,8 @@ export class IdentityMemberDirectory implements IMemberDirectory {
   constructor(private readonly userRepository: IUserRepository) {}
 
   public async findNames(userIds: string[]): Promise<Map<string, string>> {
-    const names = new Map<string, string>();
-    for (const id of userIds) {
-      const user = await this.userRepository.findById(id);
-      if (user) names.set(id, user.name);
-    }
-    return names;
+    // Uma consulta só para a página inteira do extrato
+    const users = await this.userRepository.findByIds(userIds);
+    return new Map(users.map((u) => [u.id, u.name]));
   }
 }

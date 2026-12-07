@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgresWalletRepository } from '../../src/modules/credits/infra/PostgresWalletRepository';
 import {
   CaptureAlreadyReservedError,
+  CreditValidationError,
   InsufficientCreditsError,
   ReservationNotOpenError,
 } from '../../src/modules/credits/domain/CreditErrors';
@@ -50,7 +51,7 @@ async function removeWallets(pool: Pool, organizationIds: string[]) {
 describe.skipIf(!database)('carteira de créditos no PostgreSQL (integração, E-06)', () => {
   let pool: Pool;
   let wallets: PostgresWalletRepository;
-  const orgs = Array.from({ length: 20 }, (_, i) => id(`7${String(i).padStart(2, "0")}`));
+  const orgs = Array.from({ length: 30 }, (_, i) => id(`7${String(i).padStart(2, "0")}`));
   let next = 0;
   /** Uma organização nova por teste: cada um começa sem carteira. */
   const freshOrg = () => orgs[next++];
@@ -194,10 +195,70 @@ describe.skipIf(!database)('carteira de créditos no PostgreSQL (integração, E
       before = entries[entries.length - 1].id;
     }
     expect(seen).toEqual(['Concessão 5', 'Concessão 4', 'Concessão 3', 'Concessão 2', 'Concessão 1']);
-    // Cursor de outra carteira não devolve nada
+  });
+
+  it('cursor de um lançamento de outra carteira (mesmo mais novo) não devolve nada', async () => {
+    const org = freshOrg();
     const other = freshOrg();
-    await wallets.grant(other, 1, author, 'Outra');
-    expect((await wallets.listEntries(other, { limit: 10, before })).entries).toEqual([]);
+    await wallets.grant(org, 1, author, 'Mais antigo');
+    const { entry } = await wallets.grant(other, 1, author, 'Mais novo, de outra carteira');
+    // Sem o filtro por carteira no cursor, viria o lançamento mais antigo da primeira
+    expect((await wallets.listEntries(org, { limit: 10, before: entry.id })).entries).toEqual([]);
+  });
+
+  it('lançamentos com o mesmo horário: o desempate pelo id pagina sem repetir nem pular', async () => {
+    const org = freshOrg();
+    await wallets.grant(org, 1, author, 'Cria a carteira');
+    // Três lançamentos com o mesmo created_at, gravados direto no banco
+    await pool.query(
+      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, author_id, note, created_at)
+       SELECT gen_random_uuid()::text, w.id, 'GRANT', 1, $2, 'Empate ' || n, '2026-01-01T00:00:00Z'
+         FROM creditos.wallets w, generate_series(1, 3) n WHERE w.organization_id = $1`,
+      [org, author]
+    );
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (;;) {
+      const { entries } = await wallets.listEntries(org, { limit: 1, before });
+      if (entries.length === 0) break;
+      seen.push(entries[0].id);
+      before = entries[0].id;
+    }
+    expect(seen).toHaveLength(4);
+    expect(new Set(seen).size).toBe(4);
+  });
+
+  it('concessões simultâneas: a ordem do extrato é a ordem em que o saldo mudou (D91)', async () => {
+    const org = freshOrg();
+    await wallets.grant(org, 100, author, 'Base');
+    const results = await Promise.all(Array.from({ length: 15 }, (_, i) => wallets.grant(org, i + 1, author, `Paralela ${i + 1}`)));
+    const balanceById = new Map(results.map((r) => [r.entry.id, r.balance]));
+    const { entries } = await wallets.listEntries(org, { limit: 50 });
+    const balancesInStatementOrder = entries.filter((e) => balanceById.has(e.id)).map((e) => balanceById.get(e.id)!);
+    expect(balancesInStatementOrder).toEqual([...balancesInStatementOrder].sort((a, b) => b - a));
+  });
+
+  it('reserva com valor inválido é erro de validação, não erro do banco', async () => {
+    const org = freshOrg();
+    await wallets.grant(org, 5, author, 'Saldo');
+    for (const amount of [0, -1, 1.5]) {
+      await expect(wallets.reserve(org, 'reg-invalido', amount, author)).rejects.toBeInstanceOf(CreditValidationError);
+    }
+    expect(await wallets.getBalance(org)).toBe(5);
+  });
+
+  it('a concessão não passa do teto do saldo (D89)', async () => {
+    const org = freshOrg();
+    await wallets.grant(org, 1, author, 'Cria a carteira');
+    await pool.query(
+      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, author_id, note)
+       SELECT gen_random_uuid()::text, id, 'GRANT', 999999990, $2, 'Quase no teto' FROM creditos.wallets WHERE organization_id = $1`,
+      [org, author]
+    );
+    const err = await wallets.grant(org, 10, author, 'Passaria do teto').catch((e) => e);
+    expect(err).toBeInstanceOf(CreditValidationError);
+    expect(err.message).toContain('não pode passar de 1000000000');
+    expect(await wallets.getBalance(org)).toBe(999999991);
   });
 });
 

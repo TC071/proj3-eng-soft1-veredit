@@ -4,9 +4,11 @@ import { IWalletRepository, StatementPage } from '../domain/IWalletRepository';
 import { LedgerEntry } from '../domain/LedgerEntry';
 import {
   CaptureAlreadyReservedError,
+  CreditValidationError,
   InsufficientCreditsError,
   ReservationNotOpenError,
 } from '../domain/CreditErrors';
+import { MAX_BALANCE } from '../domain/LedgerEntry';
 
 const ENTRY_COLUMNS = 'e.id, e.type, e.amount, e.record_id, e.reservation_id, e.author_id, e.note, e.created_at';
 
@@ -49,12 +51,21 @@ export class PostgresWalletRepository implements IWalletRepository {
     return this.inTransaction(async (client) => {
       const wallet = await this.lockWallet(client, organizationId, true);
       if (!wallet) throw new Error('A carteira não foi criada.'); // não acontece: acabou de ser criada
+      // D89: o saldo é INTEGER no banco; acima do teto, a concessão é recusada com uma mensagem clara
+      if (wallet.balance + amount > MAX_BALANCE) {
+        throw new CreditValidationError(
+          `A carteira tem ${wallet.balance} créditos e não pode passar de ${MAX_BALANCE}.`
+        );
+      }
       const entry = await this.insert(client, wallet.id, { type: 'GRANT', amount, authorId, note });
       return { entry, balance: wallet.balance + amount };
     });
   }
 
   public async reserve(organizationId: string, recordId: string, amount: number, authorId: string): Promise<LedgerEntry> {
+    if (!Number.isInteger(amount) || amount < 1) {
+      throw new CreditValidationError('A reserva deve ser de um número inteiro positivo de créditos.');
+    }
     try {
       return await this.inTransaction(async (client) => {
         // D88: sem carteira, não há saldo; não cria a carteira só para recusar
@@ -138,8 +149,11 @@ export class PostgresWalletRepository implements IWalletRepository {
     e: { type: LedgerEntry['type']; amount: number; authorId: string; recordId?: string; reservationId?: string; note?: string }
   ): Promise<LedgerEntry> {
     const res = await client.query(
-      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, reservation_id, author_id, note)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      // D91: created_at é o momento do INSERT (clock_timestamp), com a carteira já bloqueada, e não o
+      // início da transação (o DEFAULT). Assim a ordem do extrato é a ordem em que o saldo mudou, e o
+      // cursor não pula um lançamento gravado depois por uma transação que começou antes.
+      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, reservation_id, author_id, note, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp())
        RETURNING id, type, amount, record_id, reservation_id, author_id, note, created_at`,
       [uuidv4(), walletId, e.type, e.amount, e.recordId ?? null, e.reservationId ?? null, e.authorId, e.note ?? null]
     );

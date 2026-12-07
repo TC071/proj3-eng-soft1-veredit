@@ -25,5 +25,7 @@ export const CAPTURE_COST = 1;
 
 /** D89: teto de uma concessão, contra erro de digitação e abuso (qualquer usuário é ADMIN da pessoal). */
 export const MAX_GRANT_AMOUNT = 10_000;
+/** D89: teto do saldo de uma carteira (a coluna é INTEGER, até 2.147.483.647). */
+export const MAX_BALANCE = 1_000_000_000;
 export const NOTE_MIN_LENGTH = 3;
 export const NOTE_MAX_LENGTH = 500;
