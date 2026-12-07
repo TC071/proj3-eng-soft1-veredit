@@ -1,7 +1,8 @@
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
-import { canActOnRecord, RecordActor } from '../domain/RecordActor';
+import { RecordActor } from '../domain/RecordActor';
+import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 import { RecordBusyError } from '../domain/RecordBusyError';
 import { RecordValidationError } from '../domain/RecordValidationError';
 import { normalizeInternalReference, normalizeTitle } from '../domain/RecordAnnotations';
@@ -25,12 +26,13 @@ export class UpdateRecordAnnotationsUseCase {
   constructor(private readonly recordRepository: IRecordRepository) {}
 
   public async execute(dto: UpdateRecordAnnotationsDTO): Promise<EvidenceRecord> {
-    const record = await this.recordRepository.findById(dto.recordId);
-    // D02 e D79: só o dono altera, com a organização do registro ativa; registro de terceiro
-    // ou de outra organização responde igual a inexistente
-    if (!record || !canActOnRecord(record, dto)) {
-      throw new RecordNotFoundError();
-    }
+    // E-05 (D80): registro que o usuário não vê (de outra organização, ou de outro membro e não
+    // compartilhado) responde igual a inexistente
+    const accessible = await this.recordRepository.findAccessible(dto.recordId, dto);
+    if (!accessible) throw new RecordNotFoundError();
+    // D82: quem recebeu o registro compartilhado não edita
+    if (accessible.access !== 'OWNER') throw new NotRecordOwnerError('editar');
+    const record = accessible.record;
 
     const changesTitle = dto.title !== undefined;
     const changesReference = dto.internalReference !== undefined;

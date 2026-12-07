@@ -15,7 +15,8 @@ import {
 } from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
-import { canActOnRecord, RecordActor } from '../domain/RecordActor';
+import { RecordActor } from '../domain/RecordActor';
+import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 
 /**
@@ -46,11 +47,12 @@ export class CaptureEvidenceUseCase {
   ) {}
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
-    const found = await this.recordRepository.findById(dto.recordId);
-    // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
-    if (!found || !canActOnRecord(found, dto)) {
-      throw new RecordNotFoundError();
-    }
+    // ADR 3 (Segurança) + ADR 5 + E-05 (D80): só um registro que o usuário vê na organização ativa
+    const accessible = await this.recordRepository.findAccessible(dto.recordId, dto);
+    if (!accessible) throw new RecordNotFoundError();
+    // D82: quem recebeu o registro compartilhado não captura
+    if (accessible.access !== 'OWNER') throw new NotRecordOwnerError('capturar');
+    const found = accessible.record;
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
 
     // D65: passa para CAPTURING (e registra started_at) num UPDATE atômico. Se outro pedido

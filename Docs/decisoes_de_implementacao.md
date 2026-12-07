@@ -1099,4 +1099,41 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - o registro é criado na **organização ativa** da sessão, e não mais na pessoal (D65). O `findPersonalOrganizationId` saiu do `IUserDirectory`;
   - toda ação num registro (detalhes, captura, edição, arquivo e manifesto) exige **ser o dono e a organização do registro estar ativa**. Fora disso, a resposta é **404**, como para um registro alheio. A listagem traz os registros do usuário na organização ativa.
 - **Por quê:** sem a segunda condição, quem foi rebaixado a consulta numa organização trocaria para a organização pessoal (onde é administrador) e continuaria capturando e editando os registros da outra, porque o papel conferido seria o da pessoal. Exigindo a organização do registro ativa, o papel conferido é sempre o da organização dona.
-- **Para o E-05:** trocar "ser o dono" por "ser **membro** da organização ativa" (todos veem; capturar e editar seguem o papel), somar os compartilhados (E-08), criar o índice por `organization_id` para a listagem da organização inteira e fazer os testes de isolamento com duas organizações.
+- **Para o E-05:** trocar "ser o dono" por "ser **membro** da organização ativa" (todos veem; capturar e editar seguem o papel), somar os compartilhados (E-08), e fazer os testes de isolamento com duas organizações. (O índice `idx_records_organization_created` já existia desde o E-01; não precisou ser criado.) *O E-05 seguiu a ADR 11 em vez de "ser membro": ver D80.*
+
+## D80 — Quem vê um registro: quem capturou e quem recebeu o compartilhamento
+
+**Status:** implementada (E-05). Muda o texto do E-05 no plano da sprint.
+
+- **Contexto:** os documentos discordavam. O E-05 da sprint dizia "membro da organização dona, ou alguém com quem o registro foi compartilhado". A ADR 11 diz que "uma evidência só fica visível para outros membros quando alguém a compartilha de forma explícita". E a Q5 (compartilhar com membros específicos, com "toda a organização" como opção) só faz sentido se, por padrão, os outros membros não veem o registro.
+- **Decisão (opção A do planejamento):** o registro é acessível se **for da organização ativa** e (**foi o usuário que o capturou**, ou há um **compartilhamento ativo** com ele, ou com a organização inteira). O papel continua vindo do `authorize` (D75).
+- **Alternativas rejeitadas:**
+  - B: o mesmo, mais o administrador vendo todos os registros da organização. Comum num escritório, mas a ADR 11 não abre exceção;
+  - C: todos os membros veem tudo. Tornaria inútil o compartilhamento dentro da organização (E-08).
+- **Consequência conhecida:** quem sai da organização deixa os registros nela (D70), mas, sem compartilhamento, ninguém mais os vê. Resolver isso (transferir, ou abrir ao administrador) fica para uma decisão futura.
+
+## D81 — A regra de acesso fica na consulta ao banco
+
+**Status:** implementada (E-05).
+
+- **Decisão:** `IRecordRepository.findAccessible(recordId, actor)` e `listAccessible(actor)` levam a regra da D80 no próprio `WHERE`: `organization_id` da organização ativa, mais "capturado pelo usuário ou compartilhado com ele ou com a organização, sem revogação". Devolvem também o **tipo de acesso**: `OWNER` (capturou) ou `SHARED`.
+- **Por quê:** nenhuma consulta de registros deixa de filtrar pela organização (texto da sprint), e um registro de outra organização nunca sai do banco. A verificação em código depois de buscar o registro (`canActOnRecord`, D79) saiu.
+- **Desempenho:** a listagem usa o índice `idx_records_organization_created`; o compartilhamento é buscado pelos índices únicos parciais de `evidence_shares`. Sem migração nova.
+- **Compartilhamento revogado** deixa de valer no pedido seguinte. Compartilhamento com quem saiu da organização não dá acesso: o papel é nulo (403) ou a pessoa está com outra organização ativa (404).
+- **Para o E-08 (apontado na revisão do PR #37):**
+  - o compartilhamento com uma pessoa não é revogado quando ela sai da organização. Se ela voltar, o compartilhamento antigo volta a valer. O E-08 decide entre revogar os compartilhamentos ao remover o membro ou só aceitar os criados depois do último ingresso;
+  - o banco não garante que `shared_with_user_id` seja membro da organização do registro. Hoje isso não vaza nada (a consulta exige a organização ativa igual à do registro, e o `authorize` exige o vínculo), mas o E-08 deve conferir o vínculo ao criar o compartilhamento.
+
+## D82 — Quem recebeu um registro só lê e baixa
+
+**Status:** implementada (E-05).
+
+- **Decisão:** com acesso `SHARED`, a pessoa vê os detalhes e baixa o arquivo e o manifesto. Capturar e editar o título e a referência continuam sendo de quem capturou (com papel ADMIN ou RECORDER). A tentativa responde **403** com `code: 'FORBIDDEN_OPERATION'` (`NotRecordOwnerError`), e não 404, porque a pessoa já vê o registro.
+- Os detalhes passam a devolver `access`.
+
+## D83 — A listagem traz os meus e os compartilhados comigo
+
+**Status:** implementada (E-05).
+
+- **Decisão:** `GET /records` devolve os registros acessíveis na organização ativa, do mais novo para o mais antigo, cada um com `access` (`OWNER` ou `SHARED`). A lista "compartilhados comigo" do E-08 pode ser um filtro sobre esta. Sem compartilhamentos, a lista é a mesma de antes, e o frontend atual continua funcionando.
+- **Testes de isolamento (aceite):** pela API, com duas organizações, quatro usuários (um deles membro das duas) e compartilhamentos inseridos no banco de teste. O administrador de uma organização não lista, vê, baixa, captura nem edita os registros da outra, nem com o id certo, nem com o registro compartilhado com a organização inteira. Mutações na consulta (sem o filtro de organização, sem a revogação, com qualquer compartilhamento, com todos os membros vendo tudo) fazem os testes falharem.

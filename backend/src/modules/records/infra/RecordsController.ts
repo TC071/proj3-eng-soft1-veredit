@@ -13,7 +13,8 @@ import { manifestDownloadName, readManifestInfo } from '../domain/EvidenceManife
 import { UpdateRecordAnnotationsUseCase } from '../usecases/UpdateRecordAnnotationsUseCase';
 import { RecordValidationError } from '../domain/RecordValidationError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
-import { canActOnRecord, RecordActor } from '../domain/RecordActor';
+import { RecordActor } from '../domain/RecordActor';
+import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 
 /** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
 function actorOf(req: AuthenticatedRequest): RecordActor {
@@ -72,9 +73,13 @@ export class RecordsController {
         : err instanceof TargetUrlNotAllowedError ? 400
         : err instanceof CaptureFailedError ? 422
         : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError ? 409
+        : err instanceof NotRecordOwnerError ? 403
         : 500;
       // Erro inesperado (do banco, por exemplo): a mensagem interna não vai para o usuário
-      res.status(status).json({ error: status === 500 ? 'Erro ao capturar o registro.' : err.message });
+      res.status(status).json({
+        error: status === 500 ? 'Erro ao capturar o registro.' : err.message,
+        ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
+      });
     }
   };
 
@@ -98,6 +103,8 @@ export class RecordsController {
         res.status(400).json({ error: err.message });
       } else if (err instanceof RecordBusyError) {
         res.status(409).json({ error: err.message });
+      } else if (err instanceof NotRecordOwnerError) {
+        res.status(403).json({ error: err.message, code: 'FORBIDDEN_OPERATION' });
       } else {
         res.status(500).json({ error: 'Erro ao atualizar o registro.' });
       }
@@ -122,10 +129,9 @@ export class RecordsController {
 
   public listByUser = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const { userId, organizationId } = actorOf(req);
-      // D79: os registros do usuário na organização ativa
-      const records = await this.recordRepository.findByUserAndOrganization(userId, organizationId);
-      res.status(200).json({ records });
+      // E-05 (D80, D83): os registros que o usuário vê na organização ativa, cada um com o tipo de acesso
+      const accessible = await this.recordRepository.listAccessible(actorOf(req));
+      res.status(200).json({ records: accessible.map(({ record, access }) => ({ ...record, access })) });
     } catch (err: any) {
       console.error('Erro ao listar registros:', err);
       res.status(500).json({ error: 'Erro ao carregar os registros.' });
@@ -135,9 +141,9 @@ export class RecordsController {
   public getEvidenceFile = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const record = await this.recordRepository.findById(recordId);
-      // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
-      if (!record || !canActOnRecord(record, actorOf(req)) || !record.filePath) {
+      // ADR 3 (Segurança) + ADR 5 + E-05 (D80): só um registro que o usuário vê na organização ativa
+      const record = (await this.recordRepository.findAccessible(recordId, actorOf(req)))?.record;
+      if (!record || !record.filePath) {
         res.status(404).json({ error: 'Arquivo de evidência não encontrado.' });
         return;
       }
@@ -155,10 +161,10 @@ export class RecordsController {
   public getManifestFile = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const record = await this.recordRepository.findById(recordId);
+      // ADR 3 (Segurança) + ADR 5 + E-05 (D80): só um registro que o usuário vê na organização ativa
+      const record = (await this.recordRepository.findAccessible(recordId, actorOf(req)))?.record;
       const manifest = record ? readManifestInfo(record) : undefined;
-      // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
-      if (!record || !canActOnRecord(record, actorOf(req)) || !manifest) {
+      if (!record || !manifest) {
         res.status(404).json({ error: 'Manifesto da evidência não encontrado.' });
         return;
       }

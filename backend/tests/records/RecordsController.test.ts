@@ -18,7 +18,13 @@ function completedRecord(): EvidenceRecord {
 
 function controller() {
   const record = completedRecord();
-  const repo: any = { findById: async (id: string) => (id === record.id ? record : null) };
+  // Mesma regra do repositório (D80): da organização ativa e capturado pelo usuário
+  const repo: any = {
+    findAccessible: async (id: string, actor: { userId: string; organizationId: string }) =>
+      id === record.id && actor.organizationId === record.organizationId && actor.userId === record.userId
+        ? { record, access: 'OWNER' }
+        : null,
+  };
   const storage: any = { read: async (path: string) => Buffer.from(`conteúdo de ${path}`) };
   return new RecordsController(unused, unused, unused, repo, storage, unused);
 }
@@ -34,7 +40,7 @@ async function call(handler: 'getEvidenceFile' | 'getManifestFile', organization
   return res;
 }
 
-/** E-04 (D79): baixar o arquivo e o manifesto exige a organização do registro ativa. */
+/** E-04 e E-05 (D79, D80): baixar o arquivo e o manifesto exige que o usuário veja o registro. */
 describe('RecordsController: arquivo e manifesto (E-04)', () => {
   for (const handler of ['getEvidenceFile', 'getManifestFile'] as const) {
     it(`${handler}: a dona, com outra organização ativa, recebe 404 sem ler o arquivo`, async () => {
