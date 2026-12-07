@@ -16,7 +16,8 @@ export interface IRecordRepository {
    */
   claimForCapture(id: string, startedAt: Date, abandonedBefore: Date): Promise<EvidenceRecord | null>;
   findById(id: string): Promise<EvidenceRecord | null>;
-  findByUserId(userId: string): Promise<EvidenceRecord[]>;
+  /** Registros do usuário na organização (D79), do mais novo para o mais antigo. */
+  findByUserAndOrganization(userId: string, organizationId: string): Promise<EvidenceRecord[]>;
   /**
    * Altera só as anotações do usuário (título e referência interna, C-13).
    * Não toca em status, arquivo, hash nem metadados de captura. referência undefined = remover.

@@ -1,4 +1,5 @@
 import { DatabaseError, Pool, PoolClient } from 'pg';
+import { can } from '../domain/Permissions';
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
 import { Organization, OrganizationMember, OrganizationRole, OrganizationSummary } from '../domain/Organization';
 import {
@@ -164,7 +165,8 @@ export class PostgresOrganizationRepository implements IOrganizationRepository {
             [organizationId, actingAdminId]
           );
           if (res.rows.length === 0) throw new OrganizationNotFoundError();
-          if (res.rows[0].role !== 'ADMIN') throw new NotOrganizationAdminError();
+          // A mesma regra da matriz (D75, D78), conferida de novo dentro da transação (D69)
+          if (!can(res.rows[0].role, 'members:manage')) throw new NotOrganizationAdminError();
         }
         await client.query(sql, params);
       });

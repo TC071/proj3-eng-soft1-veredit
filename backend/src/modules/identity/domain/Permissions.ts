@@ -1,0 +1,35 @@
+import { OrganizationRole } from './Organization';
+
+/**
+ * E-04 (ADR 5, D75): operações que dependem do papel na organização.
+ * Os papéis são do módulo de identidade; os outros módulos usam só esta tabela e o `can`.
+ */
+export type Operation =
+  | 'members:manage'
+  | 'records:create'
+  | 'records:capture'
+  | 'records:annotate'
+  | 'records:read'
+  | 'records:share'
+  | 'credits:grant';
+
+/**
+ * Matriz de permissões do plano da sprint (E-04). A única fonte da regra: o middleware
+ * `authorize` e o `OrganizationAccess` (membros) consultam esta tabela.
+ * - Criar e capturar são a linha "Capturar" da matriz.
+ * - Anotações (título e referência, C-13) seguem a captura: o perfil de consulta só lê (D77).
+ */
+export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]>> = {
+  'members:manage': ['ADMIN'],
+  'records:create': ['ADMIN', 'RECORDER'],
+  'records:capture': ['ADMIN', 'RECORDER'],
+  'records:annotate': ['ADMIN', 'RECORDER'],
+  'records:read': ['ADMIN', 'RECORDER', 'VIEWER'],
+  'records:share': ['ADMIN', 'RECORDER'],
+  'credits:grant': ['ADMIN'],
+};
+
+/** O papel permite a operação? Papel nulo (a pessoa não é membro) nunca permite. */
+export function can(role: OrganizationRole | null | undefined, operation: Operation): boolean {
+  return role != null && PERMISSIONS[operation].includes(role);
+}

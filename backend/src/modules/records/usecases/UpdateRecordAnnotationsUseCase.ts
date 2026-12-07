@@ -1,13 +1,13 @@
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { canActOnRecord, RecordActor } from '../domain/RecordActor';
 import { RecordBusyError } from '../domain/RecordBusyError';
 import { RecordValidationError } from '../domain/RecordValidationError';
 import { normalizeInternalReference, normalizeTitle } from '../domain/RecordAnnotations';
 
-export interface UpdateRecordAnnotationsDTO {
+export interface UpdateRecordAnnotationsDTO extends RecordActor {
   recordId: string;
-  userId: string;
   /** Ausente = manter o atual. Se enviado, não pode ser vazio (o título é obrigatório). */
   title?: unknown;
   /** Ausente = manter a atual. Texto vazio ou null = remover a referência. */
@@ -26,8 +26,9 @@ export class UpdateRecordAnnotationsUseCase {
 
   public async execute(dto: UpdateRecordAnnotationsDTO): Promise<EvidenceRecord> {
     const record = await this.recordRepository.findById(dto.recordId);
-    // D02: só o dono altera; registro de terceiro responde igual a inexistente
-    if (!record || record.userId !== dto.userId) {
+    // D02 e D79: só o dono altera, com a organização do registro ativa; registro de terceiro
+    // ou de outra organização responde igual a inexistente
+    if (!record || !canActOnRecord(record, dto)) {
       throw new RecordNotFoundError();
     }
 

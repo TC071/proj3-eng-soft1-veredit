@@ -76,7 +76,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-01 | ✅ Modelo de dados e migrações. **Concluído em 04/12/2026**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
 | E-02 | ✅ Organizações, membros e papéis. **Concluído em 05/12/2026**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
 | E-03 | ✅ JWT com organização ativa. **Concluído em 05/12/2026**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
-| E-04 | Autorização por papel e operação | M | E-03 | ADR 5 |
+| E-04 | ✅ Autorização por papel e operação. **Concluído em 07/12/2026**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
 | E-05 | Isolamento lógico dos registros | M | E-04 | N3, ADR 4 |
 | E-06 | Carteira de créditos por organização | M | E-01 | C09, N2 |
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
@@ -138,7 +138,7 @@ Regras:
 
 ### E-05 — Isolamento lógico dos registros
 
-- **Todas** as consultas de registros filtram por `organization_id` do token.
+- **Todas** as consultas de registros filtram por `organization_id` do token. *Desde o E-04 (D79), elas já filtram pela organização ativa, mas ainda só para o dono: falta trocar "dono" por "membro".*
 - A regra "só o dono" (D02) passa a ser "**membro da organização dona, ou alguém com quem o registro foi compartilhado**".
 - Um registro de outra organização continua respondendo 404.
 - Os detalhes passam a mostrar o **usuário responsável pelo registro** (Apêndice A), ou seja, quem capturou, já que outros membros também veem o registro.

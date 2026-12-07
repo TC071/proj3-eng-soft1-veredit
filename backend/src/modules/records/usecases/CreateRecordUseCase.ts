@@ -2,11 +2,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { EvidenceRecord, CaptureType } from '../domain/EvidenceRecord';
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
-import { IUserDirectory } from '../domain/IUserDirectory';
 import { normalizeInternalReference, normalizeTitle } from '../domain/RecordAnnotations';
 
 export interface CreateRecordDTO {
   userId: string;
+  /** Organização ativa da sessão (E-03): a dona do registro (D79). O papel já foi conferido na rota. */
+  organizationId: string;
   targetUrl: string;
   /** Título do registro (Apêndice A, REQ 08): obrigatório. */
   title: string;
@@ -23,8 +24,7 @@ export interface CreateRecordDTO {
 export class CreateRecordUseCase {
   constructor(
     private readonly recordRepository: IRecordRepository,
-    private readonly targetUrlPolicy: ITargetUrlPolicy,
-    private readonly userDirectory: IUserDirectory
+    private readonly targetUrlPolicy: ITargetUrlPolicy
   ) {}
 
   public async execute(dto: CreateRecordDTO): Promise<EvidenceRecord> {
@@ -39,17 +39,11 @@ export class CreateRecordUseCase {
     // C11 (ADR 3): recusa esquemas diferentes de http/https e endereços internos (SSRF)
     await this.targetUrlPolicy.assertAllowed(dto.targetUrl);
 
-    // D65: o registro pertence à organização. Por enquanto, a organização pessoal de quem cria;
-    // a escolha da organização ativa vem com o E-03.
-    const organizationId = await this.userDirectory.findPersonalOrganizationId(dto.userId);
-    if (!organizationId) {
-      throw new Error('Usuário sem organização: não é possível criar o registro.');
-    }
-
     const record = new EvidenceRecord({
       id: uuidv4(),
       userId: dto.userId,
-      organizationId,
+      // D65 e D79: o registro pertence à organização ativa de quem cria
+      organizationId: dto.organizationId,
       targetUrl: dto.targetUrl,
       status: 'PENDING',
       captureType: dto.captureType || 'SCREENSHOT',

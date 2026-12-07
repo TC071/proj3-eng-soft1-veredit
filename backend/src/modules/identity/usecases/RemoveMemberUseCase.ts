@@ -6,6 +6,7 @@ import {
   PersonalOrganizationError,
 } from '../domain/OrganizationErrors';
 import { OrganizationAccess } from './OrganizationAccess';
+import { can } from '../domain/Permissions';
 
 export interface RemoveMemberDTO {
   organizationId: string;
@@ -30,7 +31,7 @@ export class RemoveMemberUseCase {
   public async execute(dto: RemoveMemberDTO): Promise<void> {
     const leaving = dto.userId === dto.memberId;
     const { organization, role } = await this.access.requireMember(dto.organizationId, dto.userId);
-    if (!leaving && role !== 'ADMIN') throw new NotOrganizationAdminError();
+    if (!leaving && !can(role, 'members:manage')) throw new NotOrganizationAdminError();
     if (organization.personal) throw new PersonalOrganizationError();
 
     const target = leaving ? role : await this.organizationRepository.findMembershipRole(organization.id, dto.memberId);

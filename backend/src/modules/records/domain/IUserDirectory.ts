@@ -8,6 +8,4 @@
 export interface IUserDirectory {
   /** Nome do usuário, ou null se ele não existir mais. */
   findUserName(userId: string): Promise<string | null>;
-  /** Organização pessoal do usuário, dona dos registros que ele cria (D65), ou null se não houver. */
-  findPersonalOrganizationId(userId: string): Promise<string | null>;
 }

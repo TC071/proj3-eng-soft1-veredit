@@ -13,6 +13,12 @@ import { manifestDownloadName, readManifestInfo } from '../domain/EvidenceManife
 import { UpdateRecordAnnotationsUseCase } from '../usecases/UpdateRecordAnnotationsUseCase';
 import { RecordValidationError } from '../domain/RecordValidationError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
+import { canActOnRecord, RecordActor } from '../domain/RecordActor';
+
+/** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
+function actorOf(req: AuthenticatedRequest): RecordActor {
+  return { userId: req.user!.userId, organizationId: req.user!.organizationId };
+}
 
 export class RecordsController {
   constructor(
@@ -26,11 +32,10 @@ export class RecordsController {
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const userId = req.user!.userId;
       const { targetUrl, title, captureType, internalReference } = req.body;
 
       const record = await this.createRecordUseCase.execute({
-        userId,
+        ...actorOf(req),
         targetUrl,
         title,
         captureType,
@@ -55,8 +60,7 @@ export class RecordsController {
   public capture = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const userId = req.user!.userId;
-      const record = await this.captureEvidenceUseCase.execute({ recordId, userId });
+      const record = await this.captureEvidenceUseCase.execute({ recordId, ...actorOf(req) });
 
       res.status(200).json({
         message: 'Captura realizada e integridade registrada com sucesso.',
@@ -78,11 +82,10 @@ export class RecordsController {
   public updateAnnotations = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const userId = req.user!.userId;
       const { title, internalReference } = req.body ?? {};
       const record = await this.updateRecordAnnotationsUseCase.execute({
         recordId,
-        userId,
+        ...actorOf(req),
         title,
         internalReference,
       });
@@ -104,8 +107,7 @@ export class RecordsController {
   public getDetails = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const userId = req.user!.userId;
-      const result = await this.getRecordDetailsUseCase.execute(recordId, userId);
+      const result = await this.getRecordDetailsUseCase.execute(recordId, actorOf(req));
 
       res.status(200).json(result);
     } catch (err: any) {
@@ -120,8 +122,9 @@ export class RecordsController {
 
   public listByUser = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const userId = req.user!.userId;
-      const records = await this.recordRepository.findByUserId(userId);
+      const { userId, organizationId } = actorOf(req);
+      // D79: os registros do usuário na organização ativa
+      const records = await this.recordRepository.findByUserAndOrganization(userId, organizationId);
       res.status(200).json({ records });
     } catch (err: any) {
       console.error('Erro ao listar registros:', err);
@@ -132,10 +135,9 @@ export class RecordsController {
   public getEvidenceFile = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const userId = req.user!.userId;
       const record = await this.recordRepository.findById(recordId);
-      // ADR 3 (Segurança) + ADR 5: só o dono do registro pode baixar a evidência
-      if (!record || record.userId !== userId || !record.filePath) {
+      // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
+      if (!record || !canActOnRecord(record, actorOf(req)) || !record.filePath) {
         res.status(404).json({ error: 'Arquivo de evidência não encontrado.' });
         return;
       }
@@ -153,11 +155,10 @@ export class RecordsController {
   public getManifestFile = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
-      const userId = req.user!.userId;
       const record = await this.recordRepository.findById(recordId);
       const manifest = record ? readManifestInfo(record) : undefined;
-      // ADR 3 (Segurança) + ADR 5: só o dono do registro pode baixar o manifesto
-      if (!record || record.userId !== userId || !manifest) {
+      // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
+      if (!record || !canActOnRecord(record, actorOf(req)) || !manifest) {
         res.status(404).json({ error: 'Manifesto da evidência não encontrado.' });
         return;
       }

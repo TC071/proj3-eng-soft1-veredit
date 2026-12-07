@@ -132,8 +132,8 @@ export function createApp() {
   const recordRepository = new PostgresRecordRepository(pool);
 
   // ADR 4: registros consulta identidade só por este adaptador
-  const userDirectory = new IdentityUserDirectory(userRepository, organizationRepository);
-  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, userDirectory);
+  const userDirectory = new IdentityUserDirectory(userRepository);
+  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
     captureStrategy,
