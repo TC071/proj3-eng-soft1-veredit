@@ -1120,6 +1120,9 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Por quê:** nenhuma consulta de registros deixa de filtrar pela organização (texto da sprint), e um registro de outra organização nunca sai do banco. A verificação em código depois de buscar o registro (`canActOnRecord`, D79) saiu.
 - **Desempenho:** a listagem usa o índice `idx_records_organization_created`; o compartilhamento é buscado pelos índices únicos parciais de `evidence_shares`. Sem migração nova.
 - **Compartilhamento revogado** deixa de valer no pedido seguinte. Compartilhamento com quem saiu da organização não dá acesso: o papel é nulo (403) ou a pessoa está com outra organização ativa (404).
+- **Para o E-08 (apontado na revisão do PR #37):**
+  - o compartilhamento com uma pessoa não é revogado quando ela sai da organização. Se ela voltar, o compartilhamento antigo volta a valer. O E-08 decide entre revogar os compartilhamentos ao remover o membro ou só aceitar os criados depois do último ingresso;
+  - o banco não garante que `shared_with_user_id` seja membro da organização do registro. Hoje isso não vaza nada (a consulta exige a organização ativa igual à do registro, e o `authorize` exige o vínculo), mas o E-08 deve conferir o vínculo ao criar o compartilhamento.
 
 ## D82 — Quem recebeu um registro só lê e baixa
 

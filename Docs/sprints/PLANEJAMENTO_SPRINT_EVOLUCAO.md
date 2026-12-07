@@ -169,7 +169,7 @@ Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
 - Uma lista de evidências **compartilhadas comigo**.
 - Compartilhar **não copia** o arquivo nem altera o hash: é o mesmo registro (ADR 7).
 - Quem só consulta vê, mas não recompartilha.
-- *Desde o E-05 (D81), a leitura dos compartilhamentos já está pronta e testada: falta criar e revogar pelas rotas, e o filtro "compartilhados comigo" na listagem (D83).*
+- *Desde o E-05 (D81), a leitura dos compartilhamentos já está pronta e testada: falta criar e revogar pelas rotas, e o filtro "compartilhados comigo" na listagem (D83). Pendências da revisão do PR #37: conferir o vínculo de quem recebe e o que acontece com o compartilhamento quando a pessoa sai e volta (D81).*
 
 ### E-09 — Frontend
 

@@ -196,8 +196,9 @@ describe.skipIf(!database)('isolamento dos registros pela API (integração, E-0
     records.biaA = await createRecord('bia', orgA, 'Da Bia no A');
     records.caioB = await createRecord('caio', orgB, 'Do Caio no B');
     records.anaB = await createRecord('ana', orgB, 'Da Ana no B');
-    await complete(records.anaA);
-    await complete(records.caioB);
+    // Todos concluídos: se o isolamento regredir, a captura indevida responde 409 (a prova não é
+    // refeita) em vez de rodar o navegador de verdade, e o teste falha sem efeito colateral
+    for (const recordId of Object.values(records)) await complete(recordId);
   });
 
   afterAll(async () => {
@@ -301,11 +302,15 @@ describe.skipIf(!database)('isolamento dos registros pela API (integração, E-0
       expect(await listIds(dani)).toEqual([]);
     });
 
-    it('quem capturou continua com acesso OWNER, e o compartilhamento não muda isso', async () => {
+    it('quem capturou continua OWNER, com o registro compartilhado com a Bia e com a organização inteira', async () => {
       await share(records.anaA, 'bia', 'ana');
+      await share(records.anaA, null, 'ana');
       const ana = await session('ana', orgA);
       expect((await api('GET', `/records/${records.anaA}`, ana)).body.access).toBe('OWNER');
       expect((await api('GET', '/records', ana)).body.records.map((r: any) => r.access)).toEqual(['OWNER']);
+      // e continua podendo editar o próprio registro (volta o título para os outros testes)
+      expect((await api('PATCH', `/records/${records.anaA}`, ana, { title: 'Editado pela Ana' })).status).toBe(200);
+      expect((await api('PATCH', `/records/${records.anaA}`, ana, { title: 'Da Ana no A' })).status).toBe(200);
     });
   });
 });
