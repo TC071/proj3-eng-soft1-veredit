@@ -78,7 +78,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-03 | ✅ JWT com organização ativa. **Concluído**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
 | E-04 | ✅ Autorização por papel e operação. **Concluído**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
 | E-05 | ✅ Isolamento lógico dos registros. **Concluído**: a regra de acesso fica na consulta ao banco; dentro da organização, vê quem capturou e quem recebeu o compartilhamento, como na ADR 11 (decisões D80 a D83) | M | E-04 | N3, ADR 4 |
-| E-06 | Carteira de créditos por organização | M | E-01 | C09, N2 |
+| E-06 | ✅ Carteira de créditos por organização. **Concluído**: módulo `credits` com saldo, extrato e concessão pelo administrador; reserva, confirmação e estorno prontos para o E-07 (decisões D84 a D90) | M | E-01 | C09, N2 |
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
 | E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
 | E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
@@ -151,6 +151,8 @@ Novo módulo `credits`, seguindo o C09 da arquitetura:
 - a transação **bloqueia a carteira** (`SELECT … FOR UPDATE`), verifica o saldo e grava o lançamento;
 - o administrador concede créditos (Q4);
 - há rotas para consultar o saldo e o extrato.
+
+*Como ficou (D84 a D90): o saldo é mantido pelo banco a partir dos lançamentos (D64), e a carteira nasce no primeiro lançamento. Todos os membros veem o saldo; só o administrador vê o extrato e concede. Ressalva: como todo usuário é administrador da organização pessoal, qualquer um pode se dar créditos até o pagamento (R4).*
 
 ### E-07 — Captura integrada à carteira
 

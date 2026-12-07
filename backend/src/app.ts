@@ -46,6 +46,15 @@ import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirec
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
+// Credits Module Dependencies
+import { PostgresWalletRepository } from './modules/credits/infra/PostgresWalletRepository';
+import { IdentityMemberDirectory } from './modules/credits/infra/IdentityMemberDirectory';
+import { GetBalanceUseCase } from './modules/credits/usecases/GetBalanceUseCase';
+import { ListStatementUseCase } from './modules/credits/usecases/ListStatementUseCase';
+import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseCase';
+import { CreditsController } from './modules/credits/infra/CreditsController';
+import { createCreditsRoutes } from './modules/credits/infra/creditsRoutes';
+
 export function createApp() {
   const app = express();
   // Proxies reversos na frente do backend (TRUST_PROXY); sem proxy, req.ip é o da conexão
@@ -158,6 +167,18 @@ export function createApp() {
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));
+
+  // ==========================================
+  // Injeção de Dependências — Credits Module (E-06)
+  // ==========================================
+  const walletRepository = new PostgresWalletRepository(pool);
+  const creditsController = new CreditsController(
+    new GetBalanceUseCase(walletRepository),
+    // ADR 4: créditos consulta os nomes de usuário só por este adaptador
+    new ListStatementUseCase(walletRepository, new IdentityMemberDirectory(userRepository)),
+    new GrantCreditsUseCase(walletRepository)
+  );
+  app.use('/api/credits', createCreditsRoutes(creditsController, auth));
 
   // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
   // padrão do Express, que mostra a pilha de chamadas

@@ -10,6 +10,8 @@ const FORBIDDEN_MESSAGES: Record<Operation, string> = {
   'records:annotate': 'Seu papel nesta organização não permite editar registros.',
   'records:read': 'Seu papel nesta organização não permite consultar registros.',
   'records:share': 'Seu papel nesta organização não permite compartilhar registros.',
+  'credits:read': 'Seu papel nesta organização não permite consultar o saldo.',
+  'credits:statement': 'Só o administrador da organização vê o extrato de créditos.',
   'credits:grant': 'Só o administrador da organização concede créditos.',
 };
 

@@ -11,6 +11,8 @@ describe('matriz de permissões (E-04)', () => {
     'records:annotate': { ADMIN: true, RECORDER: true, VIEWER: false },
     'records:read': { ADMIN: true, RECORDER: true, VIEWER: true },
     'records:share': { ADMIN: true, RECORDER: true, VIEWER: false },
+    'credits:read': { ADMIN: true, RECORDER: true, VIEWER: true },
+    'credits:statement': { ADMIN: true, RECORDER: false, VIEWER: false },
     'credits:grant': { ADMIN: true, RECORDER: false, VIEWER: false },
   };
 

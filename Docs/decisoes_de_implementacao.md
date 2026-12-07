@@ -1137,3 +1137,57 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:** `GET /records` devolve os registros acessíveis na organização ativa, do mais novo para o mais antigo, cada um com `access` (`OWNER` ou `SHARED`). A lista "compartilhados comigo" do E-08 pode ser um filtro sobre esta. Sem compartilhamentos, a lista é a mesma de antes, e o frontend atual continua funcionando.
 - **Testes de isolamento (aceite):** pela API, com duas organizações, quatro usuários (um deles membro das duas) e compartilhamentos inseridos no banco de teste. O administrador de uma organização não lista, vê, baixa, captura nem edita os registros da outra, nem com o id certo, nem com o registro compartilhado com a organização inteira. Mutações na consulta (sem o filtro de organização, sem a revogação, com qualquer compartilhamento, com todos os membros vendo tudo) fazem os testes falharem.
+
+## D84 — O administrador da organização concede créditos (com a ressalva da autoconcessão)
+
+**Status:** implementada (E-06).
+
+- **Decisão:** como na Q4 e na matriz do E-04, quem concede é o **administrador da organização ativa** (`credits:grant`). Cada concessão vira um lançamento `GRANT` com quem concedeu e o motivo.
+- **Ressalva:** todo usuário é ADMIN da própria organização pessoal (D63), então **qualquer um pode se dar créditos**. No piloto, a carteira registra e controla o consumo, mas não limita quem quer capturar. O pagamento (R4) substitui a concessão manual e fecha isso.
+- **Alternativa adiada:** um operador da plataforma (lista de e-mails no `.env` ou script) concederia os créditos. Fecharia a autoconcessão, mas foge da matriz e cria um papel fora das organizações. Fica para o R4, se a equipe preferir antes.
+
+## D85 — Saldo para todos os membros; extrato só para o administrador
+
+**Status:** implementada (E-06).
+
+- **Decisão:**
+  - `credits:read` (ADMIN, RECORDER e VIEWER): o registrador precisa saber se pode capturar;
+  - `credits:statement` (só ADMIN): o extrato mostra o registro e o autor de cada captura. Mostrá-lo a todos revelaria registros que a pessoa não pode ver (D80, ADR 11).
+
+## D86 — Módulo `credits` com a interface completa da carteira
+
+**Status:** implementada (E-06). O E-07 usa.
+
+- **Decisão:** o módulo novo (`backend/src/modules/credits`) só lê e escreve o esquema `creditos` (ADR 4). Os nomes dos autores vêm do módulo de identidade por um adaptador (`IdentityMemberDirectory`).
+- `IWalletRepository` já sai com saldo, extrato, concessão, **reserva, confirmação e estorno**. Os três últimos ficam testados no PostgreSQL (concorrência, saldo insuficiente, estorno, nova tentativa, conclusão dupla), mas **sem rota e sem uso na captura**: ligar à captura é o E-07. `CAPTURE_COST = 1` (Q1).
+
+## D87 — A carteira nasce no primeiro lançamento
+
+**Status:** implementada (E-06).
+
+- **Decisão:** a concessão cria a carteira na mesma transação (`INSERT ... ON CONFLICT (organization_id) DO NOTHING`), e concessões simultâneas na primeira vez criam uma carteira só. Consultar o saldo ou o extrato de uma organização sem carteira devolve 0 e uma lista vazia, **sem escrever nada**. Uma reserva sem carteira é saldo insuficiente e também não cria a carteira.
+
+## D88 — A carteira é bloqueada em cada lançamento; saldo insuficiente com mensagem clara
+
+**Status:** implementada (E-06).
+
+- **Decisão:** concessão, reserva, confirmação e estorno abrem uma transação e fazem `SELECT ... FOR UPDATE` na carteira, como pede o plano da sprint. A reserva confere o saldo antes de gravar. Sem saldo: `InsufficientCreditsError` ("Saldo insuficiente: a captura custa 1 crédito e a organização tem 0. Peça créditos ao administrador da organização.").
+- **Defesa em camadas:** o `CHECK` do saldo no banco (E-01) continua sendo a última barreira. Se ele disparar, também vira `InsufficientCreditsError`. Por isso, mesmo sem o `FOR UPDATE`, duas reservas simultâneas não passariam sem saldo. O bloqueio garante a mensagem certa e o saldo devolvido certo em cada concessão, e é isso que o teste de concessões simultâneas prova (os saldos devolvidos são 1 a 10).
+- **Erros do banco viram erros do domínio:** reserva aberta ou captura já cobrada → `CaptureAlreadyReservedError`; reserva inexistente, de outra carteira ou já concluída (inclusive por outro pedido ao mesmo tempo) → `ReservationNotOpenError`.
+
+## D89 — Limites da concessão
+
+**Status:** implementada (E-06).
+
+- **Decisão:** `amount` inteiro de **1 a 10.000** por concessão, contra erro de digitação e abuso (D84). `note` (motivo) obrigatório, de 3 a 500 caracteres, porque o lançamento é a auditoria. Validado no schema da rota e de novo no caso de uso.
+
+## D90 — Rotas da carteira, sempre da organização ativa
+
+**Status:** implementada (E-06).
+
+- **Decisão:**
+  - `GET /api/credits/wallet` → `{ organizationId, balance }` (`credits:read`);
+  - `GET /api/credits/wallet/entries?limit=&before=` → extrato do mais novo para o mais antigo, com o autor (`{ id, name }`) e `nextCursor`. `limit` padrão 50, máximo 200; `before` é o id do último lançamento visto. Um cursor de outra carteira não devolve nada (`credits:statement`);
+  - `POST /api/credits/wallet/grants { amount, note }` → 201 com o lançamento e o saldo novo (`credits:grant`).
+- A organização **não vem na URL**: é sempre a ativa da sessão. Não há como pedir a carteira de outra.
+- **Índice:** o extrato filtra pela carteira com `idx_ledger_wallet_created` e ordena os lançamentos dela em memória. No volume do piloto, isso não pede migração. Se o extrato crescer, um índice `(wallet_id, created_at DESC, id DESC)` evita a ordenação.
