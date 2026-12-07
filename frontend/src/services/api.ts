@@ -6,12 +6,34 @@ const TOKEN_KEY = '@veridit:token';
 export const SESSION_EXPIRED_EVENT = 'veridit:session-expired';
 
 /**
- * Um 401 numa rota protegida significa sessão expirada/inválida (ADR 2 e 5).
- * As rotas de /identity ficam de fora: lá, 401 é "credenciais inválidas" no login.
+ * E-09 (D72, D76): a pessoa não faz mais parte da organização ativa (403 ORGANIZATION_ACCESS_ENDED).
+ * O AuthContext escuta e troca para a organização pessoal.
  */
-function handleUnauthorized(endpoint: string, status: number): void {
+export const ORGANIZATION_ACCESS_ENDED_EVENT = 'veridit:organization-access-ended';
+
+/**
+ * E-09: a API recusou uma operação pelo papel (403 FORBIDDEN_OPERATION). O papel pode ter mudado
+ * desde que a sessão foi lida; o AuthContext escuta e relê a sessão (D74) para a tela se ajustar.
+ */
+export const SESSION_CHANGED_EVENT = 'veridit:session-changed';
+
+/**
+ * Avisa o AuthContext sobre recusas que mudam a sessão:
+ * - 401 numa rota protegida: sessão expirada/inválida (ADR 2 e 5). As rotas de /identity ficam
+ *   de fora: lá, 401 é "credenciais inválidas" no login;
+ * - 403 com code ORGANIZATION_ACCESS_ENDED ou FORBIDDEN_OPERATION (D76).
+ * Só avisa se o token usado no pedido ainda é o atual: depois de uma troca de organização (D73),
+ * o token antigo é revogado, e um pedido que saiu com ele antes da troca recebe 401 sem que a
+ * sessão tenha acabado.
+ */
+function notifySessionProblem(endpoint: string, status: number, code: string | undefined, usedToken: string | null): void {
+  if (localStorage.getItem(TOKEN_KEY) !== usedToken) return;
   if (status === 401 && !endpoint.startsWith('/identity')) {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  } else if (status === 403 && code === 'ORGANIZATION_ACCESS_ENDED') {
+    window.dispatchEvent(new Event(ORGANIZATION_ACCESS_ENDED_EVENT));
+  } else if (status === 403 && code === 'FORBIDDEN_OPERATION') {
+    window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
   }
 }
 
@@ -66,12 +88,9 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    handleUnauthorized(endpoint, response.status);
-    throw new ApiError(
-      data.error || 'Erro na requisição à API.',
-      response.status,
-      typeof data.code === 'string' ? data.code : undefined
-    );
+    const code = typeof data.code === 'string' ? data.code : undefined;
+    notifySessionProblem(endpoint, response.status, code, token);
+    throw new ApiError(data.error || 'Erro na requisição à API.', response.status, code);
   }
 
   return data;
@@ -87,8 +106,8 @@ async function fetchProtectedBlobUrl(endpoint: string, fallbackError: string): P
   });
 
   if (!response.ok) {
-    handleUnauthorized(endpoint, response.status);
     const data = await response.json().catch(() => ({}));
+    notifySessionProblem(endpoint, response.status, typeof data.code === 'string' ? data.code : undefined, token);
     throw new Error(data.error || fallbackError);
   }
 

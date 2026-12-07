@@ -2,15 +2,52 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes';
+import { OrganizationSwitcher } from './OrganizationSwitcher';
+
+/** Link de navegação no estilo das abas da barra (caixa alta, sublinhado quando ativo). */
+const NavItem: React.FC<{ label: string; active: boolean; onClick: () => void }> = ({ label, active, onClick }) => (
+  <span
+    onClick={onClick}
+    style={{
+      fontSize: '0.8rem',
+      fontWeight: 600,
+      letterSpacing: '0.08em',
+      textTransform: 'uppercase',
+      cursor: 'pointer',
+      paddingBottom: '0.25rem',
+      borderBottom: active ? '2px solid #000000' : 'none',
+      color: active ? '#000000' : '#6b7280'
+    }}
+  >
+    {label}
+  </span>
+);
+
+const formatCredits = (balance: number) =>
+  `${balance.toLocaleString('pt-BR')} ${balance === 1 ? 'crédito' : 'créditos'}`;
 
 export const Navbar: React.FC = () => {
-  const { user, logout, isAuthenticated } = useAuth();
+  const {
+    user,
+    logout,
+    isAuthenticated,
+    activeOrganization,
+    canDo,
+    balance,
+    organizationNotice,
+    clearOrganizationNotice,
+  } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
   // A aba "Registros" fica ativa também nos detalhes (/registros/:id)
   const isCaptureActive = pathname === ROUTES.capture;
   const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
+
+  // F4: o perfil de consulta não captura; a pessoal não tem membros para gerenciar (D68)
+  const canCapture = canDo('records:capture');
+  const canManageMembers = !!activeOrganization && !activeOrganization.personal && canDo('members:manage');
+  const home = canCapture ? ROUTES.capture : ROUTES.records;
 
   return (
     <header style={{ borderBottom: '1px solid #111827', backgroundColor: '#ffffff' }}>
@@ -27,7 +64,7 @@ export const Navbar: React.FC = () => {
       }}>
         {/* Logotipo Veridit em Serifa */}
         <div
-          onClick={() => isAuthenticated && navigate(ROUTES.capture)}
+          onClick={() => isAuthenticated && navigate(home)}
           style={{ cursor: isAuthenticated ? 'pointer' : 'default' }}
         >
           <span style={{
@@ -44,38 +81,15 @@ export const Navbar: React.FC = () => {
 
         {/* Navegação */}
         {isAuthenticated ? (
-          <nav style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem 2rem' }}>
-            <span
-              onClick={() => navigate(ROUTES.capture)}
-              style={{
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                cursor: 'pointer',
-                paddingBottom: '0.25rem',
-                borderBottom: isCaptureActive ? '2px solid #000000' : 'none',
-                color: isCaptureActive ? '#000000' : '#6b7280'
-              }}
-            >
-              Capturar
-            </span>
-
-            <span
-              onClick={() => navigate(ROUTES.records)}
-              style={{
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                cursor: 'pointer',
-                paddingBottom: '0.25rem',
-                borderBottom: isRecordsActive ? '2px solid #000000' : 'none',
-                color: isRecordsActive ? '#000000' : '#6b7280'
-              }}
-            >
-              Registros
-            </span>
+          <nav style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem 1.5rem' }}>
+            {canCapture && (
+              <NavItem label="Capturar" active={isCaptureActive} onClick={() => navigate(ROUTES.capture)} />
+            )}
+            <NavItem label="Registros" active={isRecordsActive} onClick={() => navigate(ROUTES.records)} />
+            {canManageMembers && (
+              <NavItem label="Membros" active={pathname === ROUTES.members} onClick={() => navigate(ROUTES.members)} />
+            )}
+            <NavItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />
 
             <button
               onClick={async () => {
@@ -125,7 +139,7 @@ export const Navbar: React.FC = () => {
         )}
       </div>
 
-      {/* Sub-barra de Status do Usuário (Conforme Tela 5 do Figma) */}
+      {/* Sub-barra de Status do Usuário (Conforme Tela 5 do Figma): organização ativa, saldo e usuário */}
       {isAuthenticated && (
         <div style={{
           borderTop: '1px solid #e5e7eb',
@@ -138,21 +152,53 @@ export const Navbar: React.FC = () => {
             margin: '0 auto',
             padding: '0.5rem 2rem',
             display: 'flex',
-            // Sem o saldo, os dados do usuário ficam à direita, onde já estavam.
-            // Com a carteira (E-06), voltar para 'space-between'.
-            justifyContent: 'flex-end',
+            justifyContent: 'space-between',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: '0.25rem 1.5rem'
+            gap: '0.5rem 1.5rem'
           }}>
-            {/* C-11: o saldo de créditos fica oculto até existir a carteira (E-06 da sprint de
-                evolução). Antes era um valor fixo ("12 créditos") que não vinha do backend. */}
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem 1.5rem', minWidth: 0 }}>
+              <OrganizationSwitcher />
+              {/* F5 (D85): saldo real da carteira da organização ativa, para todos os papéis */}
+              <span
+                onClick={() => navigate(ROUTES.wallet)}
+                title="Ver a carteira de créditos"
+                style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}
+              >
+                Saldo:{' '}
+                <strong style={{ color: '#000000' }}>{balance === null ? '—' : formatCredits(balance)}</strong>
+              </span>
+            </div>
             <div>
               {user?.accountType === 'lawyer' ? 'Dr(a). ' : ''}
               <strong style={{ color: '#000000' }}>{user?.name}</strong> ·{' '}
               {user?.accountType === 'lawyer' ? 'Advogado' : 'Cidadão'}
               {user?.accountType === 'lawyer' && ' · OAB Autenticada'}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* D72: a pessoa saiu da organização ativa e voltou para a pessoal */}
+      {isAuthenticated && organizationNotice && (
+        <div style={{ backgroundColor: '#fef3c7', borderTop: '1px solid #e5e7eb', color: '#92400e', fontSize: '0.8rem' }}>
+          <div style={{
+            maxWidth: '1200px',
+            margin: '0 auto',
+            padding: '0.6rem 2rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.5rem 1rem'
+          }}>
+            <span style={{ overflowWrap: 'anywhere' }}>{organizationNotice}</span>
+            <button
+              onClick={clearOrganizationNotice}
+              style={{ background: 'none', border: 'none', color: '#92400e', fontSize: '0.75rem', fontWeight: 700, textDecoration: 'underline' }}
+            >
+              Fechar
+            </button>
           </div>
         </div>
       )}

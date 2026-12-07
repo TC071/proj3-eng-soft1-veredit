@@ -7,6 +7,8 @@ export const ROUTES = {
   capture: '/capturar',
   records: '/registros',
   recordDetails: (recordId: string) => `/registros/${recordId}`,
+  members: '/membros',
+  wallet: '/carteira',
 } as const;
 
 /**

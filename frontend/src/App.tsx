@@ -7,6 +7,8 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { MembersPage } from './pages/MembersPage';
+import { WalletPage } from './pages/WalletPage';
 import { ROUTES, type LoginLocationState } from './routes';
 
 /**
@@ -100,6 +102,15 @@ const AppContent: React.FC = () => {
           <Route
             path={`${ROUTES.records}/:recordId`}
             element={<RequireAuth><DashboardPage key={location.pathname} view="details" /></RequireAuth>}
+          />
+          {/* E-09: membros da organização ativa (F3) e carteira de créditos (F6) */}
+          <Route
+            path={ROUTES.members}
+            element={<RequireAuth><MembersPage /></RequireAuth>}
+          />
+          <Route
+            path={ROUTES.wallet}
+            element={<RequireAuth><WalletPage /></RequireAuth>}
           />
           <Route
             path="*"
