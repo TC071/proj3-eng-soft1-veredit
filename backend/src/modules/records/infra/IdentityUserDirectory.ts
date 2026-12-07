@@ -1,6 +1,5 @@
 import { IUserDirectory } from '../domain/IUserDirectory';
 import { IUserRepository } from '../../identity/domain/IUserRepository';
-import { IOrganizationRepository } from '../../identity/domain/IOrganizationRepository';
 
 /**
  * Adaptador: responde ao módulo de registros usando o repositório do módulo de identidade.
@@ -8,16 +7,11 @@ import { IOrganizationRepository } from '../../identity/domain/IOrganizationRepo
  */
 export class IdentityUserDirectory implements IUserDirectory {
   constructor(
-    private readonly userRepository: IUserRepository,
-    private readonly organizationRepository: IOrganizationRepository
+    private readonly userRepository: IUserRepository
   ) {}
 
   public async findUserName(userId: string): Promise<string | null> {
     const user = await this.userRepository.findById(userId);
     return user ? user.name : null;
-  }
-
-  public async findPersonalOrganizationId(userId: string): Promise<string | null> {
-    return this.organizationRepository.findPersonalOrganizationId(userId);
   }
 }

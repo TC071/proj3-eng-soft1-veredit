@@ -1054,3 +1054,49 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Decisão:** `GET /api/identity/session` devolve o usuário, a organização ativa com o **papel atual** (nulo se a pessoa saiu, D72) e a lista de organizações. O frontend usa isso para se atualizar depois de uma mudança de papel ou de uma remoção, sem novo login.
 - **Registros no E-03:** nada mudou. Criar registro na organização ativa exige conferir o papel (quem só consulta não cria), e isso é do E-04. Mudar a criação no E-03 abriria uma janela, entre os dois PRs, em que um membro de consulta poderia criar registros.
+
+## D75 — Uma matriz de permissões e um middleware por rota
+
+**Status:** implementada (E-04).
+
+- **Decisão:**
+  - a matriz do plano da sprint fica num arquivo só, `identity/domain/Permissions.ts`:
+    - as operações: `members:manage`, `records:create`, `records:capture`, `records:annotate`, `records:read`, `records:share`, `credits:grant`;
+    - a função `can(role, operation)`. Papel nulo nunca pode;
+  - as rotas pedem a operação com o middleware `authorize(operation)` (`shared/infra/authorize.ts`), posto depois do `auth`;
+  - o middleware lê só `req.user.organizationRole`, o papel **atual** na organização ativa que a consulta da sessão já trouxe (D71). Não há consulta nova por pedido;
+  - `credits:grant` e `records:share` já estão na matriz, com teste; o E-06 e o E-08 só põem o `authorize` nas rotas novas.
+- **Corrida aceita:** o papel é lido no início do pedido. Se a pessoa for rebaixada durante uma captura que já começou, essa captura termina; o pedido seguinte já é recusado. Uma trava no banco ligaria o esquema `registros` ao `identidade`, contra a ADR 4.
+
+## D76 — Recusas com 403 e um código
+
+**Status:** implementada (E-04).
+
+- **Decisão:**
+  - quem saiu da organização ativa (papel nulo, D72): **403** com `code: 'ORGANIZATION_ACCESS_ENDED'`, inclusive para consultar;
+  - papel sem a permissão: **403** com `code: 'FORBIDDEN_OPERATION'` e uma mensagem que diz o que falta (por exemplo, "Seu papel nesta organização não permite capturar registros");
+  - os códigos deixam o frontend (E-09) reagir sem ler o texto: com `ORGANIZATION_ACCESS_ENDED`, troca para a organização pessoal.
+
+## D77 — Editar título e referência segue a captura
+
+**Status:** implementada (E-04).
+
+- **Contexto:** a matriz da sprint não tem uma linha para as anotações do registro (título e referência interna, C-13).
+- **Decisão:** `records:annotate` vale para **administrador e registrador**, como a captura. O perfil de consulta só lê e baixa.
+- **Rotas de registros:** criar → `records:create`; capturar → `records:capture`; editar → `records:annotate`; listar, detalhes, arquivo e manifesto → `records:read`.
+
+## D78 — Gerenciar membros continua pela organização da URL
+
+**Status:** implementada (E-04).
+
+- **Decisão:** as rotas de membros (E-02) **não** usam o `authorize`, porque a organização delas vem na URL, e não da sessão. O middleware conferiria o papel na organização ativa, que pode ser outra. Elas continuam conferindo o papel no banco, também dentro da transação (D69). Muda só a origem da regra: o `OrganizationAccess` e a remoção de membros usam `can(role, 'members:manage')`, da mesma matriz. As respostas não mudam (404 para não-membro, 403 para quem não é administrador).
+
+## D79 — Registros nascem na organização ativa e só são acessíveis por ela
+
+**Status:** implementada (E-04). O E-05 amplia.
+
+- **Decisão:**
+  - o registro é criado na **organização ativa** da sessão, e não mais na pessoal (D65). O `findPersonalOrganizationId` saiu do `IUserDirectory`;
+  - toda ação num registro (detalhes, captura, edição, arquivo e manifesto) exige **ser o dono e a organização do registro estar ativa**. Fora disso, a resposta é **404**, como para um registro alheio. A listagem traz os registros do usuário na organização ativa.
+- **Por quê:** sem a segunda condição, quem foi rebaixado a consulta numa organização trocaria para a organização pessoal (onde é administrador) e continuaria capturando e editando os registros da outra, porque o papel conferido seria o da pessoal. Exigindo a organização do registro ativa, o papel conferido é sempre o da organização dona.
+- **Para o E-05:** trocar "ser o dono" por "ser **membro** da organização ativa" (todos veem; capturar e editar seguem o papel), somar os compartilhados (E-08), criar o índice por `organization_id` para a listagem da organização inteira e fazer os testes de isolamento com duas organizações.

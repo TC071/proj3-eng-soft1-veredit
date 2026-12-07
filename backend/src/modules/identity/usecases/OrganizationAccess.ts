@@ -1,6 +1,7 @@
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
 import { Organization, OrganizationRole } from '../domain/Organization';
 import { NotOrganizationAdminError, OrganizationNotFoundError } from '../domain/OrganizationErrors';
+import { can } from '../domain/Permissions';
 
 export interface OrganizationAccessResult {
   organization: Organization;
@@ -23,10 +24,13 @@ export class OrganizationAccess {
     return { organization, role };
   }
 
-  /** Membro que não é administrador recebe 403. */
+  /**
+   * Membro sem a permissão de gerenciar membros (só o administrador, matriz do E-04) recebe 403.
+   * A organização vem da URL, não da sessão: por isso não usa o middleware `authorize` (D78).
+   */
   public async requireAdmin(organizationId: string, userId: string): Promise<OrganizationAccessResult> {
     const access = await this.requireMember(organizationId, userId);
-    if (access.role !== 'ADMIN') throw new NotOrganizationAdminError();
+    if (!can(access.role, 'members:manage')) throw new NotOrganizationAdminError();
     return access;
   }
 }

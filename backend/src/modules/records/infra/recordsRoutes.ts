@@ -1,6 +1,7 @@
 import { RequestHandler, Router } from 'express';
 import { RecordsController } from './RecordsController';
 import { validateBody } from '../../../shared/infra/validateBody';
+import { authorize } from '../../../shared/infra/authorize';
 import { createRecordSchema, updateRecordAnnotationsSchema } from './recordsSchemas';
 
 export function createRecordsRoutes(
@@ -12,13 +13,19 @@ export function createRecordsRoutes(
 
   router.use(auth);
 
-  router.post('/', validateBody(createRecordSchema), controller.create);
-  router.post('/:recordId/capture', controller.capture);
-  router.get('/', controller.listByUser);
-  router.get('/:recordId', controller.getDetails);
-  router.patch('/:recordId', validateBody(updateRecordAnnotationsSchema), controller.updateAnnotations);
-  router.get('/:recordId/file', controller.getEvidenceFile);
-  router.get('/:recordId/manifest', controller.getManifestFile);
+  // E-04 (ADR 5, D75): cada rota exige uma operação, conferida com o papel na organização ativa
+  router.post('/', authorize('records:create'), validateBody(createRecordSchema), controller.create);
+  router.post('/:recordId/capture', authorize('records:capture'), controller.capture);
+  router.get('/', authorize('records:read'), controller.listByUser);
+  router.get('/:recordId', authorize('records:read'), controller.getDetails);
+  router.patch(
+    '/:recordId',
+    authorize('records:annotate'),
+    validateBody(updateRecordAnnotationsSchema),
+    controller.updateAnnotations
+  );
+  router.get('/:recordId/file', authorize('records:read'), controller.getEvidenceFile);
+  router.get('/:recordId/manifest', authorize('records:read'), controller.getManifestFile);
 
   return router;
 }

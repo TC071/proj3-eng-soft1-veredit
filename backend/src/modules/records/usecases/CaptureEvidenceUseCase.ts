@@ -15,6 +15,7 @@ import {
 } from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { canActOnRecord, RecordActor } from '../domain/RecordActor';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 
 /**
@@ -23,9 +24,8 @@ import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBu
  */
 const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
 
-export interface CaptureEvidenceDTO {
+export interface CaptureEvidenceDTO extends RecordActor {
   recordId: string;
-  userId: string;
 }
 
 /**
@@ -47,8 +47,8 @@ export class CaptureEvidenceUseCase {
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
     const found = await this.recordRepository.findById(dto.recordId);
-    // ADR 3 (Segurança) + ADR 5: só o dono do registro (userId vindo do JWT) pode capturá-lo
-    if (!found || found.userId !== dto.userId) {
+    // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
+    if (!found || !canActOnRecord(found, dto)) {
       throw new RecordNotFoundError();
     }
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();

@@ -89,11 +89,11 @@ export class PostgresRecordRepository implements IRecordRepository {
     return this.mapToDomain(res.rows[0]);
   }
 
-  public async findByUserId(userId: string): Promise<EvidenceRecord[]> {
+  public async findByUserAndOrganization(userId: string, organizationId: string): Promise<EvidenceRecord[]> {
     const res = await this.pool.query(
       `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id
-       FROM registros.evidence_records WHERE user_id = $1 ORDER BY created_at DESC`,
-      [userId]
+       FROM registros.evidence_records WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at DESC`,
+      [userId, organizationId]
     );
 
     return res.rows.map((row) => this.mapToDomain(row));

@@ -4,6 +4,7 @@ import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { IUserDirectory } from '../domain/IUserDirectory';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { canActOnRecord, RecordActor } from '../domain/RecordActor';
 import { isSuccessfulHttpStatus, readCaptureInfo } from '../domain/CaptureInfo';
 import { readManifestInfo } from '../domain/EvidenceManifest';
 
@@ -36,10 +37,10 @@ export class GetRecordDetailsUseCase {
     private readonly userDirectory: IUserDirectory
   ) {}
 
-  public async execute(recordId: string, userId: string): Promise<RecordDetailsResult> {
+  public async execute(recordId: string, actor: RecordActor): Promise<RecordDetailsResult> {
     const record = await this.recordRepository.findById(recordId);
-    // ADR 3 (Segurança) + ADR 5: só o dono do registro (userId vindo do JWT) pode visualizá-lo
-    if (!record || record.userId !== userId) {
+    // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
+    if (!record || !canActOnRecord(record, actor)) {
       throw new RecordNotFoundError();
     }
 
