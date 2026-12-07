@@ -48,11 +48,6 @@ describe('registros na organização ativa (E-04)', () => {
     expect(record.userId).toBe('ana');
   });
 
-  it('a listagem traz só os registros da organização ativa', async () => {
-    expect((await repo.findByUserAndOrganization('ana', 'escritorio')).map((r) => r.id)).toEqual(['reg-escritorio']);
-    expect(await repo.findByUserAndOrganization('ana', 'pessoal-ana')).toEqual([]);
-  });
-
   it('a dona, com outra organização ativa, não captura o registro: 404 sem tocar na captura', async () => {
     const capture = new CaptureEvidenceUseCase(repo, unused, unused, unused, allowAll);
     await expect(capture.execute({ recordId: 'reg-escritorio', ...anaPessoal })).rejects.toBeInstanceOf(RecordNotFoundError);

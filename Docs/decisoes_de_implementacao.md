@@ -1066,7 +1066,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - as rotas pedem a operação com o middleware `authorize(operation)` (`shared/infra/authorize.ts`), posto depois do `auth`;
   - o middleware lê só `req.user.organizationRole`, o papel **atual** na organização ativa que a consulta da sessão já trouxe (D71). Não há consulta nova por pedido;
   - `credits:grant` e `records:share` já estão na matriz, com teste; o E-06 e o E-08 só põem o `authorize` nas rotas novas.
-- **Corrida aceita:** o papel é lido no início do pedido. Se a pessoa for rebaixada durante uma captura que já começou, essa captura termina; o pedido seguinte já é recusado. Uma trava no banco ligaria o esquema `registros` ao `identidade`, contra a ADR 4.
+- **Corrida aceita:** o papel é lido no início do pedido. Se a pessoa for rebaixada durante uma captura que já começou, essa captura termina; o pedido seguinte já é recusado. O mesmo vale para a criação: removida entre a conferência e o INSERT, a pessoa cria o registro na organização de onde saiu, e ele fica com a organização (como os registros de quem sai, D70). Uma trava no banco ligaria o esquema `registros` ao `identidade`, contra a ADR 4.
 
 ## D76 — Recusas com 403 e um código
 
@@ -1089,7 +1089,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 **Status:** implementada (E-04).
 
-- **Decisão:** as rotas de membros (E-02) **não** usam o `authorize`, porque a organização delas vem na URL, e não da sessão. O middleware conferiria o papel na organização ativa, que pode ser outra. Elas continuam conferindo o papel no banco, também dentro da transação (D69). Muda só a origem da regra: o `OrganizationAccess` e a remoção de membros usam `can(role, 'members:manage')`, da mesma matriz. As respostas não mudam (404 para não-membro, 403 para quem não é administrador).
+- **Decisão:** as rotas de membros (E-02) **não** usam o `authorize`, porque a organização delas vem na URL, e não da sessão. O middleware conferiria o papel na organização ativa, que pode ser outra. Elas continuam conferindo o papel no banco, também dentro da transação (D69). Muda só a origem da regra: o `OrganizationAccess`, a remoção de membros e a conferência dentro da transação (`PostgresOrganizationRepository`) usam `can(role, 'members:manage')`, da mesma matriz. As respostas não mudam (404 para não-membro, 403 para quem não é administrador).
 
 ## D79 — Registros nascem na organização ativa e só são acessíveis por ela
 

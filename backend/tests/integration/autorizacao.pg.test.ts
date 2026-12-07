@@ -143,6 +143,10 @@ describe.skipIf(!database)('autorização por papel pela API (integração, E-04
     const edicao = await api('PATCH', `/records/${recordId}`, noEscritorio, { title: 'Outro' });
     expect(edicao.status).toBe(403);
     expect(edicao.body.code).toBe('FORBIDDEN_OPERATION');
+    // ... nem captura o próprio registro na organização ativa (o 403 vem do papel, não da D79)
+    const captura = await api('POST', `/records/${recordId}/capture`, noEscritorio);
+    expect(captura.status).toBe(403);
+    expect(captura.body.code).toBe('FORBIDDEN_OPERATION');
 
     // De volta à organização pessoal (ADMIN): o registro do escritório é 404 para a própria dona (D79)
     const naPessoal = await switchTo(noEscritorio, anaPessoal);
@@ -164,9 +168,21 @@ describe.skipIf(!database)('autorização por papel pela API (integração, E-04
     // Removida do escritório: 403 ORGANIZATION_ACCESS_ENDED, até para consultar (D72)
     noEscritorio = await switchTo(naPessoal, escritorio);
     await orgs.removeMember(escritorio, ana, bia);
-    const encerrado = await api('GET', '/records', noEscritorio);
-    expect(encerrado.status).toBe(403);
-    expect(encerrado.body.code).toBe('ORGANIZATION_ACCESS_ENDED');
+    // Com o token do escritório, ela ainda é a dona e a organização do registro está ativa:
+    // só o papel nulo impede que continue lendo e mexendo nos registros de onde saiu
+    for (const [method, path] of [
+      ['GET', '/records'],
+      ['GET', `/records/${recordId}`],
+      ['GET', `/records/${recordId}/file`],
+      ['GET', `/records/${recordId}/manifest`],
+      ['POST', `/records/${recordId}/capture`],
+      ['PATCH', `/records/${recordId}`],
+      ['POST', '/records'],
+    ]) {
+      const body = method === 'PATCH' ? { title: 'Depois de sair' } : method === 'POST' && path === '/records' ? newRecord : undefined;
+      const res = await api(method, path, noEscritorio, body);
+      expect([res.status, res.body.code], `${method} ${path}`).toEqual([403, 'ORGANIZATION_ACCESS_ENDED']);
+    }
     // A sessão continua valendo para o que não depende da organização (trocar para a pessoal)
     expect((await api('GET', '/records', await switchTo(noEscritorio, anaPessoal))).status).toBe(200);
   });
