@@ -4,12 +4,14 @@ import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { IUserDirectory } from '../domain/IUserDirectory';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
-import { canActOnRecord, RecordActor } from '../domain/RecordActor';
+import { RecordAccess, RecordActor } from '../domain/RecordActor';
 import { isSuccessfulHttpStatus, readCaptureInfo } from '../domain/CaptureInfo';
 import { readManifestInfo } from '../domain/EvidenceManifest';
 
 export interface RecordDetailsResult {
   record: EvidenceRecord;
+  /** E-05 (D80): OWNER se o usuário capturou; SHARED se foi compartilhado com ele (só lê e baixa). */
+  access: RecordAccess;
   isIntegrityValid: boolean;
   /** C-09: o manifesto existe e confere com o hash registrado (undefined: registro sem manifesto). */
   isManifestIntegrityValid?: boolean;
@@ -38,11 +40,10 @@ export class GetRecordDetailsUseCase {
   ) {}
 
   public async execute(recordId: string, actor: RecordActor): Promise<RecordDetailsResult> {
-    const record = await this.recordRepository.findById(recordId);
-    // ADR 3 (Segurança) + ADR 5: só o dono, com a organização do registro ativa (D79)
-    if (!record || !canActOnRecord(record, actor)) {
-      throw new RecordNotFoundError();
-    }
+    // ADR 3 (Segurança) + ADR 5 + E-05 (D80): só um registro que o usuário vê na organização ativa
+    const accessible = await this.recordRepository.findAccessible(recordId, actor);
+    if (!accessible) throw new RecordNotFoundError();
+    const { record, access } = accessible;
 
     let isIntegrityValid = false;
     if (record.filePath && record.sha256Hash) {
@@ -63,6 +64,7 @@ export class GetRecordDetailsUseCase {
 
     return {
       record,
+      access,
       isIntegrityValid,
       isManifestIntegrityValid,
       isEvidenceGuaranteed,

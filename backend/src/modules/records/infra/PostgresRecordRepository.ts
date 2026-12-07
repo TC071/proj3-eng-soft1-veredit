@@ -1,6 +1,23 @@
 import { Pool } from 'pg';
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
+import { AccessibleRecord, RecordActor } from '../domain/RecordActor';
+
+const RECORD_COLUMNS =
+  'r.id, r.user_id, r.target_url, r.status, r.capture_type, r.file_path, r.sha256_hash, r.server_ip, r.captured_at, ' +
+  'r.http_headers, r.metadata, r.created_at, r.updated_at, r.title, r.started_at, r.finished_at, r.organization_id';
+
+/**
+ * E-05 (D80, D81): quem vê o registro, no próprio WHERE ($1 = organização ativa, $2 = usuário).
+ * Da organização ativa E (capturado pelo usuário OU compartilhado com ele ou com a organização,
+ * sem revogação). O compartilhamento usa os índices únicos parciais de evidence_shares.
+ */
+const ACCESS_CONDITION = `r.organization_id = $1 AND (
+    r.user_id = $2 OR EXISTS (
+      SELECT 1 FROM registros.evidence_shares s
+       WHERE s.record_id = r.id AND s.revoked_at IS NULL
+         AND (s.shared_with_user_id = $2 OR s.shared_with_user_id IS NULL)))`;
+const ACCESS_COLUMN = `CASE WHEN r.user_id = $2 THEN 'OWNER' ELSE 'SHARED' END AS access`;
 
 export class PostgresRecordRepository implements IRecordRepository {
   constructor(private readonly pool: Pool) {}
@@ -89,14 +106,25 @@ export class PostgresRecordRepository implements IRecordRepository {
     return this.mapToDomain(res.rows[0]);
   }
 
-  public async findByUserAndOrganization(userId: string, organizationId: string): Promise<EvidenceRecord[]> {
+  public async findAccessible(recordId: string, actor: RecordActor): Promise<AccessibleRecord | null> {
     const res = await this.pool.query(
-      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id
-       FROM registros.evidence_records WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at DESC`,
-      [userId, organizationId]
+      `SELECT ${RECORD_COLUMNS}, ${ACCESS_COLUMN}
+         FROM registros.evidence_records r
+        WHERE ${ACCESS_CONDITION} AND r.id = $3`,
+      [actor.organizationId, actor.userId, recordId]
     );
+    return res.rows.length === 0 ? null : { record: this.mapToDomain(res.rows[0]), access: res.rows[0].access };
+  }
 
-    return res.rows.map((row) => this.mapToDomain(row));
+  public async listAccessible(actor: RecordActor): Promise<AccessibleRecord[]> {
+    const res = await this.pool.query(
+      `SELECT ${RECORD_COLUMNS}, ${ACCESS_COLUMN}
+         FROM registros.evidence_records r
+        WHERE ${ACCESS_CONDITION}
+        ORDER BY r.created_at DESC`,
+      [actor.organizationId, actor.userId]
+    );
+    return res.rows.map((row) => ({ record: this.mapToDomain(row), access: row.access }));
   }
 
   /**

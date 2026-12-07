@@ -1,4 +1,5 @@
 import { EvidenceRecord } from './EvidenceRecord';
+import { AccessibleRecord, RecordActor } from './RecordActor';
 
 /**
  * Interface para persistência de registros probatórios (Schema: registros).
@@ -15,9 +16,16 @@ export interface IRecordRepository {
    * registro, e uma prova concluída não é refeita.
    */
   claimForCapture(id: string, startedAt: Date, abandonedBefore: Date): Promise<EvidenceRecord | null>;
+  /** Busca sem regra de acesso: só para uso interno, depois de o acesso ter sido conferido. */
   findById(id: string): Promise<EvidenceRecord | null>;
-  /** Registros do usuário na organização (D79), do mais novo para o mais antigo. */
-  findByUserAndOrganization(userId: string, organizationId: string): Promise<EvidenceRecord[]>;
+  /**
+   * E-05 (D80, D81): o registro, se o usuário pode vê-lo. A regra fica na própria consulta: o registro
+   * é da organização ativa E (foi o usuário que capturou OU há um compartilhamento ativo com ele
+   * ou com a organização inteira). Fora disso, null: um registro de outra organização nunca sai do banco.
+   */
+  findAccessible(recordId: string, actor: RecordActor): Promise<AccessibleRecord | null>;
+  /** E-05: os registros que o usuário vê na organização ativa, pela mesma regra, do mais novo para o mais antigo. */
+  listAccessible(actor: RecordActor): Promise<AccessibleRecord[]>;
   /**
    * Altera só as anotações do usuário (título e referência interna, C-13).
    * Não toca em status, arquivo, hash nem metadados de captura. referência undefined = remover.

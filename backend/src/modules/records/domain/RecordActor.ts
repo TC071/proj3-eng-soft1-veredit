@@ -10,12 +10,13 @@ export interface RecordActor {
 }
 
 /**
- * E-04 (D79): por enquanto, só o dono do registro (D02) age sobre ele, e só com a organização
- * dona do registro ativa. Assim o papel conferido na rota é sempre o da organização do registro:
- * quem foi rebaixado a consulta numa organização não captura nem edita os registros dela
- * trocando para outra organização. O E-05 troca "ser o dono" por "ser membro".
- * Fora disso, o registro responde como inexistente (404).
+ * E-05 (D80): por que o usuário enxerga o registro.
+ * - OWNER: foi ele quem capturou (o "usuário responsável", Apêndice A).
+ * - SHARED: alguém compartilhou com ele, ou com a organização inteira (ADR 11). Só lê e baixa.
  */
-export function canActOnRecord(record: EvidenceRecord, actor: RecordActor): boolean {
-  return record.userId === actor.userId && record.organizationId === actor.organizationId;
+export type RecordAccess = 'OWNER' | 'SHARED';
+
+export interface AccessibleRecord {
+  record: EvidenceRecord;
+  access: RecordAccess;
 }

@@ -77,7 +77,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-02 | ✅ Organizações, membros e papéis. **Concluído**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
 | E-03 | ✅ JWT com organização ativa. **Concluído**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
 | E-04 | ✅ Autorização por papel e operação. **Concluído**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
-| E-05 | Isolamento lógico dos registros | M | E-04 | N3, ADR 4 |
+| E-05 | ✅ Isolamento lógico dos registros. **Concluído**: a regra de acesso fica na consulta ao banco; dentro da organização, vê quem capturou e quem recebeu o compartilhamento, como na ADR 11 (decisões D80 a D83) | M | E-04 | N3, ADR 4 |
 | E-06 | Carteira de créditos por organização | M | E-01 | C09, N2 |
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
 | E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
@@ -139,7 +139,7 @@ Regras:
 ### E-05 — Isolamento lógico dos registros
 
 - **Todas** as consultas de registros filtram por `organization_id` do token. *Desde o E-04 (D79), elas já filtram pela organização ativa, mas ainda só para o dono: falta trocar "dono" por "membro".*
-- A regra "só o dono" (D02) passa a ser "**membro da organização dona, ou alguém com quem o registro foi compartilhado**".
+- ~~A regra "só o dono" (D02) passa a ser "**membro da organização dona, ou alguém com quem o registro foi compartilhado**".~~ **Como ficou (D80):** pela ADR 11 e pela Q5, o registro da organização ativa é visto por **quem o capturou e por quem recebeu o compartilhamento** (uma pessoa ou a organização inteira). Quem recebeu só lê e baixa (D82).
 - Um registro de outra organização continua respondendo 404.
 - Os detalhes passam a mostrar o **usuário responsável pelo registro** (Apêndice A), ou seja, quem capturou, já que outros membros também veem o registro.
 - **Aceite:** testes automatizados com duas organizações provam que uma nunca vê, lista ou baixa os dados da outra.
@@ -169,6 +169,7 @@ Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
 - Uma lista de evidências **compartilhadas comigo**.
 - Compartilhar **não copia** o arquivo nem altera o hash: é o mesmo registro (ADR 7).
 - Quem só consulta vê, mas não recompartilha.
+- *Desde o E-05 (D81), a leitura dos compartilhamentos já está pronta e testada: falta criar e revogar pelas rotas, e o filtro "compartilhados comigo" na listagem (D83).*
 
 ### E-09 — Frontend
 
