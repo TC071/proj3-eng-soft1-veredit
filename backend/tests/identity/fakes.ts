@@ -29,6 +29,7 @@ export class InMemoryUserRepository implements IUserRepository {
 
   async findByCpf(cpf: string) { return this.users.find((u) => u.cpf === cpf) ?? null; }
   async findById(id: string) { return this.users.find((u) => u.id === id) ?? null; }
+  async findByIds(ids: string[]) { return this.users.filter((u) => ids.includes(u.id)); }
   organizations: Organization[] = [];
   async saveWithPersonalOrganization(user: User, organization: Organization) {
     this.users.push(user);

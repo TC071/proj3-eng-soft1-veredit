@@ -11,6 +11,8 @@ export type Operation =
   | 'records:annotate'
   | 'records:read'
   | 'records:share'
+  | 'credits:read'
+  | 'credits:statement'
   | 'credits:grant';
 
 /**
@@ -18,6 +20,8 @@ export type Operation =
  * `authorize` e o `OrganizationAccess` (membros) consultam esta tabela.
  * - Criar e capturar são a linha "Capturar" da matriz.
  * - Anotações (título e referência, C-13) seguem a captura: o perfil de consulta só lê (D77).
+ * - Saldo: todos os membros veem; extrato: só o administrador, porque mostra os registros e os autores
+ *   de cada captura, que nem todos podem ver (E-05). D85.
  */
 export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]>> = {
   'members:manage': ['ADMIN'],
@@ -26,6 +30,8 @@ export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]
   'records:annotate': ['ADMIN', 'RECORDER'],
   'records:read': ['ADMIN', 'RECORDER', 'VIEWER'],
   'records:share': ['ADMIN', 'RECORDER'],
+  'credits:read': ['ADMIN', 'RECORDER', 'VIEWER'],
+  'credits:statement': ['ADMIN'],
   'credits:grant': ['ADMIN'],
 };
 

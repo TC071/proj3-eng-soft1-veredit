@@ -26,6 +26,15 @@ export class PostgresUserRepository implements IUserRepository {
     return this.mapToDomain(res.rows[0]);
   }
 
+  public async findByIds(ids: string[]): Promise<User[]> {
+    if (ids.length === 0) return [];
+    const res = await this.pool.query(
+      'SELECT id, name, email, password_hash, account_type, cpf, oab, session_version, created_at, updated_at FROM identidade.users WHERE id = ANY($1)',
+      [ids]
+    );
+    return res.rows.map((row) => this.mapToDomain(row));
+  }
+
   public async findByEmailIgnoringCase(email: string): Promise<User | null> {
     const res = await this.pool.query(
       `SELECT id, name, email, password_hash, account_type, cpf, oab, session_version, created_at, updated_at
