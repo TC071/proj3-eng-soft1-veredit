@@ -73,18 +73,18 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 
 | ID | Item | Estimativa | Depende de | Referência |
 |---|---|---|---|---|
-| E-01 | ✅ Modelo de dados e migrações. **Concluído em 04/12/2026**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
-| E-02 | ✅ Organizações, membros e papéis. **Concluído em 05/12/2026**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
-| E-03 | ✅ JWT com organização ativa. **Concluído em 05/12/2026**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
-| E-04 | ✅ Autorização por papel e operação. **Concluído em 07/12/2026**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
+| E-01 | ✅ Modelo de dados e migrações. **Concluído**, sem migração de dados e com as regras de integridade no banco (decisões D61 a D65) | M | C-05 | ADR 4 |
+| E-02 | ✅ Organizações, membros e papéis. **Concluído**: rotas em `/api/identity/organizations` (decisões D66 a D70) | M | E-01 | N1 |
+| E-03 | ✅ JWT com organização ativa. **Concluído**: o token leva a organização ativa e o papel é lido do banco a cada pedido (decisões D71 a D74) | M | E-02 | ADR 2 |
+| E-04 | ✅ Autorização por papel e operação. **Concluído**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
 | E-05 | Isolamento lógico dos registros | M | E-04 | N3, ADR 4 |
 | E-06 | Carteira de créditos por organização | M | E-01 | C09, N2 |
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
 | E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
 | E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
-| E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído em 04/12/2026**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
+| E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
 | E-11 | Testes, documentação e demonstração | M | todos | — |
-| E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído em 04/12/2026** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
+| E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
 ### E-01 — Modelo de dados e migrações
 
