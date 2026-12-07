@@ -1203,3 +1203,27 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:** o lançamento grava `created_at = clock_timestamp()`, o momento do `INSERT`, já com a carteira bloqueada. Dentro de uma carteira, a ordem do extrato passa a ser a ordem em que o saldo mudou. O cursor `(created_at, id)` continua desempatando pelo id.
 - **Testes:** ordem do extrato nas concessões simultâneas; paginação com lançamentos de mesmo horário; cursor de outra carteira mais novo. As três mutações que a revisão fez agora fazem algum teste falhar.
 - **Também na revisão:** os nomes dos autores do extrato vêm numa consulta só (`findByIds`), e não uma por autor.
+
+## D92 — E-09 adiantado: telas só do que já existe no backend
+
+**Status:** implementada (E-09, parcial).
+
+- **Contexto:** a pedido do usuário, o frontend do E-09 veio antes do E-07 e do E-08.
+- **Decisão:** entram as telas de E-02 a E-06: seletor da organização ativa, tela **Membros**, ações conforme o papel, **saldo real** na Navbar e tela **Carteira** (extrato e concessão para o administrador). O que depende do backend do E-07 (mensagem de saldo insuficiente na captura) e do E-08 (botão Compartilhar, aba "Compartilhadas comigo") fica para depois. Os registros compartilhados já aparecem com a etiqueta "Compartilhado comigo" (o dado vem da API desde a D83).
+- **Base visual:** o próprio frontend atual. As telas dos PDFs de `Docs/` não puderam ser abertas neste ambiente.
+
+## D93 — O frontend espelha a matriz de papéis, e a API continua decidindo
+
+**Status:** implementada (E-09).
+
+- **Decisão:** `frontend/src/services/permissions.ts` copia a matriz do `Permissions.ts` (D75) só para **esconder** o que o papel não permite: quem só consulta não vê "Nova captura", e um registro compartilhado não mostra capturar nem editar. A API continua conferindo cada pedido (403).
+- **Sessão:** o `AuthContext` guarda a organização ativa e a lista de organizações (login e `GET /identity/session`, D73 e D74) e relê a sessão ao abrir o app. Um 403 `FORBIDDEN_OPERATION` relê a sessão (o papel pode ter mudado); um 403 `ORGANIZATION_ACCESS_ENDED` volta para a organização pessoal com um aviso (D72).
+- **Troca de organização:** grava o token novo (D73). Como o token antigo é revogado na troca, um pedido que saiu com ele e volta com 401 **não** encerra a sessão: os avisos de sessão só valem se o token do pedido ainda é o atual. Trocas simultâneas são feitas uma de cada vez.
+- **Tela Membros:** aparece para qualquer membro de uma organização não pessoal (D68). O administrador gerencia; os demais papéis veem a lista só para leitura (D70) e podem **sair da organização** (D69). Um 403 ou 404 nessa tela relê a sessão.
+- **Corrigido na revisão do PR #39:**
+  - um pedido que sai com o token antigo e recebe 401 durante uma troca **não desloga**: espera a troca e compara os tokens. Só leituras (GET) são repetidas com o token novo; uma escrita não é repetida, porque cairia na outra organização;
+  - "Sair" durante uma troca: um contador de geração da sessão descarta respostas atrasadas, e a troca que termina depois do logout revoga o próprio token novo;
+  - várias abas: uma aba acompanha a troca de token ou o logout feitos em outra (evento `storage`), para não capturar na organização errada;
+  - respostas atrasadas (registros, membros, saldo) são ignoradas quando já houve um pedido mais novo;
+  - o seletor de organização fica bloqueado durante uma captura, e a captura para com uma mensagem clara se a organização mudar no meio;
+  - trocas seguidas são feitas uma depois da outra.

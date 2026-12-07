@@ -81,7 +81,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-06 | ✅ Carteira de créditos por organização. **Concluído**: módulo `credits` com saldo, extrato e concessão pelo administrador; reserva, confirmação e estorno prontos para o E-07 (decisões D84 a D91) | M | E-01 | C09, N2 |
 | E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
 | E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
-| E-09 | Frontend: organização, membros, papéis, saldo e compartilhamento | G | E-02 a E-08 | ADR 6 |
+| E-09 | 🟡 Frontend: organização, membros, papéis, saldo e compartilhamento. **Parcial**: organização ativa, membros, papéis, saldo e carteira prontos; compartilhamento e saldo insuficiente na captura aguardam o E-07 e o E-08 (decisões D92 e D93) | G | E-02 a E-08 | ADR 6 |
 | E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
 | E-11 | Testes, documentação e demonstração | M | todos | — |
 | E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
@@ -183,6 +183,8 @@ Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
 - **Saldo real** da carteira no lugar do "12" fixo, e o extrato.
 - Botão **Compartilhar** nos detalhes, e uma aba "Compartilhadas comigo" no livro de registros.
 - Mensagem clara quando falta saldo.
+
+*Adiantado (D92 e D93): já estão prontos o seletor da organização, a tela Membros, as ações conforme o papel, o saldo real e a tela Carteira. Faltam o botão Compartilhar e a aba "Compartilhadas comigo" (depois do E-08) e a mensagem de saldo insuficiente na captura (depois do E-07).*
 
 ### E-10 — Sair do sistema com revogação do token (REQ 04)
 

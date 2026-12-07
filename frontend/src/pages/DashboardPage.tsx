@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl } from '../services/api';
+import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, getStoredToken } from '../services/api';
 import { ROUTES } from '../routes';
+import { useAuth } from '../context/AuthContext';
+import { ROLE_LABELS } from '../services/permissions';
+
+/** E-05 (D80, D83): OWNER se o usuário capturou; SHARED se o registro foi compartilhado com ele (só lê e baixa). */
+type RecordAccess = 'OWNER' | 'SHARED';
 
 interface RecordItem {
   id: string;
@@ -18,6 +23,8 @@ interface RecordItem {
   startedAt?: string;
   finishedAt?: string;
   createdAt: string;
+  /** E-05 (D83). Ausente em backends anteriores ao E-05: tratado como OWNER. */
+  access?: RecordAccess;
   metadata?: {
     /** Resultado da tentativa de captura (C-02): código HTTP, URL final e motivo da falha */
     capture?: {
@@ -36,6 +43,8 @@ interface RecordDetails {
     filePath?: string;
     httpHeaders?: Record<string, string>;
   };
+  /** E-05 (D82): com SHARED, a pessoa só lê e baixa. */
+  access?: RecordAccess;
   isIntegrityValid: boolean;
   isManifestIntegrityValid?: boolean;
   /** Só é prova garantida se concluiu, a página respondeu 2xx e o arquivo confere com o hash (D10) */
@@ -56,6 +65,30 @@ const formatUtc = (value?: string) =>
 const plural = (count: number, singular: string, pluralForm: string) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
+/** F7: etiqueta dos registros compartilhados com o usuário (acesso só de leitura). */
+const SharedBadge: React.FC = () => (
+  <span
+    title="Registro compartilhado com você: você pode ver e baixar, mas não capturar nem editar."
+    style={{
+      display: 'inline-block',
+      padding: '0.1rem 0.45rem',
+      border: '1px solid #1e40af',
+      color: '#1e40af',
+      backgroundColor: '#eff6ff',
+      fontSize: '0.65rem',
+      fontWeight: 700,
+      letterSpacing: '0.06em',
+      textTransform: 'uppercase',
+      whiteSpace: 'nowrap'
+    }}
+  >
+    Compartilhado comigo
+  </span>
+);
+
+/** A organização ativa mudou no meio da captura (E-09): a captura para em vez de seguir com outro token. */
+class OrganizationChangedError extends Error {}
+
 interface DashboardProps {
   /** Tela definida pela rota: /capturar, /registros ou /registros/:recordId */
   view: 'capture' | 'records' | 'details';
@@ -64,6 +97,11 @@ interface DashboardProps {
 export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const navigate = useNavigate();
   const { recordId } = useParams<{ recordId: string }>();
+  const { activeOrganization, canDo, lockOrganization } = useAuth();
+  const organizationId = activeOrganization?.id;
+  // F4: o papel decide o que aparece; o backend continua recusando com 403 (D75)
+  const canCapture = canDo('records:capture');
+  const canAnnotate = canDo('records:annotate');
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [targetUrl, setTargetUrl] = useState('');
   const [title, setTitle] = useState('');
@@ -85,20 +123,41 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
 
+  // Só a resposta do pedido mais recente vale: depois de uma troca de organização, a lista
+  // (ou o erro) da organização anterior que chegar atrasada é descartada
+  const latestRecordsRequest = useRef(0);
+
   const fetchRecords = async () => {
+    const requestId = ++latestRecordsRequest.current;
     try {
       const data = await apiRequest('/records');
+      if (requestId !== latestRecordsRequest.current) return;
       setRecords(data.records || []);
       setRecordsError('');
     } catch (err: any) {
+      if (requestId !== latestRecordsRequest.current) return;
       // Não esconder a falha: sem isso a tela dizia "Nenhum registro encontrado"
       setRecordsError(err.message || 'Não foi possível carregar os registros.');
     }
   };
 
+  // Recarrega a lista ao trocar de organização: os registros são da organização ativa (D79)
   useEffect(() => {
     fetchRecords();
-  }, []);
+  }, [organizationId]);
+
+  // E-09: trocou de organização (ou voltou para a pessoal, D72) nos detalhes de um registro da
+  // anterior: o registro não é mais acessível, então volta para o livro de registros
+  const initialOrganizationId = useRef(organizationId);
+  useEffect(() => {
+    if (!initialOrganizationId.current) {
+      initialOrganizationId.current = organizationId;
+      return;
+    }
+    if (view === 'details' && organizationId && organizationId !== initialOrganizationId.current) {
+      navigate(ROUTES.records, { replace: true });
+    }
+  }, [organizationId, view, navigate]);
 
   // /registros/:recordId: carrega os detalhes do registro indicado no endereço
   useEffect(() => {
@@ -123,6 +182,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     setLoading(true);
     setActiveStep(1); // Pedido recebido
 
+    // E-09: o registro nasce na organização ativa (D79) e a captura usa o mesmo token. O seletor
+    // fica travado durante a captura; se a organização mudar mesmo assim (volta forçada para a
+    // pessoal, D72, ou troca em outra aba), a captura para com um aviso claro
+    const unlockOrganization = lockOrganization();
+    const startToken = getStoredToken();
+    const organizationChanged = () => getStoredToken() !== startToken;
+
     try {
       // 1. REQ 08: Iniciar registro de conteúdo
       const createRes = await apiRequest('/records', {
@@ -131,6 +197,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       });
 
       const recordId = createRes.record.id;
+      if (organizationChanged()) {
+        throw new OrganizationChangedError(
+          'A organização ativa mudou durante a captura. O registro foi iniciado na organização anterior, ' +
+            'mas a página não foi capturada. Volte para aquela organização e tente de novo.'
+        );
+      }
       setActiveStep(2); // Página acessada pelo servidor
 
       setTimeout(() => {
@@ -149,9 +221,14 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       setReference('');
       navigate(ROUTES.recordDetails(recordId));
     } catch (err: any) {
-      setError(err.message || 'Erro ao realizar captura da prova.');
+      setError(
+        !(err instanceof OrganizationChangedError) && organizationChanged()
+          ? 'A organização ativa mudou durante a captura e ela foi interrompida. Confira o livro de registros e tente de novo.'
+          : err.message || 'Erro ao realizar captura da prova.'
+      );
       await fetchRecords();
     } finally {
+      unlockOrganization();
       setLoading(false);
       setActiveStep(0);
     }
@@ -265,6 +342,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const statusLabel = guaranteed ? 'AUTENTICADO' : isFailed ? 'FALHOU' : 'NÃO GARANTIDO';
   const statusColor = guaranteed ? '#15803d' : isFailed ? '#991b1b' : '#b45309';
   const sealColor = guaranteed ? '#991b1b' : '#9ca3af';
+  const isShared = selectedRecord?.access === 'SHARED';
 
   return (
     <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
@@ -351,21 +429,23 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   ↓ Baixar manifesto (JSON)
                 </button>
               )}
-              <button
-                onClick={() => navigate(ROUTES.capture)}
-                style={{
-                  padding: '0.6rem 1.2rem',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #111827',
-                  color: '#111827',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase'
-                }}
-              >
-                + Nova Captura
-              </button>
+              {canCapture && !isShared && (
+                <button
+                  onClick={() => navigate(ROUTES.capture)}
+                  style={{
+                    padding: '0.6rem 1.2rem',
+                    backgroundColor: '#ffffff',
+                    border: '1px solid #111827',
+                    color: '#111827',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase'
+                  }}
+                >
+                  + Nova Captura
+                </button>
+              )}
             </div>
           </div>
 
@@ -380,10 +460,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem', marginBottom: '0.35rem' }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#6b7280' }}>
                   Registro Nº {selectedRecord.record.id.substring(0, 8)}
+                  {isShared && <SharedBadge />}
                 </span>
-                {!editing && (
+                {/* D82: quem recebeu o registro só lê; D77: editar segue o papel de captura */}
+                {!editing && canAnnotate && !isShared && (
                   <button
                     type="button"
                     onClick={startEditing}
@@ -744,21 +826,23 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </p>
             </div>
 
-            <button
-              onClick={() => navigate(ROUTES.capture)}
-              style={{
-                padding: '0.75rem 1.5rem',
-                backgroundColor: '#000000',
-                color: '#ffffff',
-                border: 'none',
-                fontWeight: 700,
-                fontSize: '0.8rem',
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase'
-              }}
-            >
-              + Nova Captura
-            </button>
+            {canCapture && (
+              <button
+                onClick={() => navigate(ROUTES.capture)}
+                style={{
+                  padding: '0.75rem 1.5rem',
+                  backgroundColor: '#000000',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontWeight: 700,
+                  fontSize: '0.8rem',
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase'
+                }}
+              >
+                + Nova Captura
+              </button>
+            )}
           </div>
 
           {recordsError ? (
@@ -786,18 +870,24 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
           ) : records.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '4rem 0', color: '#6b7280' }}>
               <p style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Nenhum registro encontrado no livro.</p>
-              <button
-                onClick={() => navigate(ROUTES.capture)}
-                style={{
-                  padding: '0.75rem 1.5rem',
-                  backgroundColor: '#000000',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontWeight: 600
-                }}
-              >
-                Registrar primeira prova
-              </button>
+              {canCapture ? (
+                <button
+                  onClick={() => navigate(ROUTES.capture)}
+                  style={{
+                    padding: '0.75rem 1.5rem',
+                    backgroundColor: '#000000',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontWeight: 600
+                  }}
+                >
+                  Registrar primeira prova
+                </button>
+              ) : (
+                <p style={{ fontSize: '0.85rem' }}>
+                  Aqui aparecem os registros compartilhados com você nesta organização.
+                </p>
+              )}
             </div>
           ) : (
             <div className="table-scroll" style={{ border: '1px solid #111827' }}>
@@ -838,6 +928,11 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                         >
                           Nº {rec.id.substring(0, 8)}{rec.internalReference ? ` · ${rec.internalReference}` : ''}
                         </div>
+                        {rec.access === 'SHARED' && (
+                          <div style={{ marginTop: '0.35rem' }}>
+                            <SharedBadge />
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', color: '#111827', maxWidth: '380px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {rec.targetUrl}
@@ -869,6 +964,34 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </table>
             </div>
           )}
+        </div>
+      ) : !canCapture ? (
+        /* F4: o perfil de consulta não captura (D75). O backend também recusaria com 403. */
+        <div style={{ textAlign: 'center', padding: '4rem 0', color: '#4b5563' }}>
+          <p style={{ fontSize: '1.1rem', marginBottom: '0.5rem', color: '#111827' }}>
+            Seu papel nesta organização não permite capturar registros.
+          </p>
+          <p style={{ fontSize: '0.9rem', marginBottom: '1.5rem' }}>
+            {activeOrganization?.role
+              ? `Em "${activeOrganization.personal ? 'Pessoal' : activeOrganization.name}" você tem o papel ${ROLE_LABELS[activeOrganization.role]}: pode consultar e baixar os registros. `
+              : ''}
+            Para capturar, peça ao administrador outro papel ou troque de organização.
+          </p>
+          <button
+            onClick={() => navigate(ROUTES.records)}
+            style={{
+              padding: '0.75rem 1.5rem',
+              backgroundColor: '#000000',
+              color: '#ffffff',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: '0.8rem',
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase'
+            }}
+          >
+            Ver livro de registros →
+          </button>
         </div>
       ) : (
         /* =========================================================================

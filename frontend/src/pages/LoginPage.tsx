@@ -44,7 +44,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess }) => {
         body: JSON.stringify({ email, password }),
       });
 
-      login(data.token, data.user);
+      // D73: o login entra na organização pessoal e já traz a organização ativa e a lista
+      login(data.token, data.user, { activeOrganization: data.activeOrganization, organizations: data.organizations });
       onSuccess();
     } catch (err) {
       // D51: falha de rede vira uma mensagem legível, não "Failed to fetch"
