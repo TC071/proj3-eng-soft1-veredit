@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, getStoredToken } from '../services/api';
+import { ApiError, apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, getStoredToken } from '../services/api';
 import { ROUTES } from '../routes';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../services/permissions';
+import { RecordSharingPanel } from '../components/RecordSharingPanel';
 
 /** E-05 (D80, D83): OWNER se o usuário capturou; SHARED se o registro foi compartilhado com ele (só lê e baixa). */
 type RecordAccess = 'OWNER' | 'SHARED';
@@ -97,17 +98,20 @@ interface DashboardProps {
 export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const navigate = useNavigate();
   const { recordId } = useParams<{ recordId: string }>();
-  const { activeOrganization, canDo, lockOrganization } = useAuth();
+  const { activeOrganization, canDo, lockOrganization, balance, refreshBalance } = useAuth();
   const organizationId = activeOrganization?.id;
   // F4: o papel decide o que aparece; o backend continua recusando com 403 (D75)
   const canCapture = canDo('records:capture');
   const canAnnotate = canDo('records:annotate');
+  const canShare = canDo('records:share');
   const [records, setRecords] = useState<RecordItem[]>([]);
+  const [recordsTab, setRecordsTab] = useState<'all' | 'mine' | 'shared'>('all');
   const [targetUrl, setTargetUrl] = useState('');
   const [title, setTitle] = useState('');
   const [reference, setReference] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [insufficientCredits, setInsufficientCredits] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<RecordDetails | null>(null);
   const [activeStep, setActiveStep] = useState<number>(0);
   // URL local (blob:) do PNG da evidência, baixado com o token (ADR 5)
@@ -179,6 +183,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     if (!targetUrl || !title.trim()) return;
 
     setError('');
+    setInsufficientCredits(false);
     setLoading(true);
     setActiveStep(1); // Pedido recebido
 
@@ -219,13 +224,17 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
       setTargetUrl('');
       setTitle('');
       setReference('');
+      refreshBalance();
       navigate(ROUTES.recordDetails(recordId));
     } catch (err: any) {
+      const noCredits = err instanceof ApiError && err.code === 'INSUFFICIENT_CREDITS';
+      setInsufficientCredits(noCredits);
       setError(
         !(err instanceof OrganizationChangedError) && organizationChanged()
           ? 'A organização ativa mudou durante a captura e ela foi interrompida. Confira o livro de registros e tente de novo.'
           : err.message || 'Erro ao realizar captura da prova.'
       );
+      refreshBalance();
       await fetchRecords();
     } finally {
       unlockOrganization();
@@ -642,6 +651,11 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   </tbody>
                 </table>
               </div>
+
+              {/* E-09 (E-08, N2, ADR 11): compartilhamento explícito pelo responsável na organização de equipe */}
+              {canShare && !isShared && activeOrganization && !activeOrganization.personal && (
+                <RecordSharingPanel recordId={selectedRecord.record.id} />
+              )}
             </div>
 
             {/* Coluna da Direita: Selo Vermelho de Autenticidade e Metadados Legais */}
@@ -845,6 +859,36 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
             )}
           </div>
 
+          {!recordsError && records.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', marginBottom: '1.25rem', borderBottom: '1px solid #e5e7eb' }}>
+              {([
+                { key: 'all', label: `Todos (${records.length})` },
+                { key: 'mine', label: `Meus registros (${records.filter((r) => r.access !== 'SHARED').length})` },
+                { key: 'shared', label: `Compartilhadas comigo (${records.filter((r) => r.access === 'SHARED').length})` },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setRecordsTab(tab.key)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    borderBottom: recordsTab === tab.key ? '2px solid #000000' : '2px solid transparent',
+                    padding: '0.5rem 0',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                    color: recordsTab === tab.key ? '#000000' : '#6b7280',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {recordsError ? (
             <div style={{ textAlign: 'center', padding: '4rem 0', color: '#991b1b' }}>
               <p style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>
@@ -903,7 +947,15 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map((rec) => (
+                  {records
+                    .filter((rec) =>
+                      recordsTab === 'mine'
+                        ? rec.access !== 'SHARED'
+                        : recordsTab === 'shared'
+                          ? rec.access === 'SHARED'
+                          : true
+                    )
+                    .map((rec) => (
                     <tr
                       key={rec.id}
                       onClick={() => handleViewDetails(rec.id)}
@@ -1022,6 +1074,31 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               O que você quer <span style={{ color: '#991b1b', fontStyle: 'italic', fontWeight: 600 }}>registrar?</span>
             </h1>
 
+            {balance === 0 && !error && (
+              <div style={{
+                backgroundColor: '#fef3c7',
+                color: '#92400e',
+                padding: '0.75rem 1rem',
+                borderLeft: '3px solid #b45309',
+                marginBottom: '1.5rem',
+                fontSize: '0.85rem',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.5rem 1rem',
+              }}>
+                <span>Saldo atual: 0 créditos. Cada captura de tela custa 1 crédito.</span>
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.wallet)}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#92400e', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem' }}
+                >
+                  Ir para a carteira →
+                </button>
+              </div>
+            )}
+
             {error && (
               <div style={{
                 backgroundColor: '#fee2e2',
@@ -1031,7 +1108,26 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 marginBottom: '1.5rem',
                 fontSize: '0.85rem'
               }}>
-                {error}
+                <div>{error}</div>
+                {insufficientCredits && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(ROUTES.wallet)}
+                    style={{
+                      marginTop: '0.5rem',
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#991b1b',
+                      fontWeight: 700,
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                      fontSize: '0.8rem',
+                    }}
+                  >
+                    Abrir carteira de créditos →
+                  </button>
+                )}
               </div>
             )}
 
