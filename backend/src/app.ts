@@ -38,9 +38,13 @@ import { LocalStorageProvider } from './modules/records/infra/LocalStorageProvid
 import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
 import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrlPolicy';
+import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
+import { ListRecordsUseCase } from './modules/records/usecases/ListRecordsUseCase';
+import { GetEvidenceFileUseCase } from './modules/records/usecases/GetEvidenceFileUseCase';
+import { GetManifestFileUseCase } from './modules/records/usecases/GetManifestFileUseCase';
 import { UpdateRecordAnnotationsUseCase } from './modules/records/usecases/UpdateRecordAnnotationsUseCase';
 import { ShareRecordUseCase } from './modules/records/usecases/ShareRecordUseCase';
 import { ListRecordSharesUseCase } from './modules/records/usecases/ListRecordSharesUseCase';
@@ -156,6 +160,9 @@ export function createApp() {
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
   const targetUrlPolicy = new PublicNetworkUrlPolicy();
   const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
+  const captureStrategies = new CaptureStrategyRegistry({
+    SCREENSHOT: captureStrategy,
+  });
   const recordRepository = new PostgresRecordRepository(pool);
 
   // ADR 4: registros consulta identidade só por este adaptador
@@ -163,7 +170,7 @@ export function createApp() {
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
-    captureStrategy,
+    captureStrategies,
     integrityHasher,
     storageProvider,
     targetUrlPolicy,
@@ -182,8 +189,9 @@ export function createApp() {
     createRecordUseCase,
     captureEvidenceUseCase,
     getRecordDetailsUseCase,
-    recordRepository,
-    storageProvider,
+    new ListRecordsUseCase(recordRepository),
+    new GetEvidenceFileUseCase(recordRepository, storageProvider),
+    new GetManifestFileUseCase(recordRepository, storageProvider),
     new UpdateRecordAnnotationsUseCase(recordRepository),
     new ShareRecordUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
     new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),

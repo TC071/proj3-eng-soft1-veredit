@@ -1,12 +1,12 @@
 import { IRecordRepository } from '../domain/IRecordRepository';
-import { ICaptureStrategy } from '../domain/ICaptureStrategy';
+import { CaptureResult } from '../domain/ICaptureStrategy';
+import { ICaptureStrategyRegistry } from '../domain/ICaptureStrategyRegistry';
 import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { IStorageProvider } from '../domain/IStorageProvider';
 import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { CaptureInfo, describeHttpFailure, writeCaptureInfo } from '../domain/CaptureInfo';
-import { CaptureResult } from '../domain/ICaptureStrategy';
 import {
   EvidenceManifest,
   evidenceDownloadName,
@@ -46,7 +46,7 @@ export interface CaptureEvidenceDTO extends RecordActor {
 export class CaptureEvidenceUseCase {
   constructor(
     private readonly recordRepository: IRecordRepository,
-    private readonly captureStrategy: ICaptureStrategy,
+    private readonly captureStrategies: ICaptureStrategyRegistry,
     private readonly integrityHasher: IIntegrityHasher,
     private readonly storageProvider: IStorageProvider,
     private readonly targetUrlPolicy: ITargetUrlPolicy,
@@ -99,8 +99,9 @@ export class CaptureEvidenceUseCase {
       // 0. C11 (ADR 3): confere de novo o destino (registros antigos, DNS que mudou desde a criação)
       await this.targetUrlPolicy.assertAllowed(record.targetUrl);
 
-      // 1. Executa a captura através da estratégia selecionada
-      const captureResult = await this.captureStrategy.capture(record.targetUrl);
+      // 1. Executa a captura através da estratégia selecionada para o captureType (C-10, princípio O)
+      const captureStrategy = this.captureStrategies.get(record.captureType);
+      const captureResult = await captureStrategy.capture(record.targetUrl);
       const captureInfo: CaptureInfo = {
         httpStatus: captureResult.httpStatus,
         httpStatusText: captureResult.httpStatusText,

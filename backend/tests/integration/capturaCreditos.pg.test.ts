@@ -9,6 +9,7 @@ import { CreditsWalletAdapter } from '../../src/modules/records/infra/CreditsWal
 import { LocalStorageProvider } from '../../src/modules/records/infra/LocalStorageProvider';
 import { Sha256IntegrityHasher } from '../../src/modules/records/infra/Sha256IntegrityHasher';
 import { CaptureEvidenceUseCase } from '../../src/modules/records/usecases/CaptureEvidenceUseCase';
+import { CaptureStrategyRegistry } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
 import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord';
 import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
 import { CaptureFailedError } from '../../src/modules/records/domain/CaptureFailedError';
@@ -70,7 +71,7 @@ describe.skipIf(!database)('captura integrada à carteira no PostgreSQL (integra
     };
     return new CaptureEvidenceUseCase(
       records,
-      strategy,
+      new CaptureStrategyRegistry({ SCREENSHOT: strategy }),
       new Sha256IntegrityHasher(),
       new LocalStorageProvider(storageDir),
       { assertAllowed: async () => {} },

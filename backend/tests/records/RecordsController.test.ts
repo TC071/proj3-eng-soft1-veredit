@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord';
 import { writeManifestInfo } from '../../src/modules/records/domain/EvidenceManifest';
 import { RecordsController } from '../../src/modules/records/infra/RecordsController';
+import { ListRecordsUseCase } from '../../src/modules/records/usecases/ListRecordsUseCase';
+import { GetEvidenceFileUseCase } from '../../src/modules/records/usecases/GetEvidenceFileUseCase';
+import { GetManifestFileUseCase } from '../../src/modules/records/usecases/GetManifestFileUseCase';
 
 const unused: any = new Proxy({}, { get: () => () => { throw new Error('não deveria ser chamado'); } });
 
@@ -26,7 +29,18 @@ function controller() {
         : null,
   };
   const storage: any = { read: async (path: string) => Buffer.from(`conteúdo de ${path}`) };
-  return new RecordsController(unused, unused, unused, repo, storage, unused);
+  return new RecordsController(
+    unused,
+    unused,
+    unused,
+    new ListRecordsUseCase(repo),
+    new GetEvidenceFileUseCase(repo, storage),
+    new GetManifestFileUseCase(repo, storage),
+    unused,
+    unused,
+    unused,
+    unused
+  );
 }
 
 async function call(handler: 'getEvidenceFile' | 'getManifestFile', organizationId: string) {

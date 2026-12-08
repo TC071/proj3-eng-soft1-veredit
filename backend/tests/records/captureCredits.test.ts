@@ -9,6 +9,7 @@ import {
 import { CaptureFailedError } from '../../src/modules/records/domain/CaptureFailedError';
 import { TargetUrlNotAllowedError } from '../../src/modules/records/domain/TargetUrlNotAllowedError';
 import { CaptureEvidenceUseCase } from '../../src/modules/records/usecases/CaptureEvidenceUseCase';
+import { CaptureStrategyRegistry } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
 import { RecordsController } from '../../src/modules/records/infra/RecordsController';
 import { CreditsWalletAdapter } from '../../src/modules/records/infra/CreditsWalletAdapter';
 import { IWalletRepository } from '../../src/modules/credits/domain/IWalletRepository';
@@ -97,7 +98,15 @@ describe('captura integrada à carteira (E-07)', () => {
     const repo = new InMemoryCaptureRepo();
     const wallet = makeCreditWallet();
     const strategy = okCaptureStrategy(200);
-    const useCase = new CaptureEvidenceUseCase(repo, strategy, hasher, storage, allowAll, wallet, 1);
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: strategy }),
+      hasher,
+      storage,
+      allowAll,
+      wallet,
+      1
+    );
 
     const result = await useCase.execute({ recordId: 'reg-1', ...actor });
 
@@ -115,7 +124,15 @@ describe('captura integrada à carteira (E-07)', () => {
         throw new InsufficientCaptureCreditsError(1, 0);
       }),
     });
-    const useCase = new CaptureEvidenceUseCase(repo, strategy, hasher, storage, allowAll, wallet, 1);
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: strategy }),
+      hasher,
+      storage,
+      allowAll,
+      wallet,
+      1
+    );
 
     await expect(useCase.execute({ recordId: 'reg-1', ...actor })).rejects.toBeInstanceOf(
       InsufficientCaptureCreditsError
@@ -129,7 +146,15 @@ describe('captura integrada à carteira (E-07)', () => {
   it('página respondeu 404 (C-02): marca FAILED e estorna os créditos (ADR 3)', async () => {
     const repo = new InMemoryCaptureRepo();
     const wallet = makeCreditWallet();
-    const useCase = new CaptureEvidenceUseCase(repo, okCaptureStrategy(404), hasher, storage, allowAll, wallet, 1);
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: okCaptureStrategy(404) }),
+      hasher,
+      storage,
+      allowAll,
+      wallet,
+      1
+    );
 
     await expect(useCase.execute({ recordId: 'reg-1', ...actor })).rejects.toBeInstanceOf(CaptureFailedError);
     expect(repo.record.status).toBe('FAILED');
@@ -145,7 +170,15 @@ describe('captura integrada à carteira (E-07)', () => {
         throw new TargetUrlNotAllowedError('Endereço interno bloqueado.');
       }),
     };
-    const useCase = new CaptureEvidenceUseCase(repo, okCaptureStrategy(200), hasher, storage, blockUrl, wallet, 1);
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: okCaptureStrategy(200) }),
+      hasher,
+      storage,
+      blockUrl,
+      wallet,
+      1
+    );
 
     await expect(useCase.execute({ recordId: 'reg-1', ...actor })).rejects.toBeInstanceOf(TargetUrlNotAllowedError);
     expect(repo.record.status).toBe('FAILED');
@@ -162,7 +195,15 @@ describe('captura integrada à carteira (E-07)', () => {
       repo.record = r;
     };
     const wallet = makeCreditWallet();
-    const useCase = new CaptureEvidenceUseCase(repo, okCaptureStrategy(200), hasher, storage, allowAll, wallet, 1);
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: okCaptureStrategy(200) }),
+      hasher,
+      storage,
+      allowAll,
+      wallet,
+      1
+    );
 
     await expect(useCase.execute({ recordId: 'reg-1', ...actor })).rejects.toBeInstanceOf(CaptureFailedError);
     expect(wallet.refundReservation).toHaveBeenCalledWith('org-1', 'res-1', 'ana');
@@ -207,6 +248,10 @@ describe('captura integrada à carteira (E-07)', () => {
     const controller = new RecordsController(
       unused,
       { execute: async () => { throw new InsufficientCaptureCreditsError(1, 0); } } as any,
+      unused,
+      unused,
+      unused,
+      unused,
       unused,
       unused,
       unused,

@@ -3,8 +3,8 @@
  * Os dois casos usam o mesmo erro para não revelar a existência de registros de terceiros.
  */
 export class RecordNotFoundError extends Error {
-  constructor() {
-    super('Registro não encontrado.');
+  constructor(message = 'Registro não encontrado.') {
+    super(message);
     this.name = 'RecordNotFoundError';
   }
 }
