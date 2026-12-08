@@ -106,16 +106,16 @@ describe.skipIf(!database)('compartilhamento explícito pela API (integração, 
     const hash = await new BcryptPasswordHasher().hash('senha-segura');
 
     await users.saveWithPersonalOrganization(
-      new User({ id: ana, name: 'Ana', email: 'ana-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000370' }),
-      id('1a')
+      new User({ id: ana, name: 'Ana', email: 'ana-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000116' }),
+      { id: id('1a'), name: 'Ana', personal: true, createdBy: ana }
     );
     await users.saveWithPersonalOrganization(
-      new User({ id: bia, name: 'Bia', email: 'bia-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000450' }),
-      id('1b')
+      new User({ id: bia, name: 'Bia', email: 'bia-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000205' }),
+      { id: id('1b'), name: 'Bia', personal: true, createdBy: bia }
     );
     await users.saveWithPersonalOrganization(
-      new User({ id: caio, name: 'Caio', email: 'caio-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000531' }),
-      id('1c')
+      new User({ id: caio, name: 'Caio', email: 'caio-e08@exemplo.com', passwordHash: hash, accountType: 'common', cpf: '30000000388' }),
+      { id: id('1c'), name: 'Caio', personal: true, createdBy: caio }
     );
 
     await orgs.createWithAdmin({ id: orgA, name: 'Escritório A', personal: false, createdBy: ana });
@@ -145,10 +145,12 @@ describe.skipIf(!database)('compartilhamento explícito pela API (integração, 
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    await cleanup();
-    await appPool.end();
-    await pool.end();
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (pool) {
+      await cleanup();
+      await pool.end();
+    }
+    if (appPool) await appPool.end();
   });
 
   it('compartilhar, filtrar scope=shared e revogar pela API funciona e bloqueia não-membro', async () => {

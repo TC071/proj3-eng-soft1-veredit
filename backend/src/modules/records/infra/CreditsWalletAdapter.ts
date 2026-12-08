@@ -22,6 +22,12 @@ export class CreditsWalletAdapter implements ICreditWallet {
     cost: number,
     actorUserId: string
   ): Promise<string> {
+    // Se uma captura anterior foi interrompida por queda do processo e retomada após o tempo
+    // limite (ABANDONED_CAPTURE_MS), reaproveita a reserva ainda aberta dessa organização
+    // antes de tentar uma nova reserva (mesmo que o saldo atual da carteira esteja em 0).
+    const existingOpen = await this.walletRepository.findOpenReservationId(organizationId, recordId);
+    if (existingOpen) return existingOpen;
+
     try {
       const entry = await this.walletRepository.reserve(organizationId, recordId, cost, actorUserId);
       return entry.id;
@@ -30,8 +36,6 @@ export class CreditsWalletAdapter implements ICreditWallet {
         throw new InsufficientCaptureCreditsError(err.required, err.balance, err.message);
       }
       if (err instanceof CaptureAlreadyReservedError) {
-        // Se uma captura anterior foi interrompida por queda do processo e retomada após o tempo
-        // limite (ABANDONED_CAPTURE_MS), reaproveita a reserva ainda aberta dessa organização.
         const openReservationId = await this.walletRepository.findOpenReservationId(organizationId, recordId);
         if (openReservationId) return openReservationId;
         throw new RecordCreditConflictError(err.message);
