@@ -83,6 +83,21 @@ export class PostgresWalletRepository implements IWalletRepository {
     }
   }
 
+  public async findOpenReservationId(organizationId: string, recordId: string): Promise<string | null> {
+    const res = await this.pool.query(
+      `SELECT e.id
+         FROM creditos.ledger_entries e
+         JOIN creditos.wallets w ON w.id = e.wallet_id
+        WHERE w.organization_id = $1
+          AND e.record_id = $2
+          AND e.type = 'RESERVE'
+          AND NOT EXISTS (SELECT 1 FROM creditos.ledger_entries c WHERE c.reservation_id = e.id)
+        LIMIT 1`,
+      [organizationId, recordId]
+    );
+    return res.rows.length === 0 ? null : res.rows[0].id;
+  }
+
   public confirm(organizationId: string, reservationId: string, authorId: string): Promise<LedgerEntry> {
     return this.settle(organizationId, reservationId, authorId, 'CONFIRM');
   }

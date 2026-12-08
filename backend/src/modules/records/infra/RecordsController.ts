@@ -15,6 +15,7 @@ import { RecordValidationError } from '../domain/RecordValidationError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 import { RecordActor } from '../domain/RecordActor';
 import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
+import { InsufficientCaptureCreditsError, RecordCreditConflictError } from '../domain/ICreditWallet';
 
 /** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
 function actorOf(req: AuthenticatedRequest): RecordActor {
@@ -71,14 +72,16 @@ export class RecordsController {
       const status =
         err instanceof RecordNotFoundError ? 404
         : err instanceof TargetUrlNotAllowedError ? 400
+        : err instanceof InsufficientCaptureCreditsError ? 402
         : err instanceof CaptureFailedError ? 422
-        : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError ? 409
+        : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
         : err instanceof NotRecordOwnerError ? 403
         : 500;
       // Erro inesperado (do banco, por exemplo): a mensagem interna não vai para o usuário
       res.status(status).json({
         error: status === 500 ? 'Erro ao capturar o registro.' : err.message,
         ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
+        ...(status === 402 ? { code: 'INSUFFICIENT_CREDITS' } : {}),
       });
     }
   };

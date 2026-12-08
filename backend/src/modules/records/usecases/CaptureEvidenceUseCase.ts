@@ -18,24 +18,30 @@ import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import { RecordActor } from '../domain/RecordActor';
 import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
+import {
+  ICreditWallet,
+  InsufficientCaptureCreditsError,
+  RecordCreditConflictError,
+} from '../domain/ICreditWallet';
 
 /**
  * Uma captura em andamento há mais que isto foi abandonada (o processo caiu no meio dela)
  * e pode ser retomada. Bem acima do tempo máximo de uma captura.
  */
 const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
+const DEFAULT_CAPTURE_COST = 1;
 
 export interface CaptureEvidenceDTO extends RecordActor {
   recordId: string;
 }
 
 /**
- * REQ 11: Concluir captura de tela e assegurar integridade
+ * REQ 11 + E-07: Concluir captura de tela, assegurar integridade e cobrar créditos na carteira
  * Princípios SOLID:
- * - S (Single Responsibility): Orquestra o ciclo de captura, hash e armazenamento probatório.
+ * - S (Single Responsibility): Orquestra o ciclo de captura, hash, armazenamento probatório e liquidação de créditos.
  * - O (Open/Closed): Funciona com qualquer implementação de ICaptureStrategy sem alterações.
  * - L (Liskov Substitution): Permite substituição de IStorageProvider sem impacto.
- * - D (Dependency Inversion): Todas as dependências externas são interfaces injetadas no construtor.
+ * - D (Dependency Inversion): Todas as dependências externas são interfaces injetadas no construtor (inclusive ICreditWallet).
  */
 export class CaptureEvidenceUseCase {
   constructor(
@@ -43,7 +49,9 @@ export class CaptureEvidenceUseCase {
     private readonly captureStrategy: ICaptureStrategy,
     private readonly integrityHasher: IIntegrityHasher,
     private readonly storageProvider: IStorageProvider,
-    private readonly targetUrlPolicy: ITargetUrlPolicy
+    private readonly targetUrlPolicy: ITargetUrlPolicy,
+    private readonly creditWallet: ICreditWallet,
+    private readonly captureCost: number = DEFAULT_CAPTURE_COST
   ) {}
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
@@ -69,6 +77,24 @@ export class CaptureEvidenceUseCase {
       throw new RecordBusyError();
     }
 
+    // E-07 (C10, ADR 3): reserva os créditos na carteira da organização dona do registro antes de abrir o navegador.
+    let reservationId: string;
+    try {
+      reservationId = await this.creditWallet.reserveForCapture(
+        record.organizationId,
+        record.id,
+        this.captureCost,
+        dto.userId
+      );
+    } catch (err: any) {
+      const reason: string = err?.message || 'Não foi possível reservar créditos para a captura.';
+      await this.fail(record, { failureReason: reason });
+      if (err instanceof InsufficientCaptureCreditsError || err instanceof RecordCreditConflictError) {
+        throw err;
+      }
+      throw new CaptureFailedError(`Falha na captura: ${reason}`);
+    }
+
     try {
       // 0. C11 (ADR 3): confere de novo o destino (registros antigos, DNS que mudou desde a criação)
       await this.targetUrlPolicy.assertAllowed(record.targetUrl);
@@ -85,6 +111,7 @@ export class CaptureEvidenceUseCase {
       const httpFailure = describeHttpFailure(captureResult.httpStatus, captureResult.httpStatusText);
       if (httpFailure) {
         await this.fail(record, { ...captureInfo, failureReason: httpFailure });
+        await this.safeRefund(record.organizationId, reservationId, dto.userId);
         throw new CaptureFailedError(`Falha na captura: ${httpFailure}`);
       }
 
@@ -113,14 +140,18 @@ export class CaptureEvidenceUseCase {
       );
 
       await this.recordRepository.update(record);
-      return record;
     } catch (err: any) {
-      if (err instanceof CaptureFailedError) throw err; // registro já marcado como FAILED
+      if (err instanceof CaptureFailedError) throw err; // registro já marcado como FAILED e reserva estornada
       const reason: string = err?.message || 'Erro desconhecido.';
       await this.fail(record, { failureReason: reason });
+      await this.safeRefund(record.organizationId, reservationId, dto.userId);
       if (err instanceof TargetUrlNotAllowedError) throw err;
       throw new CaptureFailedError(`Falha na captura: ${reason}`);
     }
+
+    // 7. E-07: prova persistida com sucesso -> confirma a reserva (consumo definitivo)
+    await this.safeConfirm(record.organizationId, reservationId, dto.userId);
+    return record;
   }
 
   private buildManifest(record: EvidenceRecord, result: CaptureResult, sha256: string): EvidenceManifest {
@@ -152,6 +183,22 @@ export class CaptureEvidenceUseCase {
     writeCaptureInfo(record, info);
     record.markAsFailed();
     await this.recordRepository.update(record);
+  }
+
+  private async safeConfirm(organizationId: string, reservationId: string, actorUserId: string): Promise<void> {
+    try {
+      await this.creditWallet.confirmReservation(organizationId, reservationId, actorUserId);
+    } catch (err) {
+      console.error('Erro ao confirmar reserva de créditos após captura concluída:', err);
+    }
+  }
+
+  private async safeRefund(organizationId: string, reservationId: string, actorUserId: string): Promise<void> {
+    try {
+      await this.creditWallet.refundReservation(organizationId, reservationId, actorUserId);
+    } catch (err) {
+      console.error('Erro ao estornar reserva de créditos após falha na captura:', err);
+    }
   }
 }
 

@@ -24,6 +24,8 @@ export interface IWalletRepository {
    * para todas as carteiras: uma reserva de outra organização no mesmo registro bloquearia a captura dele.
    */
   reserve(organizationId: string, recordId: string, amount: number, authorId: string): Promise<LedgerEntry>;
+  /** Busca uma reserva ainda aberta (sem CONFIRM nem REFUND) para o registro nesta carteira. */
+  findOpenReservationId(organizationId: string, recordId: string): Promise<string | null>;
   /** Captura concluída: a reserva vira consumo. Reserva inexistente ou já concluída: ReservationNotOpenError. */
   confirm(organizationId: string, reservationId: string, authorId: string): Promise<LedgerEntry>;
   /** Captura falhou: devolve exatamente o reservado (ADR 3). Mesmos erros do confirm. */

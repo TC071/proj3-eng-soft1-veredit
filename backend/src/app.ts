@@ -47,7 +47,9 @@ import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
 // Credits Module Dependencies
+import { CAPTURE_COST } from './modules/credits/domain/LedgerEntry';
 import { PostgresWalletRepository } from './modules/credits/infra/PostgresWalletRepository';
+import { CreditsWalletAdapter } from './modules/records/infra/CreditsWalletAdapter';
 import { IdentityMemberDirectory } from './modules/credits/infra/IdentityMemberDirectory';
 import { GetBalanceUseCase } from './modules/credits/usecases/GetBalanceUseCase';
 import { ListStatementUseCase } from './modules/credits/usecases/ListStatementUseCase';
@@ -132,6 +134,12 @@ export function createApp() {
   app.use('/api/identity', createIdentityRoutes(identityController, auth));
 
   // ==========================================
+  // Injeção de Dependências — Credits & Records (E-06, E-07)
+  // ==========================================
+  const walletRepository = new PostgresWalletRepository(pool);
+  const creditWallet = new CreditsWalletAdapter(walletRepository);
+
+  // ==========================================
   // Injeção de Dependências — Records Module
   // ==========================================
   const integrityHasher = new Sha256IntegrityHasher();
@@ -148,7 +156,9 @@ export function createApp() {
     captureStrategy,
     integrityHasher,
     storageProvider,
-    targetUrlPolicy
+    targetUrlPolicy,
+    creditWallet,
+    CAPTURE_COST
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
@@ -171,7 +181,6 @@ export function createApp() {
   // ==========================================
   // Injeção de Dependências — Credits Module (E-06)
   // ==========================================
-  const walletRepository = new PostgresWalletRepository(pool);
   const creditsController = new CreditsController(
     new GetBalanceUseCase(walletRepository),
     // ADR 4: créditos consulta os nomes de usuário só por este adaptador
