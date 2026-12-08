@@ -42,6 +42,11 @@ import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseC
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
 import { UpdateRecordAnnotationsUseCase } from './modules/records/usecases/UpdateRecordAnnotationsUseCase';
+import { ShareRecordUseCase } from './modules/records/usecases/ShareRecordUseCase';
+import { ListRecordSharesUseCase } from './modules/records/usecases/ListRecordSharesUseCase';
+import { RevokeRecordShareUseCase } from './modules/records/usecases/RevokeRecordShareUseCase';
+import { PostgresEvidenceShareRepository } from './modules/records/infra/PostgresEvidenceShareRepository';
+import { IdentityOrganizationDirectory } from './modules/records/infra/IdentityOrganizationDirectory';
 import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
@@ -120,6 +125,9 @@ export function createApp() {
     new SwitchOrganizationUseCase(userRepository, organizationRepository, revocationList, sessionIssuer)
   );
 
+  // E-08 (D81): ao remover/sair de uma organização, revoga os compartilhamentos individuais recebidos lá
+  const evidenceShareRepository = new PostgresEvidenceShareRepository(pool);
+
   // E-02 (N1): organizações e membros. Montado antes de /api/identity para não passar pelas rotas de lá
   const organizationsController = new OrganizationsController(
     new CreateOrganizationUseCase(organizationRepository),
@@ -127,7 +135,9 @@ export function createApp() {
     new ListMembersUseCase(organizationRepository),
     new AddMemberUseCase(organizationRepository, userRepository),
     new ChangeMemberRoleUseCase(organizationRepository),
-    new RemoveMemberUseCase(organizationRepository)
+    new RemoveMemberUseCase(organizationRepository, async (organizationId, userId) => {
+      await evidenceShareRepository.revokeAllForUserInOrganization(organizationId, userId);
+    })
   );
   app.use('/api/identity/organizations', createOrganizationsRoutes(organizationsController, auth));
 
@@ -167,13 +177,17 @@ export function createApp() {
     userDirectory
   );
 
+  const organizationDirectory = new IdentityOrganizationDirectory(organizationRepository, userRepository);
   const recordsController = new RecordsController(
     createRecordUseCase,
     captureEvidenceUseCase,
     getRecordDetailsUseCase,
     recordRepository,
     storageProvider,
-    new UpdateRecordAnnotationsUseCase(recordRepository)
+    new UpdateRecordAnnotationsUseCase(recordRepository),
+    new ShareRecordUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
+    new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
+    new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository)
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));

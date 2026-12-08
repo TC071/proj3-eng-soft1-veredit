@@ -2,7 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { RecordsController } from './RecordsController';
 import { validateBody } from '../../../shared/infra/validateBody';
 import { authorize } from '../../../shared/infra/authorize';
-import { createRecordSchema, updateRecordAnnotationsSchema } from './recordsSchemas';
+import { createRecordSchema, shareRecordSchema, updateRecordAnnotationsSchema } from './recordsSchemas';
 
 export function createRecordsRoutes(
   controller: RecordsController,
@@ -26,6 +26,11 @@ export function createRecordsRoutes(
   );
   router.get('/:recordId/file', authorize('records:read'), controller.getEvidenceFile);
   router.get('/:recordId/manifest', authorize('records:read'), controller.getManifestFile);
+
+  // E-08 (N2, ADR 11): compartilhamento explícito de evidências
+  router.get('/:recordId/shares', authorize('records:share'), controller.listShares);
+  router.post('/:recordId/shares', authorize('records:share'), validateBody(shareRecordSchema), controller.shareRecord);
+  router.delete('/:recordId/shares/:shareId', authorize('records:share'), controller.revokeShare);
 
   return router;
 }
