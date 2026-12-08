@@ -1,0 +1,47 @@
+# Requisitos Implementados — Veridit (Trabalho III)
+
+> **Disciplina:** Engenharia de Software I (2026.2) — UFBA  
+> **Docente:** Prof. Dr. Eduardo Almeida  
+> **Arquitetura de Referência:** `Docs/Referência_Arquitetura_Veredit.pdf`  
+> **Novos Requisitos:** `Docs/novos_requisitos.md`  
+> **ADRs:** `Docs/ADRs Atualizadas.md`
+
+---
+
+## 1. Resumo Quantitativo
+
+- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **8 de 15 implementados (53,3%)** — superando o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`.
+- **Requisitos novos (`Docs/novos_requisitos.md`):** **N1 e N2 implementados integralmente**; **N3 implementado no piloto com isolamento lógico obrigatório** (banco dedicado adiado conforme `Docs/ADRs Atualizadas.md`); **N4 adiado**.
+
+---
+
+## 2. Requisitos Funcionais Originais (`REQ 01` a `REQ 15`)
+
+| ID | Requisito | Status | Componentes | Principais Rotas / Telas |
+|---|---|---|---|---|
+| **REQ 01** | Cadastrar usuário (advogado e usuário comum) | ✅ Implementado | `C01`, `C02`, `C19` | `POST /api/identity/register` · `/cadastro` (cria organização pessoal na mesma transação) |
+| **REQ 02** | Recuperar senha | ✅ Implementado | `C01`, `C04`, `C05` | `POST /api/identity/password/forgot`, `/reset` · `/recuperar-senha`, `/redefinir-senha` (outbox assíncrona + Mailpit) |
+| **REQ 03** | Logar no sistema | ✅ Implementado | `C01`, `C03`, `C17` | `POST /api/identity/login`, `GET /api/identity/session` · `/login` |
+| **REQ 04** | Sair do sistema | ✅ Implementado | `C01`, `C03`, `C17` | `POST /api/identity/logout` (revogação imediata via `identidade.revoked_tokens`) |
+| **REQ 05** | Comprar créditos (pacotes básico, médio, premium) | ⏳ Roteiro (R4) | `C06`, `C07`, `C09` | No piloto, substituído por concessão auditada na carteira (`POST /api/credits/wallet/grants`) |
+| **REQ 06** | Efetuar pagamento (Mercado Pago / PIX) | ⏳ Roteiro (R4) | `C08` | Fora do escopo do piloto |
+| **REQ 07** | Confirmar pagamento por e-mail | ⏳ Roteiro (R2/R4) | `C05`, `C08` | Base de e-mails assíncronos pronta (`email_outbox` + worker) |
+| **REQ 08** | Iniciar registro de conteúdo (tela ou vídeo) | ✅ Implementado (tela) | `C01`, `C10` | `POST /api/records` · `/capturar` (inclui título e referência interna do Apêndice A) |
+| **REQ 09** | Concluir gravação de conteúdo (vídeo) | ⏳ Roteiro (R5) | `C11`, `C12` | Arquitetura pronta via `ICaptureStrategy` + `CaptureStrategyRegistry` (princípio O) |
+| **REQ 10** | Confirmar gravação por e-mail | ⏳ Roteiro (R2/R5) | `C05` | Base de e-mails pronta |
+| **REQ 11** | Concluir captura de tela (e aviso por e-mail) | ✅ Implementado (captura) | `C11`, `C12`, `C13`, `C09` | `POST /api/records/:recordId/capture` (SSRF, HTTP 2xx, SHA-256, `manifest.json`, reserva/confirmação/estorno de créditos). E-mail de confirmação no roteiro R2 |
+| **REQ 12** | Listar registros realizados | ✅ Implementado | `C01`, `C14` | `GET /api/records?scope=all\|mine\|shared` · `/registros` (título, início, fim, status e aba "Compartilhadas comigo") |
+| **REQ 13** | Visualizar detalhes do registro | ✅ Implementado | `C01`, `C12`, `C14` | `GET /api/records/:recordId`, `/file`, `/manifest`, `PATCH /api/records/:recordId` · `/registros/:recordId` |
+| **REQ 14** | Gerar relatório do registro (PDF) | ⏳ Roteiro (R3) | `C15` | Fora do escopo do piloto |
+| **REQ 15** | Gerar arquivo ZIP do registro | ⏳ Roteiro (R3) | `C16` | Base pronta com PNG + `manifest.json` imutável |
+
+---
+
+## 3. Novos Requisitos (`Docs/novos_requisitos.md`)
+
+| ID | Requisito | Decisão (`ADRs Atualizadas.md`) | Status | Onde está implementado |
+|---|---|---|---|---|
+| **N1** | Múltiplos usuários por organização com papéis fixos (`ADMIN`, `RECORDER`, `VIEWER`) | Fazer | ✅ Implementado | `modules/identity` (`/api/identity/organizations`, `Permissions.ts`, `authorize`), `OrganizationSwitcher.tsx`, `MembersPage.tsx` |
+| **N2** | Compartilhamento de créditos e evidências na mesma organização | Fazer | ✅ Implementado | `modules/credits` (`/api/credits/wallet`), `CaptureEvidenceUseCase` + `CreditsWalletAdapter` (reserva/confirmação/estorno), `modules/records` (`/api/records/:id/shares`), `WalletPage.tsx`, `RecordSharingPanel.tsx` |
+| **N3** | Isolamento de dados por organização (banco dedicado para órgãos públicos; baixo custo para pequenos clientes) | Isolamento lógico obrigatório no piloto; banco dedicado adiado | ✅ Isolamento lógico implementado | `organization_id` imutável em `evidence_records`, filtro obrigatório no `WHERE` (`PostgresRecordRepository`), validação de isolamento em `tests/integration/isolamento.pg.test.ts` |
+| **N4** | Execução na infraestrutura própria da instituição (on-premise) com equivalência probatória | Adiar | ⏳ Adiado | Justificado em `Docs/ADRs Atualizadas.md` |

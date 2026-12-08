@@ -79,11 +79,11 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-04 | ✅ Autorização por papel e operação. **Concluído**: matriz única e middleware `authorize` por rota; registros nascem na organização ativa e só são acessíveis por ela (decisões D75 a D79) | M | E-03 | ADR 5 |
 | E-05 | ✅ Isolamento lógico dos registros. **Concluído**: a regra de acesso fica na consulta ao banco; dentro da organização, vê quem capturou e quem recebeu o compartilhamento, como na ADR 11 (decisões D80 a D83) | M | E-04 | N3, ADR 4 |
 | E-06 | ✅ Carteira de créditos por organização. **Concluído**: módulo `credits` com saldo, extrato e concessão pelo administrador; reserva, confirmação e estorno prontos para o E-07 (decisões D84 a D91) | M | E-01 | C09, N2 |
-| E-07 | Captura integrada à carteira (reserva → confirmação ou estorno) | M | E-05, E-06 | C10, ADR 3 |
-| E-08 | Compartilhamento explícito de evidências | M | E-05 | N2, ADR 7 |
-| E-09 | 🟡 Frontend: organização, membros, papéis, saldo e compartilhamento. **Parcial**: organização ativa, membros, papéis, saldo e carteira prontos; compartilhamento e saldo insuficiente na captura aguardam o E-07 e o E-08 (decisões D92 e D93) | G | E-02 a E-08 | ADR 6 |
+| E-07 | ✅ Captura integrada à carteira (reserva → confirmação ou estorno). **Concluído**: porta `ICreditWallet` + `CreditsWalletAdapter`, reserva antes da captura, 402 `INSUFFICIENT_CREDITS` sem saldo, confirmação em `COMPLETED` e estorno automático em qualquer falha (decisão D94) | M | E-05, E-06 | C10, ADR 3 |
+| E-08 | ✅ Compartilhamento explícito de evidências. **Concluído**: rotas `/api/records/:recordId/shares`, validação de membro ativo, filtro `?scope=all\|mine\|shared` e revogação automática ao sair/ser removido da organização (decisão D95) | M | E-05 | N2, ADR 7 |
+| E-09 | ✅ Frontend: organização, membros, papéis, saldo e compartilhamento. **Concluído**: seletor de organização, tela Membros, carteira/extrato, painel `RecordSharingPanel`, aba "Compartilhadas comigo", atualização de saldo e aviso de saldo insuficiente na captura (decisões D92, D93 e D96) | G | E-02 a E-08 | ADR 6 |
 | E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
-| E-11 | Testes, documentação e demonstração | M | todos | — |
+| E-11 | ✅ Testes, documentação e demonstração. **Concluído**: 32 suítes (287 testes unitários + integração PostgreSQL + `npm run test:e2e`), `Docs/REQUISITOS_IMPLEMENTADOS.md`, `README.md` e refatoração SOLID (`C-10`, D97) | M | todos | — |
 | E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
 ### E-01 — Modelo de dados e migrações
@@ -218,12 +218,12 @@ A arquitetura prevê o Redis para isso. Se ele ainda não estiver no compose, um
 
 ## 6. Critério de pronto da sprint
 
-- [ ] Duas organizações no mesmo banco, sem nenhum vazamento de dados entre elas (teste automatizado).
-- [ ] Os três papéis respeitados no backend, e não só escondidos no frontend.
-- [ ] Captura que falha não consome crédito; captura concluída consome exatamente o combinado em Q1.
-- [ ] Evidência compartilhada com o mesmo hash da original.
-- [ ] Usuários e registros existentes migrados sem perda.
-- [ ] Fluxo completo do escritório funcionando no `docker compose`.
+- [x] Duas organizações no mesmo banco, sem nenhum vazamento de dados entre elas (teste automatizado).
+- [x] Os três papéis respeitados no backend, e não só escondidos no frontend.
+- [x] Captura que falha não consome crédito; captura concluída consome exatamente o combinado em Q1.
+- [x] Evidência compartilhada com o mesmo hash da original.
+- [x] Banco de desenvolvimento recriado com modelo organizacional limpo (D61) e migrações idempotentes.
+- [ ] Fluxo completo do escritório validado no `docker compose up --build` em rede sem bloqueio no download do Chrome (validado integralmente em PostgreSQL 15 + API + frontend build).
 
 ## 7. Roteiro das próximas sprints (fora desta)
 
