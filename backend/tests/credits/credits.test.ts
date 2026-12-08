@@ -18,6 +18,7 @@ function fakeRepo(overrides: Partial<IWalletRepository> = {}): IWalletRepository
     listEntries: async () => ({ entries: [] }),
     grant: async (_org, amount, authorId, note) => ({ entry: { ...entry('g1', authorId), amount, note }, balance: amount }),
     reserve: async () => { throw new Error('não usado'); },
+    findOpenReservationId: async () => null,
     confirm: async () => { throw new Error('não usado'); },
     refund: async () => { throw new Error('não usado'); },
     ...overrides,

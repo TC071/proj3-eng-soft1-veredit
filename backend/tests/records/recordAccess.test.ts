@@ -62,7 +62,7 @@ describe('acesso aos registros (E-05)', () => {
 
   const details = () => new GetRecordDetailsUseCase(repo, unused, unused, directory);
   const update = () => new UpdateRecordAnnotationsUseCase(repo);
-  const capture = () => new CaptureEvidenceUseCase(repo, unused, unused, unused, allowAll);
+  const capture = () => new CaptureEvidenceUseCase(repo, unused, unused, unused, allowAll, unused);
 
   it('a criação vai para a organização ativa', async () => {
     const record = await new CreateRecordUseCase(repo, allowAll).execute({

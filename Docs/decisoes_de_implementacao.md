@@ -1227,3 +1227,40 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - respostas atrasadas (registros, membros, saldo) são ignoradas quando já houve um pedido mais novo;
   - o seletor de organização fica bloqueado durante uma captura, e a captura para com uma mensagem clara se a organização mudar no meio;
   - trocas seguidas são feitas uma depois da outra.
+
+## D94 — Captura integrada à carteira por porta de domínio (`ICreditWallet`) e reaproveitamento de reserva abandonada
+
+**Status:** implementada (E-07).
+
+- **Decisão:**
+  - o módulo `records` define a porta `ICreditWallet` (DIP, ADR 4), implementada pelo adaptador `CreditsWalletAdapter` sobre `IWalletRepository`;
+  - o `CaptureEvidenceUseCase` reivindica o registro (`claimForCapture`), reserva `CAPTURE_COST = 1` crédito na organização dona do registro antes de abrir o navegador, confirma após persistir `COMPLETED` e estorna (`refund`) em qualquer falha (HTTP não-2xx, SSRF ou exceção);
+  - sem saldo: o registro vai para `FAILED` (não fica preso em `CAPTURING`, permitindo nova tentativa depois da concessão) e a API responde **402** com `code: 'INSUFFICIENT_CREDITS'`;
+  - em retomada de captura abandonada (> 10 min), o adaptador consulta `findOpenReservationId(organizationId, recordId)` antes de reservar novamente, evitando erro de saldo insuficiente ou reserva duplicada quando a tentativa anterior caiu após reservar o último crédito.
+
+## D95 — Compartilhamento explícito com validação de membro ativo e revogação na saída da organização
+
+**Status:** implementada (E-08). Fecha as duas pendências da D81.
+
+- **Decisão:**
+  - rotas `/api/records/:recordId/shares` (`GET`, `POST`, `DELETE`) protegidas por `authorize('records:share')` e restritas ao responsável pelo registro (`OWNER`, D82);
+  - compartilhamento individual valida que o destinatário é membro ativo da organização dona do registro via `IOrganizationDirectory` (ADR 4, ISP/DIP), bloqueia autocompartilhamento e bloqueia organização pessoal;
+  - `GET /api/records?scope=all|mine|shared` permite filtrar "compartilhados comigo" diretamente na API;
+  - ao remover ou sair de uma organização (`RemoveMemberUseCase`), o gancho `onMemberRemoved` revoga os compartilhamentos individuais ativos daquele usuário naquela organização (`revokeAllForUserInOrganization`), garantindo que um reingresso futuro não reative acessos antigos.
+
+## D96 — Conclusão do E-09 no frontend (compartilhamento, abas e saldo na captura)
+
+**Status:** implementada (E-09). Completa a D92.
+
+- **Decisão:**
+  - novo componente `RecordSharingPanel` na tela de detalhes (exibido só para `OWNER` com `records:share` em organizações de equipe), listando compartilhamentos ativos, permitindo compartilhar com membro específico ou toda a organização e revogar;
+  - abas **Todos**, **Meus registros** e **Compartilhadas comigo** no Livro de Registros;
+  - `DashboardPage` atualiza o saldo da barra (`refreshBalance`) após cada captura e exibe aviso com atalho direto para `/carteira` quando o saldo é 0 ou a API retorna `402 INSUFFICIENT_CREDITS`.
+
+## D97 — Refatoração SOLID do módulo de registros (`C-10`)
+
+**Status:** implementada (C-10).
+
+- **Decisão:**
+  - criados `ListRecordsUseCase`, `GetEvidenceFileUseCase` e `GetManifestFileUseCase`, removendo completamente `IRecordRepository` e `IStorageProvider` do `RecordsController` (princípios **S** e **D**);
+  - criado `ICaptureStrategyRegistry` / `CaptureStrategyRegistry` mapeando `CaptureType → ICaptureStrategy`, permitindo registrar `VideoCaptureStrategy` futuramente sem modificar o `CaptureEvidenceUseCase` (princípio **O**).

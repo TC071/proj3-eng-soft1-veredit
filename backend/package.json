@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "vitest run tests/integration/fluxoEscritorio.e2e.pg.test.ts",
     "migrate": "tsx src/database/migrate.ts",
     "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql"
   },

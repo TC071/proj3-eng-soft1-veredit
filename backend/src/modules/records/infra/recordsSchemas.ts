@@ -58,3 +58,22 @@ export const updateRecordAnnotationsSchema = z
   .refine((data) => data.title !== undefined || data.internalReference !== undefined, {
     message: 'Informe o título ou a referência interna a alterar.',
   });
+
+/** E-08 (N2, ADR 11): compartilhar com um membro específico (UUID) ou com toda a organização (null). */
+export const shareRecordSchema = z
+  .object({
+    sharedWithUserId: z
+      .string({ invalid_type_error: 'O identificador do membro deve ser um texto.' })
+      .uuid('Informe um identificador válido de membro ou null para toda a organização.')
+      .nullable(),
+  })
+  .strict();
+
+/** E-08 (D83): filtro da listagem de registros (todos, meus ou compartilhados comigo). */
+export const listRecordsQuerySchema = z
+  .object({
+    scope: z.enum(['all', 'mine', 'shared'], {
+      errorMap: () => ({ message: 'Filtro inválido: use "all", "mine" ou "shared".' }),
+    }).optional(),
+  })
+  .strict();

@@ -31,19 +31,23 @@ O usuário (advogados ou cidadãos comuns) indica uma URL de interesse, e a plat
 
 ---
 
-## 🎯 Escopo da Sprint (30% dos Requisitos)
+## 🎯 Escopo Implementado (Requisitos Originais + Evolução)
 
-Conforme estabelecido nas instruções do **Trabalho III**, a equipe deve selecionar e implementar **30% dos requisitos funcionais** especificados no documento arquitetural recebido. O sistema totaliza 15 requisitos funcionais principais (REQ 01 ao REQ 15). Portanto, a sprint abrange **5 requisitos funcionais**, cobrindo uma jornada de valor fim a fim (*Vertical Slice*):
+Conforme estabelecido nas instruções do **Trabalho III** (`Docs/Instruções_Trabalho3.pdf`), a equipe entregou a fatia inicial de **30% dos requisitos funcionais (5 requisitos)** e evoluiu a solução para cobrir **8 de 15 requisitos originais (53%)** mais os novos requisitos organizacionais definidos em [`Docs/novos_requisitos.md`](Docs/novos_requisitos.md) e [`Docs/ADRs Atualizadas.md`](Docs/ADRs%20Atualizadas.md). A lista completa e rastreável está em [`Docs/REQUISITOS_IMPLEMENTADOS.md`](Docs/REQUISITOS_IMPLEMENTADOS.md).
 
-| ID | Requisito Funcional | Descrição | Componentes Envolvidos |
+| ID | Requisito | Descrição | Componentes Envolvidos |
 |---|---|---|---|
-| **REQ 01** | **Cadastrar usuário** | Cadastro de usuário comum e advogado com validação de dados únicos (CPF/e-mail/OAB). | `C02` (Cadastro de Usuários), `C19` (Banco de Dados) |
-| **REQ 03** | **Logar no sistema** | Autenticação com credenciais seguras, geração de token JWT assinado e controle de sessão. | `C03` (Autenticação e Sessão), `C17` (Validador JWT) |
-| **REQ 08** | **Iniciar registro de conteúdo** | Solicitação de captura de prova digital a partir de uma URL informada pelo usuário. | `C10` (Gerenciador de Registros), `C01` (Portal Web) |
-| **REQ 11** | **Concluir captura de tela** | Execução de captura automatizada em navegador headless isolado, registro de metadados e cálculo de hash SHA-256. | `C11` (Motor de Captura), `C12` (Integridade de Evidências) |
-| **REQ 13** | **Visualizar detalhes do registro** | Exibição das evidências coletadas, metadados de auditoria e validação de integridade por conferência de hash. | `C14` (Consulta de Registros), `C12` (Integridade de Evidências) |
-
-> 💡 *Nota: A seleção desses requisitos prioriza entregar o **diferencial central de negócio do Veridit** (coleta com garantia criptográfica de integridade de provas) associado à garantia do atributo explícito de **Segurança** (controle de acesso por autenticação).*
+| **REQ 01** | **Cadastrar usuário** | Cadastro de usuário comum e advogado com validação de CPF (dígito verificador), e-mail único, OAB e criação automática da organização pessoal. | `C02`, `C19` |
+| **REQ 02** | **Recuperar senha** | Fluxo completo com token de uso único (hash SHA-256), validade de 30 min, envio assíncrono via caixa de saída (`email_outbox` + Mailpit) e corte de sessões abertas. | `C04`, `C05` |
+| **REQ 03** | **Logar no sistema** | Autenticação com bcrypt e JWT assinado contendo `jti`, versão de sessão (`sv`) e organização ativa (`org`). | `C03`, `C17` |
+| **REQ 04** | **Sair do sistema** | Revogação imediata do token na API via lista de bloqueio (`identidade.revoked_tokens`). | `C03`, `C17` |
+| **REQ 08** | **Iniciar registro de conteúdo** | Submissão de URL (com proteção SSRF), título (Apêndice A) e referência interna na organização ativa. | `C10`, `C01` |
+| **REQ 11** | **Concluir captura de tela** | Captura automatizada em navegador headless isolado, validação HTTP 2xx, hash SHA-256, `manifest.json` e cobrança na carteira (reserva → confirmação ou estorno). | `C09`, `C11`, `C12`, `C13` |
+| **REQ 12** | **Listar registros realizados** | Livro de registros da organização ativa com filtros (`Todos`, `Meus registros`, `Compartilhadas comigo`) e campos do Apêndice A. | `C14`, `C01` |
+| **REQ 13** | **Visualizar detalhes do registro** | Exibição da prova, verificação em tempo real dos hashes SHA-256 (PNG e manifesto), download protegido e edição de anotações fora do hash. | `C14`, `C12`, `C01` |
+| **N1** | **Organizações e papéis fixos** | Criação de organizações de equipe, gestão de membros e matriz de permissões (`ADMIN`, `RECORDER`, `VIEWER`) aplicada no backend e espelhada no frontend. | `C02`, `C03`, `C17` |
+| **N2** | **Créditos e evidências compartilhados** | Carteira de créditos por organização com extrato imutável e compartilhamento explícito de evidências (membro ou organização inteira) sem copiar arquivos nem alterar o hash. | `C09`, `C10`, `C12`, `C14` |
+| **N3** | **Isolamento lógico por organização** | Todas as consultas de registros e carteiras isoladas por `organization_id` no banco (banco dedicado para instituições públicas adiado conforme `Docs/ADRs Atualizadas.md`). | `C19`, `C10`, `C14` |
 
 ---
 
@@ -51,12 +55,13 @@ Conforme estabelecido nas instruções do **Trabalho III**, a equipe deve seleci
 
 O projeto segue a **Arquitetura Baseada em Serviços** (*Service-Based Architecture*, Richards & Ford, Cap. 13), integrando serviços desacoplados em torno de seus respectivos subdomínios:
 
-- **Frontend:** Portal Web SPA em **React 18 + Vite + TypeScript** (`C01`).
-- **Serviço de Identidade:** Gerenciamento de credenciais, usuários e emissão de JWTs (`C02`, `C03`, `C17`).
-- **Serviço de Registros & Captura:** Gerenciador do ciclo de vida da prova, orquestrador de navegador automatizado (Puppeteer) e cálculo de hashes (`C10`, `C11`, `C12`, `C13`).
-- **Banco de Dados:** **PostgreSQL 15** com isolamento por *schemas* (`identidade`, `registros`, `creditos`) conforme **ADR 4**.
+- **Frontend:** Portal Web SPA em **React 18 + Vite + TypeScript** (`C01`), com seletor de organização ativa, telas de Captura, Livro de Registros, Detalhes/Compartilhamento, Membros, Carteira e Recuperação de Senha.
+- **Serviço de Identidade (`modules/identity`):** Cadastro, autenticação JWT com organização ativa, revogação de tokens, recuperação de senha, envio assíncrono de e-mails (`email_outbox`) e gestão de organizações/membros/papéis (`C02`, `C03`, `C04`, `C05`, `C17`).
+- **Serviço de Créditos (`modules/credits`):** Carteira por organização, extrato imutável (`GRANT`, `RESERVE`, `CONFIRM`, `REFUND`), bloqueio transacional e regras de saldo no banco (`C09`).
+- **Serviço de Registros & Captura (`modules/records`):** Ciclo de vida da prova, proteção SSRF, navegador automatizado (Puppeteer), cálculo SHA-256, `manifest.json` e compartilhamento explícito (`C10`, `C11`, `C12`, `C13`, `C14`).
+- **Banco de Dados:** **PostgreSQL 15** com isolamento por *schemas* (`identidade`, `creditos`, `registros`) e 12 migrações SQL idempotentes (`node-pg-migrate`) conforme **ADR 4**.
 
-> **Stack dos serviços (ADR 9):** os dois serviços, Identidade e Registros, são escritos em **Node.js 20 + TypeScript** (Express). A arquitetura de referência previa **Laravel** na Identidade; a equipe usa Node.js + TypeScript nos dois para ter um só runtime e um só build, evitar dependências como PHP e suas extensões e contar com tipagem estática na aplicação do SOLID. O isolamento de subdomínios e os *schemas* separados no PostgreSQL continuam. No código, cada serviço é um módulo do backend (`backend/src/modules/identity` e `backend/src/modules/records`), no padrão `domain` / `usecases` / `infra`.
+> **Stack dos serviços (ADR 9):** todos os módulos de serviço (`identity`, `credits` e `records`) são escritos em **Node.js 20 + TypeScript** (Express), substituindo o Laravel previsto na arquitetura original para Identidade e Créditos. O isolamento estrito de subdomínios, os *schemas* separados no PostgreSQL e a comunicação entre módulos apenas por portas/adaptadores de domínio foram preservados.
 
 ---
 
@@ -66,31 +71,31 @@ A implementação orienta-se estritamente pelos princípios de design orientado 
 
 | Princípio | Onde foi aplicado no código | Justificativa de Engenharia |
 |---|---|---|
-| **S** — *Single Responsibility Principle* (Responsabilidade Única) | O `CaptureEvidenceUseCase` só orquestra a captura. Cada etapa fica numa classe própria: `ScreenshotCaptureStrategy` (navegador headless), `Sha256IntegrityHasher` (cálculo/verificação SHA-256), `LocalStorageProvider` (custódia dos arquivos) e `PostgresRecordRepository` (persistência). | Cada classe possui apenas um único motivo para mudar, evitando que alterações na biblioteca de headless browser interfiram no algoritmo de hash ou no mecanismo de armazenamento. |
-| **O** — *Open/Closed Principle* (Aberto/Fechado) | Interface `ICaptureStrategy`, implementada por `ScreenshotCaptureStrategy`. Uma futura `VideoCaptureStrategy` entra sem modificar o `CaptureEvidenceUseCase`. | O sistema permite adicionar novos tipos de captura e extração de evidências estendendo a arquitetura, sem necessidade de editar classes existentes de orquestração. |
-| **L** — *Liskov Substitution Principle* (Substituição de Liskov) | Implementações de `IStorageProvider` (`LocalStorageProvider`; `CloudStorageProvider` é futura), de `ICaptureStrategy` (`ScreenshotCaptureStrategy`) e dos repositórios (`IUserRepository` → `PostgresUserRepository`, `IRecordRepository` → `PostgresRecordRepository`). | Os casos de uso aceitam qualquer implementação dessas interfaces sem quebras de comportamento ou necessidade de checagens de tipo em tempo de execução. |
-| **I** — *Interface Segregation Principle* (Segregação de Interfaces) | Interfaces pequenas e específicas: `ITokenGenerator` (usada pelo `LoginUseCase`) e `IAuthTokenVerifier` (usada pelo `authMiddleware`), ambas implementadas pelo `JwtTokenService`; `IPasswordHasher`, `IIntegrityHasher` e `IRecordRepository`. | Componentes clientes não são forçados a depender de contratos inflados com métodos que não utilizam; o validador de token, por exemplo, não enxerga a geração de tokens nem a lógica de cadastro de usuário. |
-| **D** — *Dependency Inversion Principle* (Inversão de Dependência) | Os casos de uso (`RegisterUserUseCase`, `LoginUseCase`, `CreateRecordUseCase`, `CaptureEvidenceUseCase`, `GetRecordDetailsUseCase`) dependem só de interfaces do `domain`. As implementações concretas (`BcryptPasswordHasher`, `JwtTokenService`, `PostgresUserRepository`, `PostgresRecordRepository`, `ScreenshotCaptureStrategy`, `Sha256IntegrityHasher`, `LocalStorageProvider`) são criadas e injetadas pelo construtor em `backend/src/app.ts`. | Módulos de alto nível de negócio não conhecem bibliotecas de infraestrutura (como Puppeteer, bcrypt ou drivers de banco). |
-
-> Classes citadas como futuras (`VideoCaptureStrategy`, `CloudStorageProvider`) ainda não existem no código; as interfaces que elas implementarão já existem.
+| **S** — *Single Responsibility Principle* (Responsabilidade Única) | Cada operação tem um caso de uso dedicado (`RegisterUserUseCase`, `CaptureEvidenceUseCase`, `ListRecordsUseCase`, `GetEvidenceFileUseCase`, `GetManifestFileUseCase`, `ShareRecordUseCase`, `GrantCreditsUseCase`). O `RecordsController` só traduz HTTP, sem acessar repositórios nem storage diretamente (`C-10`). | Cada classe possui um único motivo para mudar; alterações de captura, hash, armazenamento ou cobrança não se contaminam. |
+| **O** — *Open/Closed Principle* (Aberto/Fechado) | `ICaptureStrategy` + `CaptureStrategyRegistry` (`ScreenshotCaptureStrategy` registrada para `'SCREENSHOT'`); registro de templates de e-mail em `identity/infra/email/templates/`. | Novos formatos de captura (ex.: `VideoCaptureStrategy` para REQ 09) e novos templates de e-mail entram por extensão, sem modificar o `CaptureEvidenceUseCase` nem o `EmailOutboxWorker`. |
+| **L** — *Liskov Substitution Principle* (Substituição de Liskov) | Implementações intercambiáveis de `IStorageProvider` (`LocalStorageProvider`; extensível para `CloudStorageProvider`), `IEmailQueue` (`PostgresEmailOutbox`; substituível por BullMQ/Redis), `IEmailSender` (`SmtpEmailSender` e `ConsoleEmailSender`) e repositórios. | Os casos de uso e workers operam sobre contratos sem checagens de tipo concreto, permitindo trocar infraestrutura ou usar dublês em memória nos testes. |
+| **I** — *Interface Segregation Principle* (Segregação de Interfaces) | `ITokenGenerator` (`LoginUseCase`/`SessionIssuer`) separado de `IAuthTokenVerifier` (`authMiddleware`); `IUserDirectory` (apenas nome do responsável nos detalhes) separado de `IOrganizationDirectory` (vínculo organizacional no compartilhamento); `ICreditWallet`, `IPasswordHasher`, `IIntegrityHasher`, `ITokenRevocationList`. | Nenhum componente cliente depende de métodos que não utiliza, reduzindo acoplamento entre subdomínios. |
+| **D** — *Dependency Inversion Principle* (Inversão de Dependência) | Todos os casos de uso dependem exclusivamente de interfaces do `domain`. A comunicação entre módulos respeita a ADR 4 por adaptadores (`IdentityUserDirectory`, `IdentityOrganizationDirectory`, `IdentityMemberDirectory`, `CreditsWalletAdapter`), todos montados por injeção de dependência em `backend/src/app.ts`. | O núcleo de negócio não conhece Express, `pg`, Puppeteer, bcrypt ou nodemailer, e pode ser migrado para serviços físicos separados trocando apenas os adaptadores. |
 
 ---
 
 ## ⚖️ Decisões Arquiteturais (ADRs)
 
-As decisões de arquitetura de software seguem as ADRs homologadas na documentação do sistema:
+As decisões arquiteturais originais constam em [`Docs/Referência_Arquitetura_Veredit.pdf`](Docs/Referência_Arquitetura_Veredit.pdf), e a lista atualizada para a sprint de evolução consta em [`Docs/ADRs Atualizadas.md`](Docs/ADRs%20Atualizadas.md):
 
 - **ADR 1:** Estilo arquitetural baseado em serviços.
-- **ADR 2:** Autenticação baseada em JSON Web Token (JWT).
+- **ADR 2 (alterada):** Autenticação JWT com contexto organizacional (`org`, `jti`, `sv`).
 - **ADR 3:** Características prioritárias: Segurança, Integridade dos Dados, Confiabilidade em Transações e Escalabilidade.
-- **ADR 4:** Banco de dados relacional compartilhado com isolamento por schemas (`identidade`, `creditos`, `registros`).
-- **ADR 5:** Distribuição de autorização por tokens JWT sem dependência de estado compartilhado síncrono.
-- **ADR 6:** Interface Web do usuário construída com React (SPA).
-- **ADR 7:** Garantia de integridade das evidências digitais através de HASH SHA-256 e manifesto de metadados.
-- **ADR 8:** Notificações e e-mails centralizados de forma assíncrona.
-- **ADR 9:** Node.js + TypeScript nos serviços de Identidade e de Registros, no lugar do Laravel previsto na arquitetura de referência para a Identidade.
+- **ADR 4 (alterada):** PostgreSQL compartilhado com isolamento lógico por organização no piloto (esquemas `identidade`, `creditos`, `registros`).
+- **ADR 5 (alterada):** Autorização por vínculo organizacional e operação (`Permissions.ts` + `authorize` + lista de bloqueio).
+- **ADR 6:** Interface Web SPA em React.
+- **ADR 7 (alterada):** Integridade de evidências compartilhadas e exportadas com SHA-256 e `manifest.json`.
+- **ADR 8:** Envio assíncrono de e-mails centralizado no serviço de Identidade.
+- **ADR 9 (nova):** Node.js + TypeScript nos módulos de Identidade, Créditos e Registros.
+- **ADR 10 (nova):** Organizações, vínculos e papéis fixos (`ADMIN`, `RECORDER`, `VIEWER`).
+- **ADR 11 (nova):** Carteira de créditos por organização e compartilhamento explícito de evidências.
 
-> ⚠️ **Atenção quanto a desvios arquiteturais:** Conforme as regras da disciplina, quaisquer alterações, adições ou desvios em relação às ADRs homologadas só podem ser propostos, discutidos e validados **presencialmente em sala de aula nas sessões supervisionadas**, devendo conter o "de acordo" da equipe que as formulou.
+> ⚠️ **Atenção quanto a desvios arquiteturais:** Conforme as regras da disciplina (`Docs/Instruções_Trabalho3.pdf`), a criação, edição ou alteração formal de status das ADRs ocorre **presencialmente em sala de aula nas sessões supervisionadas**, com o "de acordo" da equipe. As decisões técnicas complementares de implementação estão registradas em [`Docs/decisoes_de_implementacao.md`](Docs/decisoes_de_implementacao.md) (D01 a D97).
 
 ---
 
@@ -165,7 +170,10 @@ Caso prefira rodar diretamente no seu ambiente de desenvolvimento:
 
    **E-mails:** para mandá-los ao Mailpit, defina `SMTP_HOST=localhost` (e `SMTP_PORT=1025`) no `.env` do backend; a caixa de entrada fica em `http://localhost:8025`. Sem `SMTP_HOST`, em `development` os e-mails são só escritos no terminal do backend.
 
-   **Testes:** `npm test` roda os testes automatizados do backend (Vitest). Os testes de integração com o PostgreSQL (concorrência da recuperação de senha) só rodam com `TEST_POSTGRES_DB` apontando para um banco **de teste** já migrado, por exemplo `TEST_POSTGRES_DB=veridit_teste npm test`; eles criam e apagam um usuário próprio.
+   **Testes:**
+   - `npm test` roda os testes unitários do backend (Vitest, sem banco nem rede).
+   - `TEST_POSTGRES_DB=veridit_teste npm test` roda a suíte completa (unitários + 12 suítes de integração no PostgreSQL: regras do banco, organizações, sessões, autorização, isolamento lógico, carteira, captura com créditos, compartilhamento e recuperação de senha).
+   - `TEST_POSTGRES_DB=veridit_teste npm run test:e2e` executa o fluxo ponta a ponta do escritório (`fluxoEscritorio.e2e.pg.test.ts`).
 
 3. **Inicie o Frontend:**
    ```bash
@@ -208,22 +216,31 @@ flowchart LR
 
     MAIL[Servidor SMTP - Mailpit em desenvolvimento]
 
+    subgraph ServiceCredits [Serviço de Créditos]
+        C09[C09 - Carteira e Extrato Imutável]
+    end
+
     subgraph ServiceRecords [Serviço de Registros]
-        C10[C10 - Gerenciador de Registros]
+        C10[C10 - Gerenciador de Registros e Compartilhamentos]
         C11[C11 - Motor de Captura Headless]
-        C12[C12 - Integridade SHA-256]
+        C12[C12 - Integridade SHA-256 e Manifesto]
         C13[C13 - Armazenamento de Provas]
+        C14[C14 - Consulta de Registros]
     end
 
     subgraph Database [PostgreSQL]
         DB_ID[(schema identidade)]
+        DB_CR[(schema creditos)]
         DB_REG[(schema registros)]
     end
 
     C01 -->|Cadastro e Login| C02
-    C01 -->|Emissão de Token| C03
-    C01 -->|JWT + Solicitação de Captura| C10
+    C01 -->|Emissão de Token e Organizações| C03
+    C01 -->|Saldo, Extrato e Concessão| C09
+    C01 -->|JWT + Solicitação de Captura e Compartilhamento| C10
+    C01 -->|Consulta e Detalhes| C14
     C10 --> C17
+    C10 -->|Reserva / Confirma / Estorna| C09
     C10 --> C11
     C11 --> C12
     C12 --> C13
@@ -234,7 +251,9 @@ flowchart LR
     C03 --> DB_ID
     C04 --> DB_ID
     C05 -->|caixa de saída| DB_ID
+    C09 --> DB_CR
     C10 --> DB_REG
+    C14 --> DB_REG
 ```
 
 ---

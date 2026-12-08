@@ -38,16 +38,27 @@ import { LocalStorageProvider } from './modules/records/infra/LocalStorageProvid
 import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
 import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrlPolicy';
+import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
+import { ListRecordsUseCase } from './modules/records/usecases/ListRecordsUseCase';
+import { GetEvidenceFileUseCase } from './modules/records/usecases/GetEvidenceFileUseCase';
+import { GetManifestFileUseCase } from './modules/records/usecases/GetManifestFileUseCase';
 import { UpdateRecordAnnotationsUseCase } from './modules/records/usecases/UpdateRecordAnnotationsUseCase';
+import { ShareRecordUseCase } from './modules/records/usecases/ShareRecordUseCase';
+import { ListRecordSharesUseCase } from './modules/records/usecases/ListRecordSharesUseCase';
+import { RevokeRecordShareUseCase } from './modules/records/usecases/RevokeRecordShareUseCase';
+import { PostgresEvidenceShareRepository } from './modules/records/infra/PostgresEvidenceShareRepository';
+import { IdentityOrganizationDirectory } from './modules/records/infra/IdentityOrganizationDirectory';
 import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
 // Credits Module Dependencies
+import { CAPTURE_COST } from './modules/credits/domain/LedgerEntry';
 import { PostgresWalletRepository } from './modules/credits/infra/PostgresWalletRepository';
+import { CreditsWalletAdapter } from './modules/records/infra/CreditsWalletAdapter';
 import { IdentityMemberDirectory } from './modules/credits/infra/IdentityMemberDirectory';
 import { GetBalanceUseCase } from './modules/credits/usecases/GetBalanceUseCase';
 import { ListStatementUseCase } from './modules/credits/usecases/ListStatementUseCase';
@@ -118,6 +129,9 @@ export function createApp() {
     new SwitchOrganizationUseCase(userRepository, organizationRepository, revocationList, sessionIssuer)
   );
 
+  // E-08 (D81): ao remover/sair de uma organização, revoga os compartilhamentos individuais recebidos lá
+  const evidenceShareRepository = new PostgresEvidenceShareRepository(pool);
+
   // E-02 (N1): organizações e membros. Montado antes de /api/identity para não passar pelas rotas de lá
   const organizationsController = new OrganizationsController(
     new CreateOrganizationUseCase(organizationRepository),
@@ -125,11 +139,19 @@ export function createApp() {
     new ListMembersUseCase(organizationRepository),
     new AddMemberUseCase(organizationRepository, userRepository),
     new ChangeMemberRoleUseCase(organizationRepository),
-    new RemoveMemberUseCase(organizationRepository)
+    new RemoveMemberUseCase(organizationRepository, async (organizationId, userId) => {
+      await evidenceShareRepository.revokeAllForUserInOrganization(organizationId, userId);
+    })
   );
   app.use('/api/identity/organizations', createOrganizationsRoutes(organizationsController, auth));
 
   app.use('/api/identity', createIdentityRoutes(identityController, auth));
+
+  // ==========================================
+  // Injeção de Dependências — Credits & Records (E-06, E-07)
+  // ==========================================
+  const walletRepository = new PostgresWalletRepository(pool);
+  const creditWallet = new CreditsWalletAdapter(walletRepository);
 
   // ==========================================
   // Injeção de Dependências — Records Module
@@ -138,6 +160,9 @@ export function createApp() {
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
   const targetUrlPolicy = new PublicNetworkUrlPolicy();
   const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
+  const captureStrategies = new CaptureStrategyRegistry({
+    SCREENSHOT: captureStrategy,
+  });
   const recordRepository = new PostgresRecordRepository(pool);
 
   // ADR 4: registros consulta identidade só por este adaptador
@@ -145,10 +170,12 @@ export function createApp() {
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
-    captureStrategy,
+    captureStrategies,
     integrityHasher,
     storageProvider,
-    targetUrlPolicy
+    targetUrlPolicy,
+    creditWallet,
+    CAPTURE_COST
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
@@ -157,13 +184,18 @@ export function createApp() {
     userDirectory
   );
 
+  const organizationDirectory = new IdentityOrganizationDirectory(organizationRepository, userRepository);
   const recordsController = new RecordsController(
     createRecordUseCase,
     captureEvidenceUseCase,
     getRecordDetailsUseCase,
-    recordRepository,
-    storageProvider,
-    new UpdateRecordAnnotationsUseCase(recordRepository)
+    new ListRecordsUseCase(recordRepository),
+    new GetEvidenceFileUseCase(recordRepository, storageProvider),
+    new GetManifestFileUseCase(recordRepository, storageProvider),
+    new UpdateRecordAnnotationsUseCase(recordRepository),
+    new ShareRecordUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
+    new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
+    new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository)
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));
@@ -171,7 +203,6 @@ export function createApp() {
   // ==========================================
   // Injeção de Dependências — Credits Module (E-06)
   // ==========================================
-  const walletRepository = new PostgresWalletRepository(pool);
   const creditsController = new CreditsController(
     new GetBalanceUseCase(walletRepository),
     // ADR 4: créditos consulta os nomes de usuário só por este adaptador

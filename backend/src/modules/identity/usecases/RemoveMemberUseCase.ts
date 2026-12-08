@@ -15,16 +15,22 @@ export interface RemoveMemberDTO {
   memberId: string;
 }
 
+export type OnMemberRemovedHook = (organizationId: string, userId: string) => Promise<void>;
+
 /**
  * E-02 (D69): o administrador remove um membro, ou o próprio membro sai, com qualquer papel.
  * O último administrador só sai se for também o último membro: a organização fica vazia,
  * e ninguém fica preso numa organização em que foi posto sem querer (D67 não pede aceite).
- * Os registros de quem sai ficam na organização (D65, D70).
+ * Os registros de quem sai ficam na organização (D65, D70), e os compartilhamentos individuais
+ * recebidos por ele são revogados pelo gancho `onMemberRemoved` (E-08, D81).
  */
 export class RemoveMemberUseCase {
   private readonly access: OrganizationAccess;
 
-  constructor(private readonly organizationRepository: IOrganizationRepository) {
+  constructor(
+    private readonly organizationRepository: IOrganizationRepository,
+    private readonly onMemberRemoved?: OnMemberRemovedHook
+  ) {
     this.access = new OrganizationAccess(organizationRepository);
   }
 
@@ -45,5 +51,8 @@ export class RemoveMemberUseCase {
       throw new LastAdminError();
     }
     await this.organizationRepository.removeMember(organization.id, dto.memberId, leaving ? null : dto.userId);
+    if (this.onMemberRemoved) {
+      await this.onMemberRemoved(organization.id, dto.memberId);
+    }
   }
 }
