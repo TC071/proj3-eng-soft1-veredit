@@ -9,6 +9,7 @@ import { ListRecordsUseCase } from '../usecases/ListRecordsUseCase';
 import { GetEvidenceFileUseCase } from '../usecases/GetEvidenceFileUseCase';
 import { GetManifestFileUseCase } from '../usecases/GetManifestFileUseCase';
 import { GenerateRecordReportUseCase } from '../../reports/usecases/GenerateRecordReportUseCase';
+import { GenerateRecordZipUseCase } from '../../reports/usecases/GenerateRecordZipUseCase';
 import { ReportIntegrityError, ReportUnavailableError } from '../../reports/domain/ReportData';
 import { ShareRecordUseCase } from '../usecases/ShareRecordUseCase';
 import { ListRecordSharesUseCase } from '../usecases/ListRecordSharesUseCase';
@@ -50,7 +51,8 @@ export class RecordsController {
     private readonly shareRecordUseCase: ShareRecordUseCase,
     private readonly listRecordSharesUseCase: ListRecordSharesUseCase,
     private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase,
-    private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase
+    private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase,
+    private readonly generateRecordZipUseCase?: GenerateRecordZipUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -272,6 +274,30 @@ export class RecordsController {
       } else {
         console.error('Erro ao gerar relatório PDF:', err);
         res.status(500).json({ error: 'Erro ao gerar o relatório do registro.' });
+      }
+    }
+  };
+
+  /** REQ 15 (C16): empacota e baixa o arquivo ZIP com evidência, manifesto e relatório PDF. */
+  public getZip = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    if (!this.generateRecordZipUseCase) {
+      res.status(501).json({ error: 'Geração de pacote ZIP indisponível.' });
+      return;
+    }
+    try {
+      const { recordId } = req.params;
+      const zip = await this.generateRecordZipUseCase.execute(recordId, actorOf(req));
+      res.setHeader('Content-Type', zip.mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${zip.fileName}"`);
+      res.send(zip.buffer);
+    } catch (err: any) {
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else if (err instanceof ReportUnavailableError || err instanceof ReportIntegrityError) {
+        res.status(409).json({ error: err.message });
+      } else {
+        console.error('Erro ao gerar arquivo ZIP:', err);
+        res.status(500).json({ error: 'Erro ao gerar o arquivo ZIP do registro.' });
       }
     }
   };

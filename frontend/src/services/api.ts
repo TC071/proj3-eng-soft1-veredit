@@ -210,3 +210,8 @@ export async function fetchManifestBlobUrl(recordId: string): Promise<string> {
 export async function fetchReportBlobUrl(recordId: string): Promise<string> {
   return fetchProtectedBlobUrl(`/records/${recordId}/report`, 'Não foi possível gerar o relatório PDF.');
 }
+
+/** REQ 15 (C16): empacota e baixa o arquivo ZIP completo do registro (evidência + manifesto + PDF). */
+export async function fetchZipBlobUrl(recordId: string): Promise<string> {
+  return fetchProtectedBlobUrl(`/records/${recordId}/zip`, 'Não foi possível gerar o arquivo ZIP.');
+}

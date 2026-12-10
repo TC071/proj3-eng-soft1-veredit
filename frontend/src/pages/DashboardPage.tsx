@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ApiError, apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, fetchReportBlobUrl, getStoredToken } from '../services/api';
+import { ApiError, apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, fetchReportBlobUrl, fetchZipBlobUrl, getStoredToken } from '../services/api';
 import { ROUTES } from '../routes';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../services/permissions';
@@ -362,6 +362,23 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     }
   };
 
+  // REQ 15: baixa o pacote ZIP contendo a evidência, o manifesto JSON e o relatório PDF
+  const handleDownloadZip = async () => {
+    if (!selectedRecord) return;
+    try {
+      const url = await fetchZipBlobUrl(selectedRecord.record.id);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `registro_${selectedRecord.record.id}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || 'Não foi possível gerar o arquivo ZIP.');
+    }
+  };
+
   // D10 / C-02: "AUTENTICADO" e "Garantida" só quando o backend confirma (2xx + concluída + hash confere)
   const guaranteed = selectedRecord?.isEvidenceGuaranteed === true;
   const isFailed = selectedRecord?.record.status === 'FAILED';
@@ -458,23 +475,42 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </button>
               )}
               {selectedRecord.record.status === 'COMPLETED' && (
-                <button
-                  onClick={handleDownloadReport}
-                  title="Gerar e baixar o relatório PDF do registro (Apêndice A + hashes SHA-256)"
-                  style={{
-                    padding: '0.6rem 1.2rem',
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #111827',
-                    color: '#111827',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    cursor: 'pointer'
-                  }}
-                >
-                  ↓ Relatório (PDF)
-                </button>
+                <>
+                  <button
+                    onClick={handleDownloadReport}
+                    title="Gerar e baixar o relatório PDF do registro (Apêndice A + hashes SHA-256)"
+                    style={{
+                      padding: '0.6rem 1.2rem',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #111827',
+                      color: '#111827',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ↓ Relatório (PDF)
+                  </button>
+                  <button
+                    onClick={handleDownloadZip}
+                    title="Baixar o pacote .ZIP completo (evidência, manifesto JSON e relatório PDF)"
+                    style={{
+                      padding: '0.6rem 1.2rem',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #111827',
+                      color: '#111827',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ↓ Baixar .ZIP
+                  </button>
+                </>
               )}
               {canCapture && !isShared && (
                 <button
