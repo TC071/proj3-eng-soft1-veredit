@@ -17,20 +17,20 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23, #25 e #27 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
 | 03 | Logar no sistema | Alta | ✅ | C03 |
 | 04 | Sair do sistema | Alta | ✅ Com revogação do token (E-10, decisões D53 a D55) | C03 |
-| 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ | C06, C07, C09 |
+| 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ (substituído no piloto por concessão manual auditada) | C06, C07, C09 |
 | 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ⬜ | C08 |
-| 07 | Confirmar pagamento por e-mail | Alta | ⬜ | C05, C08 |
-| 08 | Iniciar registro de conteúdo (tela ou vídeo) | Alta | 🟡 Só tela; **falta o título** do Apêndice A (C-15) | C10 |
-| 09 | Concluir gravação de conteúdo (vídeo) | Alta | ⬜ | C11, C12 |
-| 10 | Confirmar gravação por e-mail | Alta | ⬜ | C05 |
+| 07 | Confirmar pagamento por e-mail | Alta | ✅ Template `paymentConfirmed` + disparo assíncrono na entrada de créditos (`feat/req07-email-confirmacao-pagamento`) | C05, C09 |
+| 08 | Iniciar registro de conteúdo (tela ou vídeo) | Alta | ✅ Tela e vídeo suportados, com título e referência interna do Apêndice A (C-15 + REQ 09) | C10 |
+| 09 | Concluir gravação de conteúdo (vídeo) | Alta | ✅ `VideoCaptureStrategy` (WebM) + hash SHA-256 por partes (`feat/req09-gravacao-video`) | C11, C12 |
+| 10 | Confirmar gravação por e-mail | Alta | ✅ Template `recordingConfirmed` + disparo assíncrono ao concluir vídeo (`feat/req10-email-confirmacao-gravacao`) | C05, C10 |
 | 11 | Concluir captura de tela | Alta | ✅ | C11, C12 |
-| 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ⬜ | C05 |
-| 12 | Listar registros realizados | Alta | 🟡 Faltam título e data/hora de fim (C-15) | C14 |
-| 13 | Visualizar detalhes do registro | Alta | 🟡 Faltam título, início/fim, nº de imagens e vídeos e usuário responsável (C-15) | C14, C12 |
-| 14 | Gerar relatório do registro (PDF) | Alta | ⬜ | C15 |
-| 15 | Gerar arquivo zip do registro | Alta | ⬜ | C16 |
+| 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ⬜ (roteiro R2) | C05 |
+| 12 | Listar registros realizados | Alta | ✅ Inclui título, início, fim e filtro por compartilhamento (C-15 + E-08) | C14 |
+| 13 | Visualizar detalhes do registro | Alta | ✅ Inclui título, início/fim, nº de imagens/vídeos, usuário responsável e verificação de integridade (C-15 + E-05) | C14, C12 |
+| 14 | Gerar relatório do registro (PDF) | Alta | ✅ Módulo `reports` com PDF 1.4, Apêndice A e validação SHA-256 (`feat/req14-relatorio-pdf`) | C15 |
+| 15 | Gerar arquivo zip do registro | Alta | ✅ `NodeZipPackager` com evidência, manifesto e PDF (`feat/req15-arquivo-zip`) | C16 |
 
-**Resumo:** os 5 requisitos dos 30% foram entregues, mas, comparando com o Apêndice A, os **REQ 08, 12 e 13 têm campos faltando**. Isso é corrigido pelo item **C-15** da sprint de correções. Depois dele, ficam completos os REQ 01, 03, 08 (tela), 11 (captura), 12 e 13; o REQ 04 fica parcial; os demais não foram iniciados.
+**Resumo:** **13 de 15 requisitos funcionais originais (86,7%)** estão implementados e validados, além de **N1, N2 e N3 (isolamento lógico)**. Restam no roteiro os requisitos de compra/pagamento via gateway (**REQ 05 e 06**) e o e-mail de confirmação específico para captura de tela (**REQ 11-e-mail**).
 
 ### 1.2 Requisitos novos (`Docs/novos_requisitos.md`) e decisão da equipe
 
@@ -48,8 +48,8 @@ A arquitetura de referência previa **Laravel** nos serviços de **Identidade** 
 | Previsto na arquitetura | Como fica |
 |---|---|
 | Identidade em Laravel (C02–C05) | Módulo `backend/src/modules/identity` em Node/TS (**já existe**) |
-| Créditos e Pagamentos em Laravel (C06–C09) | Novo módulo **`modules/credits`** em Node/TS, no mesmo padrão `domain` / `usecases` / `infra` |
-| Consultas e Relatórios em Node (C14–C16) | Hoje a consulta está dentro de `modules/records`; relatório e ZIP entram num módulo **`modules/reports`** |
+| Créditos e Pagamentos em Laravel (C06–C09) | Módulo **`backend/src/modules/credits`** em Node/TS (**já existe**, no padrão `domain` / `usecases` / `infra`) |
+| Consultas e Relatórios em Node (C14–C16) | Consultas em `modules/records`; relatório PDF e ZIP em **`backend/src/modules/reports`** (**já existe**) |
 | Laravel Queues + BullMQ (C18) | **Só BullMQ** (Redis), para captura, e-mail e relatórios |
 | Serviços em processos separados (ADR 1) | Continuam como módulos num processo; a separação física fica para o roteiro (R8) |
 
@@ -83,7 +83,7 @@ Entregar **N1, N2 e o isolamento lógico de N3**: um escritório cria a organiza
 | E-08 | ✅ Compartilhamento explícito de evidências. **Concluído**: rotas `/api/records/:recordId/shares`, validação de membro ativo, filtro `?scope=all\|mine\|shared` e revogação automática ao sair/ser removido da organização (decisão D95) | M | E-05 | N2, ADR 7 |
 | E-09 | ✅ Frontend: organização, membros, papéis, saldo e compartilhamento. **Concluído**: seletor de organização, tela Membros, carteira/extrato, painel `RecordSharingPanel`, aba "Compartilhadas comigo", atualização de saldo e aviso de saldo insuficiente na captura (decisões D92, D93 e D96) | G | E-02 a E-08 | ADR 6 |
 | E-10 | ✅ Sair do sistema com revogação do token (REQ 04). **Concluído**, antes do E-03: a lista de bloqueio usa só o `jti`, que não depende da organização (D53 a D55) | P | E-03 | C03 |
-| E-11 | ✅ Testes, documentação e demonstração. **Concluído**: 32 suítes (287 testes unitários + integração PostgreSQL + `npm run test:e2e`), `Docs/REQUISITOS_IMPLEMENTADOS.md`, `README.md` e refatoração SOLID (`C-10`, D97) | M | todos | — |
+| E-11 | ✅ Testes, documentação e demonstração. **Concluído**: 27 suítes unitárias (219 testes) + integração PostgreSQL + `npm run test:e2e`, `Docs/REQUISITOS_IMPLEMENTADOS.md`, `README.md` e refatoração SOLID (`C-10`, D97) | M | todos | — |
 | E-12 | ✅ Recuperar senha (REQ 02), com a base de e-mails do C05. **Concluído** (PRs #22, #23, #25 e #27; decisões D39 a D52) | M (3 dias) | C-05 | C04, C05, ADR 8 · plano em `PLANEJAMENTO_RECUPERAR_SENHA.md` |
 
 ### E-01 — Modelo de dados e migrações
@@ -173,7 +173,7 @@ Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
 - Uma lista de evidências **compartilhadas comigo**.
 - Compartilhar **não copia** o arquivo nem altera o hash: é o mesmo registro (ADR 7).
 - Quem só consulta vê, mas não recompartilha.
-- *Desde o E-05 (D81), a leitura dos compartilhamentos já está pronta e testada: falta criar e revogar pelas rotas, e o filtro "compartilhados comigo" na listagem (D83). Pendências da revisão do PR #37: conferir o vínculo de quem recebe e o que acontece com o compartilhamento quando a pessoa sai e volta (D81).*
+- *Concluído (D95): rotas `/api/records/:recordId/shares` (criar, listar e revogar), validação de vínculo ativo na organização, filtro `?scope=all|mine|shared` e revogação automática ao sair/ser removido da organização.*
 
 ### E-09 — Frontend
 
@@ -184,7 +184,7 @@ Segue o C10 e a ADR 3 (*"uma captura que falha não pode consumir créditos"*):
 - Botão **Compartilhar** nos detalhes, e uma aba "Compartilhadas comigo" no livro de registros.
 - Mensagem clara quando falta saldo.
 
-*Adiantado (D92 e D93): já estão prontos o seletor da organização, a tela Membros, as ações conforme o papel, o saldo real e a tela Carteira. Faltam o botão Compartilhar e a aba "Compartilhadas comigo" (depois do E-08) e a mensagem de saldo insuficiente na captura (depois do E-07).*
+*Concluído (D92, D93 e D96): seletor de organização, tela Membros, ações conforme o papel, saldo real, tela Carteira, painel `RecordSharingPanel`, aba "Compartilhadas comigo", aviso de saldo insuficiente na captura, seleção/reprodução de vídeo WebM e botões de download de PDF e ZIP.*
 
 ### E-10 — Sair do sistema com revogação do token (REQ 04)
 
@@ -232,10 +232,10 @@ Em ordem de dependência:
 | # | Entrega | Requisitos | Componentes | Observação |
 |---|---|---|---|---|
 | R1 | Filas e captura assíncrona (Redis + BullMQ), com status em tempo real no Portal | — | C10, C11, C18, C01 | Hoje a requisição fica presa até 30 s. É pré-requisito de R2, R3, R5 e R6 |
-| R2 | E-mails de confirmação | 07, 10, 11 (e-mail) | C05 | A base já existe: o E-12 entregou a caixa de saída de e-mails, o worker com novas tentativas e o Mailpit (D39 a D41). Falta, para cada requisito, um template novo e o pedido de envio no momento certo. ADR 8: sem anexos, só link de acesso. Prioridade **alta** |
-| R3 | Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | Campos do relatório pelo Apêndice A: título, id do relatório, usuário, CPF, id do registro, início, fim, duração, imagens capturadas, site da imagem, URL navegada, nome e tamanho do arquivo. O ZIP traz os arquivos capturados, mais o manifesto (C-09) e o relatório (C16) |
-| R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06, 07 | C06, C07, C08 | Pelo Apêndice A, o pacote tem nome, quantidade, valor por crédito e benefícios; a compra pede nome, e-mail, telefone, CPF e endereço completo. O PIX "pela plataforma" exibe o QR Code ou o código. Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
-| R5 | Gravação de vídeo | 09, 10 | C11, C12 | `VideoCaptureStrategy` (princípio O) e hash por partes (ADR 7) |
+| R2 | 🟡 E-mails de confirmação | 07, 10, 11 (e-mail) | C05 | **REQ 07 e REQ 10 concluídos** (`paymentConfirmed` e `recordingConfirmed` via C05, ADR 8, sem anexos). Falta apenas o template/disparo específico para confirmação de captura de tela (REQ 11-e-mail) |
+| R3 | ✅ Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | **Concluído** (`modules/reports`: `SimplePdfReportGenerator` com Apêndice A + validação SHA-256 e `NodeZipPackager` empacotando evidência, manifesto e PDF, com botões no frontend) |
+| R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06 | C06, C07, C08 | Pelo Apêndice A, o pacote tem nome, quantidade, valor por crédito e benefícios; a compra pede nome, e-mail, telefone, CPF e endereço completo. O PIX "pela plataforma" exibe o QR Code ou o código. Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
+| R5 | ✅ Gravação de vídeo | 09, 10 | C11, C12 | **Concluído** (`VideoCaptureStrategy` em WebM via `CaptureStrategyRegistry`, hash SHA-256 por partes na ADR 7, e-mail de confirmação do REQ 10 e player `<video>` no frontend) |
 | R6 | Navegador remoto controlado pelo usuário | — | C10, C11 | D01; o C10 da arquitetura já prevê repassar a tela e os cliques |
 | R7 | Armazenamento em nuvem e URLs temporárias | 08–11, 15 | C13 | `CloudStorageProvider` via `IStorageProvider` (princípio L) |
 | R8 | Separar os serviços em processos e usar um usuário de banco por esquema | — | — | ADR 1 e ADR 4 |

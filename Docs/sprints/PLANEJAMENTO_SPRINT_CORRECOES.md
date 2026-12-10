@@ -4,6 +4,7 @@
 > **Duração sugerida:** 5 dias · **Início:** ___/___ · **Fim:** ___/___
 > **Requisitos:** `Docs/veridit-req.pdf` (documento de requisitos, arquivo local).
 > **Antecede:** `PLANEJAMENTO_SPRINT_EVOLUCAO.md`. Vários itens daqui (migrações, testes, manifesto) são pré-requisitos da evolução.
+> **Status:** ✅ **Concluído.** Todas as correções estruturais (migrações, validações Zod, SSRF, manifesto, campos do Apêndice A, testes e refatoração SOLID) foram integradas à `master`.
 
 ## 1. Objetivo
 
