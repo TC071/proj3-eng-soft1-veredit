@@ -7,9 +7,10 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:e2e": "vitest run tests/integration/fluxoEscritorio.e2e.pg.test.ts",
+    "test": "vitest run --configLoader runner",
+    "test:unit": "vitest run --configLoader runner --exclude tests/integration/**",
+    "test:watch": "vitest --configLoader runner",
+    "test:e2e": "vitest run --configLoader runner tests/integration/fluxoEscritorio.e2e.pg.test.ts",
     "migrate": "tsx src/database/migrate.ts",
     "migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql"
   },

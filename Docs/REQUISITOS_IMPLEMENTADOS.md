@@ -10,7 +10,7 @@
 
 ## 1. Resumo Quantitativo
 
-- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **8 de 15 implementados (53,3%)** — superando o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`.
+- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **13 de 15 implementados (86,7%)** — superando amplamente o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`.
 - **Requisitos novos (`Docs/novos_requisitos.md`):** **N1 e N2 implementados integralmente**; **N3 implementado no piloto com isolamento lógico obrigatório** (banco dedicado adiado conforme `Docs/ADRs Atualizadas.md`); **N4 adiado**.
 
 ---
@@ -25,15 +25,15 @@
 | **REQ 04** | Sair do sistema | ✅ Implementado | `C01`, `C03`, `C17` | `POST /api/identity/logout` (revogação imediata via `identidade.revoked_tokens`) |
 | **REQ 05** | Comprar créditos (pacotes básico, médio, premium) | ⏳ Roteiro (R4) | `C06`, `C07`, `C09` | No piloto, substituído por concessão auditada na carteira (`POST /api/credits/wallet/grants`) |
 | **REQ 06** | Efetuar pagamento (Mercado Pago / PIX) | ⏳ Roteiro (R4) | `C08` | Fora do escopo do piloto |
-| **REQ 07** | Confirmar pagamento por e-mail | ⏳ Roteiro (R2/R4) | `C05`, `C08` | Base de e-mails assíncronos pronta (`email_outbox` + worker) |
-| **REQ 08** | Iniciar registro de conteúdo (tela ou vídeo) | ✅ Implementado (tela) | `C01`, `C10` | `POST /api/records` · `/capturar` (inclui título e referência interna do Apêndice A) |
-| **REQ 09** | Concluir gravação de conteúdo (vídeo) | ⏳ Roteiro (R5) | `C11`, `C12` | Arquitetura pronta via `ICaptureStrategy` + `CaptureStrategyRegistry` (princípio O) |
-| **REQ 10** | Confirmar gravação por e-mail | ⏳ Roteiro (R2/R5) | `C05` | Base de e-mails pronta |
-| **REQ 11** | Concluir captura de tela (e aviso por e-mail) | ✅ Implementado (captura) | `C11`, `C12`, `C13`, `C09` | `POST /api/records/:recordId/capture` (SSRF, HTTP 2xx, SHA-256, `manifest.json`, reserva/confirmação/estorno de créditos). E-mail de confirmação no roteiro R2 |
+| **REQ 07** | Confirmar pagamento por e-mail | ✅ Implementado | `C05`, `C09` | Template `paymentConfirmed` (ADR 8) + `IdentityPaymentConfirmationNotifier` disparado na entrada de créditos (`GrantCreditsUseCase`) |
+| **REQ 08** | Iniciar registro de conteúdo (tela ou vídeo) | ✅ Implementado | `C01`, `C10` | `POST /api/records` · `/capturar` (suporta `SCREENSHOT` e `VIDEO`, título e referência interna do Apêndice A) |
+| **REQ 09** | Concluir gravação de conteúdo (vídeo) | ✅ Implementado | `C11`, `C12` | `VideoCaptureStrategy` (Puppeteer WebM + SSRF) registrada em `CaptureStrategyRegistry` + hash SHA-256 por partes (`calculateChunkedHash`) |
+| **REQ 10** | Confirmar gravação por e-mail | ✅ Implementado | `C05`, `C10` | Template `recordingConfirmed` (ADR 8, sem anexos) + `IdentityRecordingNotifier` disparado ao concluir gravação `VIDEO` |
+| **REQ 11** | Concluir captura de tela (e aviso por e-mail) | ✅ Implementado (captura) | `C11`, `C12`, `C13`, `C09` | `POST /api/records/:recordId/capture` (SSRF, HTTP 2xx, SHA-256, `manifest.json`, reserva/confirmação/estorno de créditos). E-mail de captura de tela no roteiro R2 |
 | **REQ 12** | Listar registros realizados | ✅ Implementado | `C01`, `C14` | `GET /api/records?scope=all\|mine\|shared` · `/registros` (título, início, fim, status e aba "Compartilhadas comigo") |
 | **REQ 13** | Visualizar detalhes do registro | ✅ Implementado | `C01`, `C12`, `C14` | `GET /api/records/:recordId`, `/file`, `/manifest`, `PATCH /api/records/:recordId` · `/registros/:recordId` |
-| **REQ 14** | Gerar relatório do registro (PDF) | ⏳ Roteiro (R3) | `C15` | Fora do escopo do piloto |
-| **REQ 15** | Gerar arquivo ZIP do registro | ⏳ Roteiro (R3) | `C16` | Base pronta com PNG + `manifest.json` imutável |
+| **REQ 14** | Gerar relatório do registro (PDF) | ✅ Implementado | `C01`, `C12`, `C15` | `GET /api/records/:recordId/report` (`modules/reports`, PDF 1.4 com Apêndice A e verificação SHA-256) · botão "↓ Relatório (PDF)" |
+| **REQ 15** | Gerar arquivo ZIP do registro | ✅ Implementado | `C01`, `C12`, `C16` | `GET /api/records/:recordId/zip` (`NodeZipPackager` com evidência + `manifest.json` + relatório PDF) · botão "↓ Baixar .ZIP" |
 
 ---
 
