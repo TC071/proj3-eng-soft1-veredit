@@ -205,3 +205,8 @@ export async function fetchEvidenceBlobUrl(recordId: string): Promise<string> {
 export async function fetchManifestBlobUrl(recordId: string): Promise<string> {
   return fetchProtectedBlobUrl(`/records/${recordId}/manifest`, 'Não foi possível baixar o manifesto.');
 }
+
+/** REQ 14 (C15): gera e baixa o relatório PDF do registro. */
+export async function fetchReportBlobUrl(recordId: string): Promise<string> {
+  return fetchProtectedBlobUrl(`/records/${recordId}/report`, 'Não foi possível gerar o relatório PDF.');
+}
