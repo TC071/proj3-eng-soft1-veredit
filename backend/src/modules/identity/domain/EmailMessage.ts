@@ -19,6 +19,17 @@ export interface EmailTemplateData {
     /** Data e hora da alteração, em ISO 8601 */
     changedAt: string;
   };
+  /** REQ 07 (C05, ADR 8): confirmação de pagamento / entrada de créditos na carteira */
+  paymentConfirmed: {
+    name: string;
+    amountCredits: number;
+    newBalance: number;
+    paymentReference: string;
+    /** Data e hora da confirmação, em ISO 8601 */
+    confirmedAt: string;
+    /** Link para a tela de carteira no Portal Web (ADR 8: sem anexos nem links públicos) */
+    walletUrl: string;
+  };
 }
 
 export type EmailTemplateName = keyof EmailTemplateData;

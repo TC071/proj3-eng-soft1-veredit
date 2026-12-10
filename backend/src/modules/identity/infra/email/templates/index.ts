@@ -2,6 +2,7 @@ import { EmailMessage, EmailTemplateData, EmailTemplateName, RenderedEmail } fro
 import { EmailTemplate } from './EmailTemplate';
 import { passwordChangedTemplate } from './passwordChanged';
 import { passwordResetTemplate } from './passwordReset';
+import { paymentConfirmedTemplate } from './paymentConfirmed';
 
 /**
  * Registro dos templates do C05. Um template novo entra aqui e em EmailTemplateData,
@@ -10,6 +11,7 @@ import { passwordResetTemplate } from './passwordReset';
 const templates: { [K in EmailTemplateName]: EmailTemplate<EmailTemplateData[K]> } = {
   passwordReset: passwordResetTemplate,
   passwordChanged: passwordChangedTemplate,
+  paymentConfirmed: paymentConfirmedTemplate,
 };
 
 export class UnknownEmailTemplateError extends Error {
