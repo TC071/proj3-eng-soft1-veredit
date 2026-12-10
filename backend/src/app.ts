@@ -60,6 +60,7 @@ import { CAPTURE_COST } from './modules/credits/domain/LedgerEntry';
 import { PostgresWalletRepository } from './modules/credits/infra/PostgresWalletRepository';
 import { CreditsWalletAdapter } from './modules/records/infra/CreditsWalletAdapter';
 import { IdentityMemberDirectory } from './modules/credits/infra/IdentityMemberDirectory';
+import { IdentityPaymentConfirmationNotifier } from './modules/credits/infra/IdentityPaymentConfirmationNotifier';
 import { GetBalanceUseCase } from './modules/credits/usecases/GetBalanceUseCase';
 import { ListStatementUseCase } from './modules/credits/usecases/ListStatementUseCase';
 import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseCase';
@@ -201,13 +202,18 @@ export function createApp() {
   app.use('/api/records', createRecordsRoutes(recordsController, auth));
 
   // ==========================================
-  // Injeção de Dependências — Credits Module (E-06)
+  // Injeção de Dependências — Credits Module (E-06 + REQ 07)
   // ==========================================
+  const paymentConfirmationNotifier = new IdentityPaymentConfirmationNotifier(
+    userRepository,
+    emailQueue,
+    `${env.frontendUrl}/carteira`
+  );
   const creditsController = new CreditsController(
     new GetBalanceUseCase(walletRepository),
     // ADR 4: créditos consulta os nomes de usuário só por este adaptador
     new ListStatementUseCase(walletRepository, new IdentityMemberDirectory(userRepository)),
-    new GrantCreditsUseCase(walletRepository)
+    new GrantCreditsUseCase(walletRepository, paymentConfirmationNotifier)
   );
   app.use('/api/credits', createCreditsRoutes(creditsController, auth));
 
