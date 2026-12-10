@@ -108,6 +108,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const [recordsTab, setRecordsTab] = useState<'all' | 'mine' | 'shared'>('all');
   const [targetUrl, setTargetUrl] = useState('');
   const [title, setTitle] = useState('');
+  const [captureType, setCaptureType] = useState<'SCREENSHOT' | 'VIDEO'>('SCREENSHOT');
   const [reference, setReference] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -195,10 +196,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     const organizationChanged = () => getStoredToken() !== startToken;
 
     try {
-      // 1. REQ 08: Iniciar registro de conteúdo
+      // 1. REQ 08 / REQ 09: Iniciar registro de conteúdo (tela ou vídeo)
       const createRes = await apiRequest('/records', {
         method: 'POST',
-        body: JSON.stringify({ targetUrl, title, captureType: 'SCREENSHOT', internalReference: reference }),
+        body: JSON.stringify({ targetUrl, title, captureType, internalReference: reference }),
       });
 
       const recordId = createRes.record.id;
@@ -332,12 +333,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     }
   };
 
-  // Baixa o PNG original da evidência (o mesmo arquivo cujo SHA-256 foi registrado)
+  // Baixa o arquivo original da evidência (PNG ou WebM — o mesmo cujo SHA-256 foi registrado)
   const handleDownloadEvidence = () => {
     if (!evidenceUrl || !selectedRecord) return;
+    const isVideo = selectedRecord.record.captureType === 'VIDEO';
     const link = document.createElement('a');
     link.href = evidenceUrl;
-    link.download = `evidencia_${selectedRecord.record.id}.png`;
+    link.download = `evidencia_${selectedRecord.record.id}.${isVideo ? 'webm' : 'png'}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -596,11 +598,19 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
                 <div style={{ maxHeight: '420px', overflowY: 'auto', backgroundColor: '#ffffff' }}>
                   {evidenceUrl ? (
-                    <img
-                      src={evidenceUrl}
-                      alt="Evidência Capturada"
-                      style={{ width: '100%', display: 'block' }}
-                    />
+                    selectedRecord.record.captureType === 'VIDEO' ? (
+                      <video
+                        src={evidenceUrl}
+                        controls
+                        style={{ width: '100%', display: 'block', backgroundColor: '#000000' }}
+                      />
+                    ) : (
+                      <img
+                        src={evidenceUrl}
+                        alt="Evidência Capturada"
+                        style={{ width: '100%', display: 'block' }}
+                      />
+                    )
                   ) : (
                     <div style={{ padding: '3rem 1.5rem', textAlign: 'center', fontSize: '0.85rem', color: evidenceError ? '#991b1b' : '#6b7280' }}>
                       {evidenceLoading ? 'Carregando evidência...' : evidenceError || 'Evidência indisponível.'}
@@ -610,7 +620,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </div>
 
               <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '2.5rem' }}>
-                Página inteira · Formato PNG · Custódia Digital Imutável
+                {selectedRecord.record.captureType === 'VIDEO'
+                  ? 'Gravação de navegação · Formato WebM · Custódia Digital Imutável'
+                  : 'Página inteira · Formato PNG · Custódia Digital Imutável'}
               </div>
 
               {/* Tabela de Arquivos e Integridade (Figma Tela 7) */}
@@ -1187,34 +1199,47 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   FORMATO
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{
-                    border: '1px solid #111827',
-                    backgroundColor: '#111827',
-                    color: '#ffffff',
-                    padding: '1rem'
-                  }}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setCaptureType('SCREENSHOT')}
+                    onKeyDown={(e) => e.key === 'Enter' && setCaptureType('SCREENSHOT')}
+                    style={{
+                      border: '1px solid #111827',
+                      backgroundColor: captureType === 'SCREENSHOT' ? '#111827' : '#ffffff',
+                      color: captureType === 'SCREENSHOT' ? '#ffffff' : '#111827',
+                      padding: '1rem',
+                      cursor: 'pointer'
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
                       <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Captura de tela</span>
-                      <span>●</span>
+                      <span>{captureType === 'SCREENSHOT' ? '●' : '○'}</span>
                     </div>
-                    <p style={{ fontSize: '0.75rem', color: '#9ca3af' }}>
+                    <p style={{ fontSize: '0.75rem', color: captureType === 'SCREENSHOT' ? '#9ca3af' : '#6b7280' }}>
                       Imagem da página inteira, com toda a rolagem.
                     </p>
                   </div>
 
-                  <div style={{
-                    border: '1px solid #e5e7eb',
-                    backgroundColor: '#f9fafb',
-                    color: '#6b7280',
-                    padding: '1rem',
-                    opacity: 0.6
-                  }}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setCaptureType('VIDEO')}
+                    onKeyDown={(e) => e.key === 'Enter' && setCaptureType('VIDEO')}
+                    style={{
+                      border: '1px solid #111827',
+                      backgroundColor: captureType === 'VIDEO' ? '#111827' : '#ffffff',
+                      color: captureType === 'VIDEO' ? '#ffffff' : '#111827',
+                      padding: '1rem',
+                      cursor: 'pointer'
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
                       <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Vídeo de navegação</span>
-                      <span>○</span>
+                      <span>{captureType === 'VIDEO' ? '●' : '○'}</span>
                     </div>
-                    <p style={{ fontSize: '0.75rem', color: '#9ca3af' }}>
-                      Gravação da navegação (em breve).
+                    <p style={{ fontSize: '0.75rem', color: captureType === 'VIDEO' ? '#9ca3af' : '#6b7280' }}>
+                      Gravação em WebM da navegação com rolagem da página.
                     </p>
                   </div>
                 </div>
