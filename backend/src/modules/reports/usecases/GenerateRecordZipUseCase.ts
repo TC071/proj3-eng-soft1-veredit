@@ -35,8 +35,8 @@ export class GenerateRecordZipUseCase {
 
     // 2. Recupera os arquivos originais verificados
     const accessible = await this.recordRepository.findAccessible(recordId, actor);
-    if (!accessible || !accessible.record.filePath) throw new RecordNotFoundError();
-    const { record } = accessible;
+    const record = accessible?.record;
+    if (!record || !record.filePath) throw new RecordNotFoundError();
 
     const mimeType = record.captureType === 'VIDEO' ? 'video/webm' : 'image/png';
     const evidenceBytes = await this.storageProvider.read(record.filePath);
