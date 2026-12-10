@@ -28,10 +28,11 @@ export class GetEvidenceFileUseCase {
     }
 
     const buffer = await this.storageProvider.read(record.filePath);
+    const isVideo = record.captureType === 'VIDEO' || record.filePath.endsWith('.webm');
     return {
       buffer,
-      fileName: `evidence_${record.id}.png`,
-      mimeType: 'image/png',
+      fileName: isVideo ? `evidence_${record.id}.webm` : `evidence_${record.id}.png`,
+      mimeType: isVideo ? 'video/webm' : 'image/png',
     };
   }
 }

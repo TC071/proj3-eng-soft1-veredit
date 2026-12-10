@@ -36,6 +36,7 @@ import { createIdentityRoutes } from './modules/identity/infra/identityRoutes';
 import { Sha256IntegrityHasher } from './modules/records/infra/Sha256IntegrityHasher';
 import { LocalStorageProvider } from './modules/records/infra/LocalStorageProvider';
 import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCaptureStrategy';
+import { VideoCaptureStrategy } from './modules/records/infra/VideoCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
 import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrlPolicy';
 import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
@@ -161,8 +162,10 @@ export function createApp() {
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
   const targetUrlPolicy = new PublicNetworkUrlPolicy();
   const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
+  const videoCaptureStrategy = new VideoCaptureStrategy(targetUrlPolicy);
   const captureStrategies = new CaptureStrategyRegistry({
     SCREENSHOT: captureStrategy,
+    VIDEO: videoCaptureStrategy,
   });
   const recordRepository = new PostgresRecordRepository(pool);
 

@@ -116,12 +116,16 @@ export class CaptureEvidenceUseCase {
         throw new CaptureFailedError(`Falha na captura: ${httpFailure}`);
       }
 
-      // 3. Calcula o Hash SHA-256 da prova (ADR 7)
-      const sha256 = this.integrityHasher.calculateHash(captureResult.buffer);
+      // 3. Calcula o Hash SHA-256 da prova (ADR 7 — por partes para vídeos)
+      const sha256 =
+        record.captureType === 'VIDEO' && this.integrityHasher.calculateChunkedHash
+          ? await this.integrityHasher.calculateChunkedHash(this.splitIntoChunks(captureResult.buffer))
+          : this.integrityHasher.calculateHash(captureResult.buffer);
 
       // 4. Salva a evidência de forma imutável no storage
       const savedAt = Date.now();
-      const filename = `evidence_${record.id}_${savedAt}.png`;
+      const extension = captureResult.mimeType === 'video/webm' ? 'webm' : 'png';
+      const filename = `evidence_${record.id}_${savedAt}.${extension}`;
       const filePath = await this.storageProvider.save(filename, captureResult.buffer);
 
       // 5. C-09 (ADR 7, C12): manifesto da coleta, com o hash do PNG; o hash do manifesto fica no registro
@@ -171,12 +175,23 @@ export class CaptureEvidenceUseCase {
       requestHeaders: result.requestHeaders || {},
       responseHeaders: result.httpHeaders || {},
       evidence: {
-        fileName: evidenceDownloadName(record.id),
+        fileName: evidenceDownloadName(record.id, result.mimeType),
         mimeType: result.mimeType,
         sizeBytes: result.buffer.length,
         sha256,
       },
     };
+  }
+
+  /** Divide buffers grandes em fatias de 64 KiB para cálculo incremental de SHA-256 (ADR 7). */
+  private *splitIntoChunks(buffer: Buffer, chunkSize = 64 * 1024): Generator<Buffer> {
+    if (buffer.length === 0) {
+      yield buffer;
+      return;
+    }
+    for (let offset = 0; offset < buffer.length; offset += chunkSize) {
+      yield buffer.subarray(offset, Math.min(offset + chunkSize, buffer.length));
+    }
   }
 
   /** Marca o registro como FAILED guardando o motivo (e o código HTTP, se houve resposta). */
