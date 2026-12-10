@@ -57,9 +57,11 @@ import { IdentityRecordingNotifier } from './modules/records/infra/IdentityRecor
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
-// Reports Module Dependencies (REQ 14)
+// Reports Module Dependencies (REQ 14 e REQ 15)
 import { SimplePdfReportGenerator } from './modules/reports/infra/SimplePdfReportGenerator';
+import { NodeZipPackager } from './modules/reports/infra/NodeZipPackager';
 import { GenerateRecordReportUseCase } from './modules/reports/usecases/GenerateRecordReportUseCase';
+import { GenerateRecordZipUseCase } from './modules/reports/usecases/GenerateRecordZipUseCase';
 
 // Credits Module Dependencies
 import { CAPTURE_COST } from './modules/credits/domain/LedgerEntry';
@@ -203,6 +205,12 @@ export function createApp() {
     userDirectory,
     pdfReportGenerator
   );
+  const generateRecordZipUseCase = new GenerateRecordZipUseCase(
+    recordRepository,
+    storageProvider,
+    generateRecordReportUseCase,
+    new NodeZipPackager()
+  );
 
   const organizationDirectory = new IdentityOrganizationDirectory(organizationRepository, userRepository);
   const recordsController = new RecordsController(
@@ -216,7 +224,8 @@ export function createApp() {
     new ShareRecordUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
     new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
     new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository),
-    generateRecordReportUseCase
+    generateRecordReportUseCase,
+    generateRecordZipUseCase
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));
