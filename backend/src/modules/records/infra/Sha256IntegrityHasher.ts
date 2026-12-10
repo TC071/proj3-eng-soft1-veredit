@@ -14,6 +14,14 @@ export class Sha256IntegrityHasher implements IIntegrityHasher {
     return crypto.createHash('sha256').update(data).digest('hex');
   }
 
+  public async calculateChunkedHash(chunks: Iterable<Buffer> | AsyncIterable<Buffer>): Promise<string> {
+    const hash = crypto.createHash('sha256');
+    for await (const chunk of chunks) {
+      hash.update(chunk);
+    }
+    return hash.digest('hex');
+  }
+
   public verifyHash(data: Buffer, expectedHash: string): boolean {
     const calculated = this.calculateHash(data);
     return calculated.toLowerCase() === expectedHash.toLowerCase();

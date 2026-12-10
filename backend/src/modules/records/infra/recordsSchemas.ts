@@ -40,10 +40,10 @@ export const createRecordSchema = z.object({
     .refine(isHttpUrl, 'Informe um endereço válido, começando com http:// ou https://.'),
   title: titleSchema,
   internalReference: internalReferenceSchema.optional(),
-  // Só a captura de tela existe hoje; VIDEO entra quando houver a VideoCaptureStrategy
+  // REQ 08 e REQ 09: captura de tela (SCREENSHOT) ou gravação de vídeo de navegação (VIDEO)
   captureType: z
-    .enum(['SCREENSHOT'], {
-      errorMap: () => ({ message: 'Tipo de captura inválido: no momento só existe a captura de tela ("SCREENSHOT").' }),
+    .enum(['SCREENSHOT', 'VIDEO'], {
+      errorMap: () => ({ message: 'Tipo de captura inválido: use "SCREENSHOT" ou "VIDEO".' }),
     })
     .optional(),
 });

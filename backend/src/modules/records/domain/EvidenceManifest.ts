@@ -47,9 +47,10 @@ export interface ManifestInfo {
 
 const MANIFEST_INFO_KEY = 'manifest';
 
-/** Nome do PNG no download (o mesmo usado pela tela de detalhes). */
-export function evidenceDownloadName(recordId: string): string {
-  return `evidencia_${recordId}.png`;
+/** Nome do arquivo de evidência no download (PNG para captura de tela, WebM para vídeo). */
+export function evidenceDownloadName(recordId: string, mimeType?: string): string {
+  const ext = mimeType === 'video/webm' ? 'webm' : 'png';
+  return `evidencia_${recordId}.${ext}`;
 }
 
 export function manifestDownloadName(recordId: string): string {
