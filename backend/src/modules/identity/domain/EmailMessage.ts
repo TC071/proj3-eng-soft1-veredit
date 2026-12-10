@@ -30,6 +30,18 @@ export interface EmailTemplateData {
     /** Link para a tela de carteira no Portal Web (ADR 8: sem anexos nem links públicos) */
     walletUrl: string;
   };
+  /** REQ 10 (C05, ADR 8): confirmação de gravação de conteúdo (vídeo) concluída */
+  recordingConfirmed: {
+    name: string;
+    recordId: string;
+    recordTitle: string;
+    targetUrl: string;
+    sha256Hash: string;
+    /** Data e hora da conclusão da gravação, em ISO 8601 */
+    capturedAt: string;
+    /** Link autenticado para a tela de detalhes do registro no Portal Web (ADR 8) */
+    recordUrl: string;
+  };
 }
 
 export type EmailTemplateName = keyof EmailTemplateData;

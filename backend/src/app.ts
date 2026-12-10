@@ -53,6 +53,7 @@ import { RevokeRecordShareUseCase } from './modules/records/usecases/RevokeRecor
 import { PostgresEvidenceShareRepository } from './modules/records/infra/PostgresEvidenceShareRepository';
 import { IdentityOrganizationDirectory } from './modules/records/infra/IdentityOrganizationDirectory';
 import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
+import { IdentityRecordingNotifier } from './modules/records/infra/IdentityRecordingNotifier';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
@@ -172,6 +173,7 @@ export function createApp() {
   // ADR 4: registros consulta identidade só por este adaptador
   const userDirectory = new IdentityUserDirectory(userRepository);
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
+  const recordingNotifier = new IdentityRecordingNotifier(userRepository, emailQueue, env.frontendUrl);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
     captureStrategies,
@@ -179,7 +181,8 @@ export function createApp() {
     storageProvider,
     targetUrlPolicy,
     creditWallet,
-    CAPTURE_COST
+    CAPTURE_COST,
+    recordingNotifier
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,

@@ -23,6 +23,7 @@ import {
   InsufficientCaptureCreditsError,
   RecordCreditConflictError,
 } from '../domain/ICreditWallet';
+import { IRecordingNotifier } from '../domain/IRecordingNotifier';
 
 /**
  * Uma captura em andamento há mais que isto foi abandonada (o processo caiu no meio dela)
@@ -51,7 +52,8 @@ export class CaptureEvidenceUseCase {
     private readonly storageProvider: IStorageProvider,
     private readonly targetUrlPolicy: ITargetUrlPolicy,
     private readonly creditWallet: ICreditWallet,
-    private readonly captureCost: number = DEFAULT_CAPTURE_COST
+    private readonly captureCost: number = DEFAULT_CAPTURE_COST,
+    private readonly recordingNotifier?: IRecordingNotifier
   ) {}
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {
@@ -156,6 +158,12 @@ export class CaptureEvidenceUseCase {
 
     // 7. E-07: prova persistida com sucesso -> confirma a reserva (consumo definitivo)
     await this.safeConfirm(record.organizationId, reservationId, dto.userId);
+
+    // 8. REQ 10 (C05, ADR 8): notifica por e-mail quando uma gravação de vídeo é concluída
+    if (record.captureType === 'VIDEO' && this.recordingNotifier && record.sha256Hash && record.capturedAt) {
+      await this.safeNotifyRecording(record);
+    }
+
     return record;
   }
 
@@ -206,6 +214,22 @@ export class CaptureEvidenceUseCase {
       await this.creditWallet.confirmReservation(organizationId, reservationId, actorUserId);
     } catch (err) {
       console.error('Erro ao confirmar reserva de créditos após captura concluída:', err);
+    }
+  }
+
+  private async safeNotifyRecording(record: EvidenceRecord): Promise<void> {
+    if (!this.recordingNotifier || !record.sha256Hash || !record.capturedAt) return;
+    try {
+      await this.recordingNotifier.notifyRecordingCompleted({
+        userId: record.userId,
+        recordId: record.id,
+        recordTitle: record.title || `Registro ${record.id.substring(0, 8)}`,
+        targetUrl: record.targetUrl,
+        sha256Hash: record.sha256Hash,
+        capturedAt: record.capturedAt,
+      });
+    } catch (err) {
+      console.error('Erro ao enfileirar e-mail de confirmação de gravação (REQ 10):', err);
     }
   }
 
