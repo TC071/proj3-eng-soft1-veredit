@@ -1,4 +1,4 @@
-import { IUserDirectory } from '../domain/IUserDirectory';
+import { IUserDirectory, UserProfileSummary } from '../domain/IUserDirectory';
 import { IUserRepository } from '../../identity/domain/IUserRepository';
 
 /**
@@ -13,5 +13,11 @@ export class IdentityUserDirectory implements IUserDirectory {
   public async findUserName(userId: string): Promise<string | null> {
     const user = await this.userRepository.findById(userId);
     return user ? user.name : null;
+  }
+
+  public async findUserProfile(userId: string): Promise<UserProfileSummary | null> {
+    const user = await this.userRepository.findById(userId);
+    if (!user) return null;
+    return { name: user.name, cpf: user.cpf, oab: user.oab };
   }
 }

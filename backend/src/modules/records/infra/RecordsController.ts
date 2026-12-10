@@ -8,6 +8,8 @@ import { GetRecordDetailsUseCase } from '../usecases/GetRecordDetailsUseCase';
 import { ListRecordsUseCase } from '../usecases/ListRecordsUseCase';
 import { GetEvidenceFileUseCase } from '../usecases/GetEvidenceFileUseCase';
 import { GetManifestFileUseCase } from '../usecases/GetManifestFileUseCase';
+import { GenerateRecordReportUseCase } from '../../reports/usecases/GenerateRecordReportUseCase';
+import { ReportIntegrityError, ReportUnavailableError } from '../../reports/domain/ReportData';
 import { ShareRecordUseCase } from '../usecases/ShareRecordUseCase';
 import { ListRecordSharesUseCase } from '../usecases/ListRecordSharesUseCase';
 import { RevokeRecordShareUseCase } from '../usecases/RevokeRecordShareUseCase';
@@ -47,7 +49,8 @@ export class RecordsController {
     private readonly updateRecordAnnotationsUseCase: UpdateRecordAnnotationsUseCase,
     private readonly shareRecordUseCase: ShareRecordUseCase,
     private readonly listRecordSharesUseCase: ListRecordSharesUseCase,
-    private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase
+    private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase,
+    private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -245,6 +248,30 @@ export class RecordsController {
         res.status(404).json({ error: err.message });
       } else {
         res.status(500).json({ error: 'Erro ao carregar o manifesto da evidência.' });
+      }
+    }
+  };
+
+  /** REQ 14 (C15): gera e baixa o relatório PDF do registro com os campos do Apêndice A e hashes. */
+  public getReport = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    if (!this.generateRecordReportUseCase) {
+      res.status(501).json({ error: 'Geração de relatório PDF indisponível.' });
+      return;
+    }
+    try {
+      const { recordId } = req.params;
+      const report = await this.generateRecordReportUseCase.execute(recordId, actorOf(req));
+      res.setHeader('Content-Type', report.mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${report.fileName}"`);
+      res.send(report.buffer);
+    } catch (err: any) {
+      if (err instanceof RecordNotFoundError) {
+        res.status(404).json({ error: err.message });
+      } else if (err instanceof ReportUnavailableError || err instanceof ReportIntegrityError) {
+        res.status(409).json({ error: err.message });
+      } else {
+        console.error('Erro ao gerar relatório PDF:', err);
+        res.status(500).json({ error: 'Erro ao gerar o relatório do registro.' });
       }
     }
   };

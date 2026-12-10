@@ -57,6 +57,10 @@ import { IdentityRecordingNotifier } from './modules/records/infra/IdentityRecor
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
+// Reports Module Dependencies (REQ 14)
+import { SimplePdfReportGenerator } from './modules/reports/infra/SimplePdfReportGenerator';
+import { GenerateRecordReportUseCase } from './modules/reports/usecases/GenerateRecordReportUseCase';
+
 // Credits Module Dependencies
 import { CAPTURE_COST } from './modules/credits/domain/LedgerEntry';
 import { PostgresWalletRepository } from './modules/credits/infra/PostgresWalletRepository';
@@ -191,6 +195,15 @@ export function createApp() {
     userDirectory
   );
 
+  const pdfReportGenerator = new SimplePdfReportGenerator();
+  const generateRecordReportUseCase = new GenerateRecordReportUseCase(
+    recordRepository,
+    storageProvider,
+    integrityHasher,
+    userDirectory,
+    pdfReportGenerator
+  );
+
   const organizationDirectory = new IdentityOrganizationDirectory(organizationRepository, userRepository);
   const recordsController = new RecordsController(
     createRecordUseCase,
@@ -202,7 +215,8 @@ export function createApp() {
     new UpdateRecordAnnotationsUseCase(recordRepository),
     new ShareRecordUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
     new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
-    new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository)
+    new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository),
+    generateRecordReportUseCase
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));

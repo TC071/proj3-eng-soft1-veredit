@@ -26,6 +26,7 @@ export function createRecordsRoutes(
   );
   router.get('/:recordId/file', authorize('records:read'), controller.getEvidenceFile);
   router.get('/:recordId/manifest', authorize('records:read'), controller.getManifestFile);
+  router.get('/:recordId/report', authorize('records:read'), controller.getReport);
 
   // E-08 (N2, ADR 11): compartilhamento explícito de evidências
   router.get('/:recordId/shares', authorize('records:share'), controller.listShares);
