@@ -1264,3 +1264,19 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:**
   - criados `ListRecordsUseCase`, `GetEvidenceFileUseCase` e `GetManifestFileUseCase`, removendo completamente `IRecordRepository` e `IStorageProvider` do `RecordsController` (princípios **S** e **D**);
   - criado `ICaptureStrategyRegistry` / `CaptureStrategyRegistry` mapeando `CaptureType → ICaptureStrategy`, permitindo registrar `VideoCaptureStrategy` futuramente sem modificar o `CaptureEvidenceUseCase` (princípio **O**).
+
+## D98 — REQ 09 em modo cliente: o vídeo é gravado no navegador do usuário e enviado ao servidor
+
+**Status:** implementada (Fase 1 do REQ 09 em modo cliente).
+
+- **Contexto:** a `VideoCaptureStrategy` (Puppeteer `page.screencast()`) depende de `ffmpeg` no runtime e grava em um navegador headless no servidor. Isso dificulta gravar interações do próprio usuário (sessão logada, cliques, navegação real) e aumenta o custo de infraestrutura. A equipe decidiu que o REQ 09 é gravar o que o usuário faz na tela dele.
+- **Decisão:**
+  - a gravação passa a rodar no navegador do usuário via `getDisplayMedia` + `MediaRecorder` (Fase 2, frontend); o backend recebe o WebM por `POST /api/records/:recordId/upload` (multipart, campo `file`, mais `declaredDurationMs` e `recordedAtUtc`), valida, hasheia (ADR 7), persiste e debita 1 crédito (reserva + confirmação atômicas, estorno em qualquer falha);
+  - novo `IngestUploadedVideoUseCase`, separado do `CaptureEvidenceUseCase` (princípio **O**), sem reusar `ICaptureStrategy` (princípio **I**: a assinatura recebe uma URL, e aqui o cliente entrega os bytes). Depende só de interfaces do domínio (**D**); a leitura do multipart (busboy) fica na infra;
+  - `VideoCaptureStrategy` continua no código como fallback oculto, desregistrada do `CaptureStrategyRegistry` público (`app.ts` registra só `SCREENSHOT`; `buildFallbackVideoStrategy` permite reativar); `ffmpeg` fica no Dockerfile;
+  - `POST /api/records/:recordId/capture` num registro `VIDEO` responde **400** (`UnsupportedCaptureTypeError`); para isso o `CaptureEvidenceUseCase` passou a consultar o registry antes de travar o registro e reservar crédito, sem mudar o comportamento dos tipos suportados;
+  - o manifesto segue como um único tipo `EvidenceManifest` com o campo `source` e os campos exclusivos de cada modo opcionais (em vez de um `IManifestBuilder` por modo): ele é só dado serializado, não há comportamento a variar;
+  - `CaptureInfo.source = 'CLIENT_UPLOAD'` marca o registro para que a tela de detalhes não exija código HTTP (que não existe nesse modo) para considerar a evidência íntegra.
+- **Consequências para a ADR 7:** o hash SHA-256 segue cobrindo a integridade do arquivo. A **neutralidade** da coleta (servidor como terceira testemunha, com IP, cabeçalhos e data carimbados por ele) **cai** no modo VIDEO. O `manifest.json` ganha a variante `source: 'CLIENT_UPLOAD'` sem `serverIp`, `httpStatus`, `httpHeaders` nem `finalUrl`, e com `declaredTargetUrl`, `capturedAtUtc` (data da gravação informada pelo cliente), `uploadedAtUtc` (carimbado pelo servidor), `uploadedFromIp`, `clientUserAgent` e `durationMs` (declarada). **A ADR 7 permanece inalterada**; a diferença de regime fica registrada aqui e deve ser apresentada na sessão supervisionada antes de qualquer alteração formal.
+- **Limites:** `video/webm` (parâmetros como `;codecs=vp9` são ignorados), 50 MiB (`52 428 800` bytes, recusado já na leitura do multipart) e 120 000 ms de duração declarada. As validações rodam antes de reservar crédito.
+- **Fora desta fase:** interface de gravação (Fase 2); ajuste do PDF/ZIP (o relatório mostra `IP do Servidor de Coleta` com o IP do upload para registros `CLIENT_UPLOAD`, ponto a rever); e-mail do REQ 10 reaproveitado como está.
