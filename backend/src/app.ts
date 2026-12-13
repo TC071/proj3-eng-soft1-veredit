@@ -39,9 +39,11 @@ import { ScreenshotCaptureStrategy } from './modules/records/infra/ScreenshotCap
 import { VideoCaptureStrategy } from './modules/records/infra/VideoCaptureStrategy';
 import { PostgresRecordRepository } from './modules/records/infra/PostgresRecordRepository';
 import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrlPolicy';
+import { ITargetUrlPolicy } from './modules/records/domain/ITargetUrlPolicy';
 import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
+import { IngestUploadedVideoUseCase } from './modules/records/usecases/IngestUploadedVideoUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
 import { ListRecordsUseCase } from './modules/records/usecases/ListRecordsUseCase';
 import { GetEvidenceFileUseCase } from './modules/records/usecases/GetEvidenceFileUseCase';
@@ -74,6 +76,14 @@ import { ListStatementUseCase } from './modules/credits/usecases/ListStatementUs
 import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseCase';
 import { CreditsController } from './modules/credits/infra/CreditsController';
 import { createCreditsRoutes } from './modules/credits/infra/creditsRoutes';
+
+/**
+ * Fallback oculto (D98): a gravação feita no servidor (Puppeteer + ffmpeg) segue no código, fora do
+ * registry público. Para reativar, registre `VIDEO: buildFallbackVideoStrategy(policy)` no registry.
+ */
+export function buildFallbackVideoStrategy(targetUrlPolicy: ITargetUrlPolicy): VideoCaptureStrategy {
+  return new VideoCaptureStrategy(targetUrlPolicy);
+}
 
 export function createApp() {
   const app = express();
@@ -169,10 +179,10 @@ export function createApp() {
   const storageProvider = new LocalStorageProvider(env.evidenceStoragePath);
   const targetUrlPolicy = new PublicNetworkUrlPolicy();
   const captureStrategy = new ScreenshotCaptureStrategy(targetUrlPolicy);
-  const videoCaptureStrategy = new VideoCaptureStrategy(targetUrlPolicy);
+  // D98: o registry público só captura o que o servidor sabe fazer sozinho (SCREENSHOT).
+  // VIDEO chega gravado pelo navegador do usuário (IngestUploadedVideoUseCase, POST /records/:id/upload).
   const captureStrategies = new CaptureStrategyRegistry({
     SCREENSHOT: captureStrategy,
-    VIDEO: videoCaptureStrategy,
   });
   const recordRepository = new PostgresRecordRepository(pool);
 
@@ -186,6 +196,14 @@ export function createApp() {
     integrityHasher,
     storageProvider,
     targetUrlPolicy,
+    creditWallet,
+    CAPTURE_COST,
+    recordingNotifier
+  );
+  const ingestUploadedVideoUseCase = new IngestUploadedVideoUseCase(
+    recordRepository,
+    integrityHasher,
+    storageProvider,
     creditWallet,
     CAPTURE_COST,
     recordingNotifier
@@ -225,7 +243,8 @@ export function createApp() {
     new ListRecordSharesUseCase(recordRepository, evidenceShareRepository, organizationDirectory),
     new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository),
     generateRecordReportUseCase,
-    generateRecordZipUseCase
+    generateRecordZipUseCase,
+    ingestUploadedVideoUseCase
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));

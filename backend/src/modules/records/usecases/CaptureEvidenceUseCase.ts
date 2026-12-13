@@ -8,7 +8,7 @@ import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { CaptureInfo, describeHttpFailure, writeCaptureInfo } from '../domain/CaptureInfo';
 import {
-  EvidenceManifest,
+  ServerCaptureManifest,
   evidenceDownloadName,
   serializeManifest,
   writeManifestInfo,
@@ -64,6 +64,9 @@ export class CaptureEvidenceUseCase {
     if (accessible.access !== 'OWNER') throw new NotRecordOwnerError('capturar');
     const found = accessible.record;
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
+    // D98: tipo que o servidor não captura sozinho (VIDEO) falha aqui, antes de travar o registro
+    // ou reservar crédito, com UnsupportedCaptureTypeError (400). O envio de vídeo vai por /upload.
+    const captureStrategy = this.captureStrategies.get(found.captureType);
 
     // D65: passa para CAPTURING (e registra started_at) num UPDATE atômico. Se outro pedido
     // pegou o registro antes, ou se ele foi concluído nesse meio-tempo, esta captura não roda.
@@ -101,8 +104,7 @@ export class CaptureEvidenceUseCase {
       // 0. C11 (ADR 3): confere de novo o destino (registros antigos, DNS que mudou desde a criação)
       await this.targetUrlPolicy.assertAllowed(record.targetUrl);
 
-      // 1. Executa a captura através da estratégia selecionada para o captureType (C-10, princípio O)
-      const captureStrategy = this.captureStrategies.get(record.captureType);
+      // 1. Executa a captura pela estratégia do captureType, obtida do registry antes de travar (C-10, princípio O)
       const captureResult = await captureStrategy.capture(record.targetUrl);
       const captureInfo: CaptureInfo = {
         httpStatus: captureResult.httpStatus,
@@ -167,10 +169,11 @@ export class CaptureEvidenceUseCase {
     return record;
   }
 
-  private buildManifest(record: EvidenceRecord, result: CaptureResult, sha256: string): EvidenceManifest {
+  private buildManifest(record: EvidenceRecord, result: CaptureResult, sha256: string): ServerCaptureManifest {
     return {
       manifestVersion: 1,
       generator: 'Veridit',
+      source: 'SERVER_CAPTURE',
       recordId: record.id,
       captureType: record.captureType,
       requestedUrl: record.targetUrl,

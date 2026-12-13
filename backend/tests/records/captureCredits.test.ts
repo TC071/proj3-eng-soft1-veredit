@@ -9,7 +9,7 @@ import {
 import { CaptureFailedError } from '../../src/modules/records/domain/CaptureFailedError';
 import { TargetUrlNotAllowedError } from '../../src/modules/records/domain/TargetUrlNotAllowedError';
 import { CaptureEvidenceUseCase } from '../../src/modules/records/usecases/CaptureEvidenceUseCase';
-import { CaptureStrategyRegistry } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
+import { CaptureStrategyRegistry, UnsupportedCaptureTypeError } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
 import { RecordsController } from '../../src/modules/records/infra/RecordsController';
 import { CreditsWalletAdapter } from '../../src/modules/records/infra/CreditsWalletAdapter';
 import { IWalletRepository } from '../../src/modules/credits/domain/IWalletRepository';
@@ -114,6 +114,24 @@ describe('captura integrada à carteira (E-07)', () => {
     expect(wallet.reserveForCapture).toHaveBeenCalledWith('org-1', 'reg-1', 1, 'ana');
     expect(wallet.confirmReservation).toHaveBeenCalledWith('org-1', 'res-1', 'ana');
     expect(wallet.refundReservation).not.toHaveBeenCalled();
+  });
+
+  it('D98: registro VIDEO no registry só com SCREENSHOT lança UnsupportedCaptureTypeError sem travar o registro nem reservar crédito', async () => {
+    const repo = new InMemoryCaptureRepo(makeRecord({ captureType: 'VIDEO' }));
+    const wallet = makeCreditWallet();
+    const useCase = new CaptureEvidenceUseCase(
+      repo,
+      new CaptureStrategyRegistry({ SCREENSHOT: okCaptureStrategy(200) }),
+      hasher,
+      storage,
+      allowAll,
+      wallet,
+      1
+    );
+
+    await expect(useCase.execute({ recordId: 'reg-1', ...actor })).rejects.toBeInstanceOf(UnsupportedCaptureTypeError);
+    expect(repo.record.status).toBe('PENDING');
+    expect(wallet.reserveForCapture).not.toHaveBeenCalled();
   });
 
   it('sem saldo: não abre navegador, marca FAILED para permitir nova tentativa e lança InsufficientCaptureCreditsError', async () => {

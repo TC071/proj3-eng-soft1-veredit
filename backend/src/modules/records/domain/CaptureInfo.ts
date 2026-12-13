@@ -13,6 +13,15 @@ export interface CaptureInfo {
   finalUrl?: string;
   /** Motivo da falha, para mostrar ao usuário. */
   failureReason?: string;
+  /** D98: vídeo gravado no navegador do usuário e enviado ao servidor (não há resposta HTTP a conferir). */
+  source?: 'CLIENT_UPLOAD';
+  /**
+   * D100 (só CLIENT_UPLOAD): IP de onde o servidor viu o upload chegar. Fica aqui, e não na coluna
+   * `server_ip`, que é o IP do servidor da página capturada e é exibida como tal na tela e no PDF.
+   */
+  uploadedFromIp?: string;
+  /** D100 (só CLIENT_UPLOAD): duração do vídeo declarada pelo cliente, em milissegundos. */
+  durationMs?: number;
 }
 
 const CAPTURE_INFO_KEY = 'capture';

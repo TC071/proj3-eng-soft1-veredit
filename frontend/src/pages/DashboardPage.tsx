@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiError, apiRequest, fetchEvidenceBlobUrl, fetchManifestBlobUrl, fetchReportBlobUrl, fetchZipBlobUrl, getStoredToken } from '../services/api';
 import { ROUTES } from '../routes';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../services/permissions';
 import { RecordSharingPanel } from '../components/RecordSharingPanel';
+import { VideoRecorderPanel } from '../components/VideoRecorderPanel';
+import { isRecordingSupported, UNSUPPORTED_BROWSER_MESSAGE } from '../hooks/screenRecorder';
+import { collectionPeriod, isAwaitingRecording } from '../services/recordDisplay';
 
 /** E-05 (D80, D83): OWNER se o usuário capturou; SHARED se o registro foi compartilhado com ele (só lê e baixa). */
 type RecordAccess = 'OWNER' | 'SHARED';
@@ -33,6 +36,12 @@ interface RecordItem {
       httpStatusText?: string;
       finalUrl?: string;
       failureReason?: string;
+      /** D98: vídeo gravado no navegador do usuário e enviado (sem resposta HTTP). */
+      source?: 'CLIENT_UPLOAD';
+      /** D100: IP de onde o envio chegou. */
+      uploadedFromIp?: string;
+      /** D100: duração declarada da gravação, em ms. */
+      durationMs?: number;
     };
     /** Manifesto da coleta (C-09): o hash dele é registrado */
     manifest?: { sha256: string };
@@ -127,6 +136,24 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const [editReference, setEditReference] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
+  // REQ 09 (D98, D103): registro VIDEO recém-criado, com o painel de gravação aberto na nova captura
+  const [videoRecord, setVideoRecord] = useState<{ id: string; title: string } | null>(null);
+  const [videoNotice, setVideoNotice] = useState('');
+  // D105: painel de gravação aberto nos detalhes de um registro VIDEO pendente ou que falhou
+  const [showDetailsRecorder, setShowDetailsRecorder] = useState(false);
+
+  // Organização travada enquanto o painel grava ou envia: o envio usa o token da organização do registro
+  const lockOrganizationRef = useRef(lockOrganization);
+  lockOrganizationRef.current = lockOrganization;
+  const unlockForVideoRef = useRef<(() => void) | null>(null);
+  const handleRecorderBusy = useCallback((busy: boolean) => {
+    if (busy && !unlockForVideoRef.current) {
+      unlockForVideoRef.current = lockOrganizationRef.current();
+    } else if (!busy && unlockForVideoRef.current) {
+      unlockForVideoRef.current();
+      unlockForVideoRef.current = null;
+    }
+  }, []);
 
   // Só a resposta do pedido mais recente vale: depois de uma troca de organização, a lista
   // (ou o erro) da organização anterior que chegar atrasada é descartada
@@ -164,6 +191,15 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     }
   }, [organizationId, view, navigate]);
 
+  // O painel da nova captura foi aberto para um registro da organização anterior: fecha
+  const videoRecordOrganization = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (videoRecord && organizationId !== videoRecordOrganization.current) {
+      setVideoRecord(null);
+      setVideoNotice('A organização ativa mudou. O registro de vídeo ficou pendente na organização anterior; grave-o pelos detalhes dele lá.');
+    }
+  }, [organizationId, videoRecord]);
+
   // /registros/:recordId: carrega os detalhes do registro indicado no endereço
   useEffect(() => {
     if (view === 'details' && recordId) {
@@ -182,8 +218,14 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const handleStartCapture = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetUrl || !title.trim()) return;
+    // Sem suporte à gravação local, nem cria o registro (ficaria PENDING sem uso)
+    if (captureType === 'VIDEO' && !isRecordingSupported()) {
+      setError(UNSUPPORTED_BROWSER_MESSAGE);
+      return;
+    }
 
     setError('');
+    setVideoNotice('');
     setInsufficientCredits(false);
     setLoading(true);
     setActiveStep(1); // Pedido recebido
@@ -209,6 +251,18 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
             'mas a página não foi capturada. Volte para aquela organização e tente de novo.'
         );
       }
+      if (captureType === 'VIDEO') {
+        // REQ 09 em modo cliente (D98, D103): o vídeo é gravado no navegador e enviado por
+        // /upload a partir do painel. Nunca chama /capture para VIDEO (responderia 400)
+        videoRecordOrganization.current = organizationId;
+        setVideoRecord({ id: recordId, title });
+        setTargetUrl('');
+        setTitle('');
+        setReference('');
+        await fetchRecords();
+        return;
+      }
+
       setActiveStep(2); // Página acessada pelo servidor
 
       setTimeout(() => {
@@ -244,6 +298,32 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     }
   };
 
+  // REQ 09: vídeo enviado e registro concluído na nova captura
+  const handleVideoCompleted = () => {
+    const id = videoRecord?.id;
+    setVideoRecord(null);
+    refreshBalance();
+    fetchRecords();
+    if (id) navigate(ROUTES.recordDetails(id));
+  };
+
+  // D105: desistiu antes de enviar; o registro continua PENDING e pode ser gravado pelos detalhes
+  const handleVideoCancelled = () => {
+    setVideoRecord(null);
+    setVideoNotice(
+      'O registro de vídeo ficou pendente no livro de registros, sem cobrança. Para gravar depois, abra os detalhes dele.'
+    );
+    fetchRecords();
+  };
+
+  // D105: vídeo gravado e enviado a partir dos detalhes de um registro pendente
+  const handleDetailsVideoCompleted = () => {
+    setShowDetailsRecorder(false);
+    refreshBalance();
+    fetchRecords();
+    if (selectedRecord) loadDetails(selectedRecord.record.id);
+  };
+
   // C-09: baixa o manifesto da coleta (JSON), com o token no cabeçalho
   const handleDownloadManifest = async () => {
     if (!selectedRecord) return;
@@ -266,6 +346,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
   const loadDetails = async (id: string) => {
     setSelectedRecord(null);
+    setShowDetailsRecorder(false);
     setDetailsError('');
     try {
       const data: RecordDetails = await apiRequest(`/records/${id}`);
@@ -388,6 +469,17 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
   const statusColor = guaranteed ? '#15803d' : isFailed ? '#991b1b' : '#b45309';
   const sealColor = guaranteed ? '#991b1b' : '#9ca3af';
   const isShared = selectedRecord?.access === 'SHARED';
+  // D105: registro VIDEO que não chegou a ser enviado (desistência, falha, sem crédito) pode ser gravado de novo
+  const canRecordVideo =
+    canCapture &&
+    !isShared &&
+    selectedRecord?.record.captureType === 'VIDEO' &&
+    (selectedRecord.record.status === 'PENDING' || selectedRecord.record.status === 'FAILED');
+  // D98/D100: vídeo gravado no navegador do usuário; início/fim/duração vêm da gravação declarada
+  const detailsPeriod = selectedRecord ? collectionPeriod(selectedRecord.record) : undefined;
+  const isClientUpload = detailsPeriod?.clientUpload === true;
+  const recordedStart = detailsPeriod?.start;
+  const recordedEnd = detailsPeriod?.end;
 
   return (
     <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
@@ -453,7 +545,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   cursor: evidenceUrl ? 'pointer' : 'not-allowed'
                 }}
               >
-                ↓ Baixar evidência (PNG)
+                ↓ Baixar evidência ({selectedRecord.record.captureType === 'VIDEO' ? 'WebM' : 'PNG'})
               </button>
               {manifestInfo && (
                 <button
@@ -511,6 +603,23 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                     ↓ Baixar .ZIP
                   </button>
                 </>
+              )}
+              {canRecordVideo && !showDetailsRecorder && (
+                <button
+                  onClick={() => setShowDetailsRecorder(true)}
+                  style={{
+                    padding: '0.6rem 1.2rem',
+                    backgroundColor: '#111827',
+                    border: '1px solid #111827',
+                    color: '#ffffff',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase'
+                  }}
+                >
+                  ● Gravar vídeo
+                </button>
               )}
               {canCapture && !isShared && (
                 <button
@@ -647,6 +756,18 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </div>
               )}
 
+              {canRecordVideo && showDetailsRecorder && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <VideoRecorderPanel
+                    recordId={selectedRecord.record.id}
+                    onCompleted={handleDetailsVideoCompleted}
+                    onCancel={() => setShowDetailsRecorder(false)}
+                    onOpenWallet={() => navigate(ROUTES.wallet)}
+                    onBusyChange={handleRecorderBusy}
+                  />
+                </div>
+              )}
+
               {/* Moldura de Navegador para a Imagem */}
               <div style={{ border: '1px solid #111827', marginBottom: '0.5rem' }}>
                 <div style={{
@@ -693,7 +814,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
               <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '2.5rem' }}>
                 {selectedRecord.record.captureType === 'VIDEO'
-                  ? 'Gravação de navegação · Formato WebM · Custódia Digital Imutável'
+                  ? isClientUpload
+                    ? 'Gravação da tela do usuário, feita no navegador · Formato WebM · Custódia Digital Imutável'
+                    : 'Gravação de navegação · Formato WebM · Custódia Digital Imutável'
                   : 'Página inteira · Formato PNG · Custódia Digital Imutável'}
               </div>
 
@@ -713,7 +836,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   </thead>
                   <tbody>
                     <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                      <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>captura.png</td>
+                      <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>{selectedRecord.record.captureType === 'VIDEO' ? 'gravacao.webm' : 'captura.png'}</td>
                       <td style={{ padding: '0.75rem 0', color: selectedRecord.isIntegrityValid ? '#15803d' : '#991b1b', fontWeight: 600 }}>
                         {selectedRecord.isIntegrityValid ? '✓ Íntegro' : selectedRecord.record.sha256Hash ? '✗ Inválido' : '— Sem arquivo'}
                       </td>
@@ -796,14 +919,33 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Início (UTC):</span>
-                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.startedAt)}</strong>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>{isClientUpload ? 'Início da gravação (UTC, declarado):' : 'Início (UTC):'}</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(recordedStart)}</strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Fim (UTC):</span>
-                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.finishedAt)}</strong>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>{isClientUpload ? 'Fim da gravação (UTC, declarado):' : 'Fim (UTC):'}</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(recordedEnd)}</strong>
                 </div>
+
+                {isClientUpload && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Duração da gravação (declarada):</span>
+                      <strong style={{ color: '#111827', textAlign: 'right' }}>
+                        {typeof captureInfo?.durationMs === 'number' ? `${(captureInfo.durationMs / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : '—'}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Recebimento do envio (UTC):</span>
+                      <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.finishedAt)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Modo de coleta:</span>
+                      <strong style={{ color: '#b45309', textAlign: 'right' }}>Navegador do usuário (não neutro, D98)</strong>
+                    </div>
+                  </>
+                )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280', flexShrink: 0 }}>Usuário responsável:</span>
@@ -851,8 +993,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280' }}>Código HTTP:</span>
-                  <strong style={{ fontFamily: 'monospace', color: captureInfo?.httpStatus && captureInfo.httpStatus >= 200 && captureInfo.httpStatus <= 299 ? '#111827' : '#991b1b' }}>
-                    {captureInfo?.httpStatus
+                  <strong style={{ fontFamily: 'monospace', color: isClientUpload || (captureInfo?.httpStatus && captureInfo.httpStatus >= 200 && captureInfo.httpStatus <= 299) ? '#111827' : '#991b1b' }}>
+                    {isClientUpload
+                      ? 'Não se aplica'
+                      : captureInfo?.httpStatus
                       ? `${captureInfo.httpStatus}${captureInfo.httpStatusText ? ` ${captureInfo.httpStatusText}` : ''}`
                       : 'Não registrado'}
                   </strong>
@@ -868,9 +1012,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280' }}>IP do servidor:</span>
+                  <span style={{ color: '#6b7280' }}>{isClientUpload ? 'IP do envio (cliente):' : 'IP do servidor:'}</span>
                   <strong style={{ fontFamily: 'monospace', color: '#111827' }}>
-                    {selectedRecord.record.serverIp || '—'}
+                    {(isClientUpload ? captureInfo?.uploadedFromIp : selectedRecord.record.serverIp) || '—'}
                   </strong>
                 </div>
 
@@ -1074,10 +1218,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                         {rec.targetUrl}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', color: '#4b5563', whiteSpace: 'nowrap' }}>
-                        {formatUtc(rec.startedAt)}
+                        {formatUtc(collectionPeriod(rec).start)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', color: '#4b5563', whiteSpace: 'nowrap' }}>
-                        {formatUtc(rec.finishedAt)}
+                        {formatUtc(collectionPeriod(rec).end)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                         <span style={{
@@ -1088,7 +1232,13 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                           fontWeight: 600,
                           color: rec.status === 'COMPLETED' ? '#15803d' : rec.status === 'FAILED' ? '#991b1b' : '#b45309'
                         }}>
-                          {rec.status === 'COMPLETED' ? '● Concluído' : rec.status === 'FAILED' ? '● Falhou' : '● Em andamento'}
+                          {rec.status === 'COMPLETED'
+                            ? '● Concluído'
+                            : rec.status === 'FAILED'
+                              ? '● Falhou'
+                              : isAwaitingRecording(rec)
+                                ? '● Aguardando gravação'
+                                : '● Em andamento'}
                         </span>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: 600, color: '#000000', whiteSpace: 'nowrap' }}>
@@ -1172,7 +1322,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 alignItems: 'center',
                 gap: '0.5rem 1rem',
               }}>
-                <span>Saldo atual: 0 créditos. Cada captura de tela custa 1 crédito.</span>
+                <span>Saldo atual: 0 créditos. Cada captura de tela ou vídeo enviado custa 1 crédito.</span>
                 <button
                   type="button"
                   onClick={() => navigate(ROUTES.wallet)}
@@ -1215,6 +1365,34 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               </div>
             )}
 
+            {videoNotice && !videoRecord && (
+              <div role="status" style={{
+                backgroundColor: '#f3f4f6',
+                color: '#111827',
+                padding: '0.75rem 1rem',
+                borderLeft: '3px solid #111827',
+                marginBottom: '1.5rem',
+                fontSize: '0.85rem'
+              }}>
+                {videoNotice}
+              </div>
+            )}
+
+            {videoRecord ? (
+              <div>
+                <p style={{ fontSize: '0.85rem', color: '#4b5563', marginBottom: '1rem', overflowWrap: 'anywhere' }}>
+                  Registro <strong style={{ color: '#111827' }}>{videoRecord.title}</strong> criado. Agora grave a tela e envie o vídeo
+                  para concluir.
+                </p>
+                <VideoRecorderPanel
+                  recordId={videoRecord.id}
+                  onCompleted={handleVideoCompleted}
+                  onCancel={handleVideoCancelled}
+                  onOpenWallet={() => navigate(ROUTES.wallet)}
+                  onBusyChange={handleRecorderBusy}
+                />
+              </div>
+            ) : (
             <form onSubmit={handleStartCapture} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
               {/* URL */}
               <div>
@@ -1311,7 +1489,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                       <span>{captureType === 'VIDEO' ? '●' : '○'}</span>
                     </div>
                     <p style={{ fontSize: '0.75rem', color: captureType === 'VIDEO' ? '#9ca3af' : '#6b7280' }}>
-                      Gravação em WebM da navegação com rolagem da página.
+                      Grava a sua tela no navegador (até 2 min, WebM) e envia ao concluir.
                     </p>
                   </div>
                 </div>
@@ -1357,9 +1535,12 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   opacity: loading ? 0.7 : 1
                 }}
               >
-                {loading ? 'EXECUTANDO CAPTURA...' : 'REGISTRAR AGORA →'}
+                {captureType === 'VIDEO'
+                  ? loading ? 'CRIANDO REGISTRO...' : 'CRIAR REGISTRO E GRAVAR →'
+                  : loading ? 'EXECUTANDO CAPTURA...' : 'REGISTRAR AGORA →'}
               </button>
             </form>
+            )}
           </div>
 
           {/* Coluna da Direita: Cadeia de Custódia (Figma Tela 5) */}
@@ -1380,6 +1561,26 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
               Cadeia de custódia
             </h2>
 
+            {captureType === 'VIDEO' ? (
+            /* D98 (modo cliente): o servidor não abre a página; recebe o vídeo gravado no navegador */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
+              {[
+                { label: 'Registro criado no serviço de registros', done: !!videoRecord },
+                { label: 'Gravação da aba ou janela no seu navegador (até 2 min, sem áudio)', done: false },
+                { label: 'Envio do vídeo WebM ao Veridit (1 crédito, cobrado só no envio)', done: false },
+                { label: 'Cálculo do Hash SHA-256 e manifesto no recebimento do envio', done: false },
+              ].map((step) => (
+                <div key={step.label} style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                  <span style={{ color: step.done ? '#15803d' : '#9ca3af' }}>■</span>
+                  <span style={{ fontSize: '0.85rem', color: '#111827', fontWeight: step.done ? 600 : 400 }}>{step.label}</span>
+                </div>
+              ))}
+              <p style={{ fontSize: '0.75rem', color: '#92400e', backgroundColor: '#fef3c7', padding: '0.6rem 0.75rem', borderLeft: '3px solid #b45309' }}>
+                Coleta não neutra (D98): a data, a duração e o endereço são declarados por você. O servidor não abre a
+                página; ele garante a integridade do arquivo recebido (SHA-256) e registra o IP e o momento do envio.
+              </p>
+            </div>
+            ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                 <span style={{ color: activeStep >= 1 ? '#15803d' : '#9ca3af' }}>■</span>
@@ -1415,6 +1616,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </span>
               </div>
             </div>
+            )}
 
             <div style={{ marginTop: '3.5rem', borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
               <span

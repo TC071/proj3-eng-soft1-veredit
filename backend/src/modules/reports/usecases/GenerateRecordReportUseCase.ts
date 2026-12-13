@@ -5,7 +5,8 @@ import { IIntegrityHasher } from '../../records/domain/IIntegrityHasher';
 import { IUserDirectory } from '../../records/domain/IUserDirectory';
 import { RecordActor } from '../../records/domain/RecordActor';
 import { RecordNotFoundError } from '../../records/domain/RecordNotFoundError';
-import { readCaptureInfo } from '../../records/domain/CaptureInfo';
+import { CaptureInfo, readCaptureInfo } from '../../records/domain/CaptureInfo';
+import { EvidenceRecord } from '../../records/domain/EvidenceRecord';
 import { evidenceDownloadName, readManifestInfo } from '../../records/domain/EvidenceManifest';
 import { IPdfReportGenerator } from '../domain/IPdfReportGenerator';
 import {
@@ -66,10 +67,7 @@ export class GenerateRecordReportUseCase {
     const fallbackName = profile?.name ?? (await this.userDirectory.findUserName(record.userId)) ?? 'Usuário removido';
 
     const captureInfo = readCaptureInfo(record);
-    const startedAt = record.startedAt;
-    const finishedAt = record.finishedAt ?? record.capturedAt;
-    const durationSeconds =
-      startedAt && finishedAt ? Math.max(0, (finishedAt.getTime() - startedAt.getTime()) / 1000) : undefined;
+    const collection = this.collectionPeriod(record, captureInfo);
 
     const mimeType = record.captureType === 'VIDEO' ? 'video/webm' : 'image/png';
     const reportId = uuidv4();
@@ -87,13 +85,17 @@ export class GenerateRecordReportUseCase {
         oab: profile?.oab,
       },
       captureType: record.captureType,
+      collectionMode: collection.mode,
       requestedUrl: record.targetUrl,
       finalUrl: captureInfo?.finalUrl,
       httpStatus: captureInfo?.httpStatus,
-      serverIp: record.serverIp,
-      startedAtUtc: startedAt?.toISOString(),
-      finishedAtUtc: finishedAt?.toISOString(),
-      durationSeconds,
+      // D100: no CLIENT_UPLOAD não há servidor de coleta; o IP é o do envio
+      serverIp: collection.mode === 'CLIENT_UPLOAD' ? undefined : record.serverIp,
+      uploadedFromIp: collection.mode === 'CLIENT_UPLOAD' ? captureInfo?.uploadedFromIp : undefined,
+      uploadedAtUtc: collection.uploadedAt?.toISOString(),
+      startedAtUtc: collection.startedAt?.toISOString(),
+      finishedAtUtc: collection.finishedAt?.toISOString(),
+      durationSeconds: collection.durationSeconds,
       imageCount: record.captureType === 'SCREENSHOT' ? 1 : 0,
       videoCount: record.captureType === 'VIDEO' ? 1 : 0,
       evidenceFileName: evidenceDownloadName(record.id, mimeType),
@@ -108,6 +110,46 @@ export class GenerateRecordReportUseCase {
       fileName: `relatorio_${record.id}.pdf`,
       mimeType: 'application/pdf',
       buffer,
+    };
+  }
+
+  /**
+   * Período da coleta exibido no relatório.
+   * - SERVER_CAPTURE: `startedAt`/`finishedAt` marcam a captura feita pelo servidor.
+   * - CLIENT_UPLOAD (D98): esses campos marcam só o processamento do envio (milissegundos). O período
+   *   é o da gravação: início = data declarada (`capturedAt`), fim = início + duração declarada
+   *   (`CaptureInfo.durationMs`, D100). O fim do processamento vira o "recebimento do envio".
+   */
+  private collectionPeriod(
+    record: EvidenceRecord,
+    captureInfo: CaptureInfo | undefined
+  ): {
+    mode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+    startedAt?: Date;
+    finishedAt?: Date;
+    durationSeconds?: number;
+    uploadedAt?: Date;
+  } {
+    if (captureInfo?.source === 'CLIENT_UPLOAD') {
+      const startedAt = record.capturedAt;
+      const durationMs = captureInfo.durationMs;
+      const hasDuration = typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0;
+      return {
+        mode: 'CLIENT_UPLOAD',
+        startedAt,
+        finishedAt: startedAt && hasDuration ? new Date(startedAt.getTime() + durationMs) : undefined,
+        durationSeconds: hasDuration ? durationMs / 1000 : undefined,
+        uploadedAt: record.finishedAt,
+      };
+    }
+    const startedAt = record.startedAt;
+    const finishedAt = record.finishedAt ?? record.capturedAt;
+    return {
+      mode: 'SERVER_CAPTURE',
+      startedAt,
+      finishedAt,
+      durationSeconds:
+        startedAt && finishedAt ? Math.max(0, (finishedAt.getTime() - startedAt.getTime()) / 1000) : undefined,
     };
   }
 }

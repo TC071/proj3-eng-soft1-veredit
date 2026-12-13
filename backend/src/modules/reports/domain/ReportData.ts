@@ -14,10 +14,21 @@ export interface RecordReportData {
     oab?: string;
   };
   captureType: 'SCREENSHOT' | 'VIDEO';
+  /**
+   * D98: `SERVER_CAPTURE` (o servidor abriu a página) ou `CLIENT_UPLOAD` (vídeo gravado no navegador
+   * do usuário e enviado). No CLIENT_UPLOAD, início/fim/duração são os da gravação, declarados pelo
+   * cliente, e o IP é o de onde o envio chegou (`uploadedFromIp`), não um IP de servidor de coleta.
+   */
+  collectionMode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+  /** No CLIENT_UPLOAD: endereço declarado pelo usuário (não verificado). */
   requestedUrl: string;
   finalUrl?: string;
   httpStatus?: number;
   serverIp?: string;
+  /** CLIENT_UPLOAD (D100): IP de onde o servidor viu o envio chegar. */
+  uploadedFromIp?: string;
+  /** CLIENT_UPLOAD: instante em que o servidor concluiu o recebimento do envio. */
+  uploadedAtUtc?: string;
   startedAtUtc?: string;
   finishedAtUtc?: string;
   durationSeconds?: number;
