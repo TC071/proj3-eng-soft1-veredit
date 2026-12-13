@@ -10,7 +10,7 @@
 
 ## 1. Resumo Quantitativo
 
-- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **13 de 15 implementados (86,7%)** — superando amplamente o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`.
+- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **13 de 15 implementados (86,7%)** — superando amplamente o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`. O **REQ 09** está nessa conta, mas migrou para o modo cliente (D98): o backend do envio está pronto e a interface de gravação no navegador ainda não existe (ver a linha do REQ 09).
 - **Requisitos novos (`Docs/novos_requisitos.md`):** **N1 e N2 implementados integralmente**; **N3 implementado no piloto com isolamento lógico obrigatório** (banco dedicado adiado conforme `Docs/ADRs Atualizadas.md`); **N4 adiado**.
 
 ---
@@ -27,7 +27,7 @@
 | **REQ 06** | Efetuar pagamento (Mercado Pago / PIX) | ⏳ Roteiro (R4) | `C08` | Fora do escopo do piloto |
 | **REQ 07** | Confirmar pagamento por e-mail | ✅ Implementado | `C05`, `C09` | Template `paymentConfirmed` (ADR 8) + `IdentityPaymentConfirmationNotifier` disparado na entrada de créditos (`GrantCreditsUseCase`) |
 | **REQ 08** | Iniciar registro de conteúdo (tela ou vídeo) | ✅ Implementado | `C01`, `C10` | `POST /api/records` · `/capturar` (suporta `SCREENSHOT` e `VIDEO`, título e referência interna do Apêndice A) |
-| **REQ 09** | Concluir gravação de conteúdo (vídeo) | ✅ Implementado | `C11`, `C12` | `VideoCaptureStrategy` (Puppeteer WebM + SSRF) registrada em `CaptureStrategyRegistry` + hash SHA-256 por partes (`calculateChunkedHash`) |
+| **REQ 09** | Concluir gravação de conteúdo (vídeo) | 🟡 Backend pronto; interface de gravação pendente | `C11`, `C12` | Modo cliente (D98): o vídeo será gravado no navegador do usuário (`getDisplayMedia` + `MediaRecorder`) e enviado por `POST /api/records/:recordId/upload` (multipart WebM, até 50 MB e 2 min), onde o `IngestUploadedVideoUseCase` valida o arquivo e a data (D99), calcula o SHA-256 por partes, gera o manifesto `CLIENT_UPLOAD` e cobra 1 crédito. **A interface de gravação ainda não existe**: a opção "Vídeo" está escondida na tela de nova captura até ela entrar (D101). O modo servidor (`VideoCaptureStrategy`, Puppeteer, com `ffmpeg` no Dockerfile) continua no código como fallback oculto, fora do `CaptureStrategyRegistry` e da interface |
 | **REQ 10** | Confirmar gravação por e-mail | ✅ Implementado | `C05`, `C10` | Template `recordingConfirmed` (ADR 8, sem anexos) + `IdentityRecordingNotifier` disparado ao concluir gravação `VIDEO` |
 | **REQ 11** | Concluir captura de tela (e aviso por e-mail) | ✅ Implementado (captura) | `C11`, `C12`, `C13`, `C09` | `POST /api/records/:recordId/capture` (SSRF, HTTP 2xx, SHA-256, `manifest.json`, reserva/confirmação/estorno de créditos). E-mail de captura de tela no roteiro R2 |
 | **REQ 12** | Listar registros realizados | ✅ Implementado | `C01`, `C14` | `GET /api/records?scope=all\|mine\|shared` · `/registros` (título, início, fim, status e aba "Compartilhadas comigo") |

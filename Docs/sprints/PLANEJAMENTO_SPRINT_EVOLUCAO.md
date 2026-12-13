@@ -21,7 +21,7 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ⬜ | C08 |
 | 07 | Confirmar pagamento por e-mail | Alta | ✅ Template `paymentConfirmed` + disparo assíncrono na entrada de créditos (`feat/req07-email-confirmacao-pagamento`) | C05, C09 |
 | 08 | Iniciar registro de conteúdo (tela ou vídeo) | Alta | ✅ Tela e vídeo suportados, com título e referência interna do Apêndice A (C-15 + REQ 09) | C10 |
-| 09 | Concluir gravação de conteúdo (vídeo) | Alta | ✅ `VideoCaptureStrategy` (WebM) + hash SHA-256 por partes (`feat/req09-gravacao-video`) | C11, C12 |
+| 09 | Concluir gravação de conteúdo (vídeo) | Alta | ✅ `VideoCaptureStrategy` (WebM) + hash SHA-256 por partes (`feat/req09-gravacao-video`). **Pós-sprint:** em 13/12/2026, o REQ 09 migrou para modo cliente (D98): backend do envio pronto, interface de gravação pendente e opção "Vídeo" escondida até ela entrar (D101). Cronograma original não mudou | C11, C12 |
 | 10 | Confirmar gravação por e-mail | Alta | ✅ Template `recordingConfirmed` + disparo assíncrono ao concluir vídeo (`feat/req10-email-confirmacao-gravacao`) | C05, C10 |
 | 11 | Concluir captura de tela | Alta | ✅ | C11, C12 |
 | 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ⬜ (roteiro R2) | C05 |
