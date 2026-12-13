@@ -13,7 +13,8 @@ import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord'
 import { readManifestInfo } from '../../src/modules/records/domain/EvidenceManifest';
 import { readCaptureInfo } from '../../src/modules/records/domain/CaptureInfo';
 import { RecordNotFoundError } from '../../src/modules/records/domain/RecordNotFoundError';
-import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
+import { ICreditWallet, InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
+import { RecordBusyError } from '../../src/modules/records/domain/RecordBusyError';
 
 /**
  * D98 (REQ 09, modo cliente): upload de vídeo no PostgreSQL de verdade, com carteira por organização.
@@ -161,6 +162,54 @@ describe.skipIf(!database)('upload de vídeo com carteira isolada no PostgreSQL 
     expect(rows[0].server_ip).toBeNull();
     expect(stored.serverIp).toBeUndefined();
     expect(readCaptureInfo(stored)).toMatchObject({ source: 'CLIENT_UPLOAD', uploadedFromIp: '203.0.113.7', durationMs: 45_000 });
+  });
+
+  it('dois envios simultâneos do mesmo registro: o UPDATE da trava deixa um só passar; o outro recebe RecordBusyError sem reservar', async () => {
+    await wallets.grant(orgA, 3, userA, 'Saldo A');
+    const rec = newRecord('r4', userA, orgA);
+    await records.save(rec);
+
+    // carteira real, com a reserva um pouco mais lenta: o perdedor consulta o registro ainda CAPTURING
+    const adapter = new CreditsWalletAdapter(wallets);
+    const reserveCalls: string[] = [];
+    const slowWallet: ICreditWallet = {
+      reserveForCapture: async (...args) => {
+        reserveCalls.push(args[1]);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return adapter.reserveForCapture(...args);
+      },
+      confirmReservation: (...args) => adapter.confirmReservation(...args),
+      refundReservation: (...args) => adapter.refundReservation(...args),
+    };
+    const racing = new IngestUploadedVideoUseCase(records, hasher, new LocalStorageProvider(storageDir), slowWallet, 1);
+    const send = () =>
+      racing.execute({
+        recordId: rec.id,
+        userId: userA,
+        organizationId: orgA,
+        buffer: VIDEO,
+        mimeType: 'video/webm',
+        sizeBytes: VIDEO.length,
+        declaredDurationMs: 45_000,
+        recordedAtUtc: new Date(Date.now() - 60_000),
+        clientUserAgent: 'Mozilla/5.0 (integração)',
+        clientIp: '203.0.113.7',
+      });
+
+    const results = await Promise.allSettled([send(), send()]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(RecordBusyError);
+    expect(reserveCalls).toHaveLength(1);
+
+    // um só débito: GRANT, RESERVE e CONFIRM, sem reserva duplicada nem estorno
+    expect(await wallets.getBalance(orgA)).toBe(2);
+    const { entries } = await wallets.listEntries(orgA, { limit: 10 });
+    expect(entries.map((e) => e.type)).toEqual(['CONFIRM', 'RESERVE', 'GRANT']);
+    expect((await records.findById(rec.id))?.status).toBe('COMPLETED');
   });
 
   it('sem saldo: registro fica FAILED, nada é cobrado e dá para tentar de novo depois de receber créditos', async () => {

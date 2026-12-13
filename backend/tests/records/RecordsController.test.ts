@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
+import http from 'node:http';
 import { UnsupportedCaptureTypeError } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
 import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
 import {
@@ -288,6 +289,64 @@ describe('receiveVideoUpload (middleware multipart)', () => {
       expect((await res.json()).error).toContain('recordedAtUtc');
       expect(seen).toHaveLength(0);
     });
+  });
+
+  it('413 com arquivo bem maior que o limite (200 MiB): corta durante a leitura, sem receber o corpo inteiro', async () => {
+    const TOTAL = 200 * 1024 * 1024;
+    const finished: { status: number; bytesRead: number }[] = [];
+    const app = express();
+    app.post('/up', (req, res, next) => {
+      res.on('finish', () => finished.push({ status: res.statusCode, bytesRead: req.socket.bytesRead }));
+      next();
+    }, receiveVideoUpload, (_req, res) => { res.json({ ok: true }); });
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const boundary = '----veridit-413';
+      const head = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="g.webm"\r\nContent-Type: video/webm\r\n\r\n`
+      );
+      const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+      const chunk = Buffer.alloc(1024 * 1024);
+
+      // envia em partes de 1 MiB, respeitando o backpressure, e para quando o servidor responde ou fecha
+      const clientStatus = await new Promise<number | undefined>((resolve) => {
+        let done = false;
+        let sent = 0;
+        const stop = (status?: number) => { if (!done) { done = true; resolve(status); } };
+        const req = http.request({
+          port,
+          path: '/up',
+          method: 'POST',
+          headers: {
+            'content-type': `multipart/form-data; boundary=${boundary}`,
+            'content-length': head.length + TOTAL + tail.length,
+          },
+        }, (res) => { res.resume(); stop(res.statusCode); req.destroy(); });
+        // o servidor fecha a conexão depois do 413 (Connection: close); EPIPE/ECONNRESET aqui é esperado
+        req.on('error', () => stop());
+        req.on('close', () => stop());
+        const pump = () => {
+          while (!done && sent < TOTAL) {
+            sent += chunk.length;
+            if (!req.write(chunk)) { req.once('drain', pump); return; }
+          }
+          if (!done) req.end(tail);
+        };
+        req.write(head);
+        pump();
+      });
+
+      // a resposta é conferida no servidor (a do cliente pode se perder no fechamento, achado 10)
+      expect(finished).toHaveLength(1);
+      expect(finished[0].status).toBe(413);
+      if (clientStatus !== undefined) expect(clientStatus).toBe(413);
+      // o servidor parou de ler muito antes dos 200 MiB: o corte foi durante o streaming
+      expect(finished[0].bytesRead).toBeLessThan(TOTAL / 2);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('400 quando não é multipart', async () => {

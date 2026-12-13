@@ -8,7 +8,7 @@ import {
 import { CaptureFailedError } from '../../src/modules/records/domain/CaptureFailedError';
 import { RecordNotFoundError } from '../../src/modules/records/domain/RecordNotFoundError';
 import { NotRecordOwnerError } from '../../src/modules/records/domain/NotRecordOwnerError';
-import { RecordAlreadyCompletedError } from '../../src/modules/records/domain/RecordBusyError';
+import { RecordAlreadyCompletedError, RecordBusyError } from '../../src/modules/records/domain/RecordBusyError';
 import {
   EmptyVideoError,
   RecordedAtOutOfRangeError,
@@ -42,8 +42,12 @@ class InMemoryRepo implements IRecordRepository {
   constructor(public record: EvidenceRecord) {}
   async save(r: EvidenceRecord) { this.record = r; }
   async update(r: EvidenceRecord) { this.record = r; }
-  async claimForCapture(id: string, startedAt: Date): Promise<EvidenceRecord | null> {
-    if (this.record.id !== id || this.record.status === 'COMPLETED') return null;
+  /** Mesma regra do UPDATE do PostgresRecordRepository (D65): PENDING/FAILED, ou CAPTURING abandonado. */
+  async claimForCapture(id: string, startedAt: Date, abandonedBefore: Date): Promise<EvidenceRecord | null> {
+    if (this.record.id !== id) return null;
+    const { status } = this.record;
+    const abandoned = status === 'CAPTURING' && !!this.record.startedAt && this.record.startedAt < abandonedBefore;
+    if (status !== 'PENDING' && status !== 'FAILED' && !abandoned) return null;
     this.record.status = 'CAPTURING';
     this.record.startedAt = startedAt;
     this.record.finishedAt = undefined;
@@ -297,6 +301,37 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(wallet.confirmReservation).not.toHaveBeenCalled();
     expect(logged).toHaveBeenCalledWith('Erro ao marcar o envio de vídeo como FAILED:', expect.any(Error));
     logged.mockRestore();
+  });
+
+  it('dois envios simultâneos do mesmo registro: um conclui, o outro recebe RecordBusyError sem reservar crédito', async () => {
+    // a reserva demora: o segundo envio chega à trava enquanto o primeiro ainda está CAPTURING
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const wallet = makeWallet({ reserveForCapture: vi.fn(async () => { await gate; return 'res-1'; }) });
+    const { useCase, repo, storage } = setup({ wallet });
+
+    const first = useCase.execute(dto());
+    const second = useCase.execute(dto());
+    const secondResult = await second.catch((e) => e);
+    release();
+    const firstResult = await first;
+
+    expect(secondResult).toBeInstanceOf(RecordBusyError);
+    expect(firstResult.status).toBe('COMPLETED');
+    expect(wallet.reserveForCapture).toHaveBeenCalledTimes(1);
+    expect(wallet.confirmReservation).toHaveBeenCalledTimes(1);
+    expect(wallet.refundReservation).not.toHaveBeenCalled();
+    // só um vídeo e um manifesto gravados
+    expect(storage.save).toHaveBeenCalledTimes(2);
+    expect(repo.record.status).toBe('COMPLETED');
+  });
+
+  it('envio sobre um CAPTURING abandonado (> 10 min) retoma o registro', async () => {
+    const stale = makeRecord({ status: 'CAPTURING', startedAt: new Date(Date.now() - 11 * MINUTE) });
+    const { useCase, wallet } = setup({ record: stale });
+    const result = await useCase.execute(dto());
+    expect(result.status).toBe('COMPLETED');
+    expect(wallet.reserveForCapture).toHaveBeenCalledTimes(1);
   });
 
   it('registro de outra organização: RecordNotFoundError (404)', async () => {
