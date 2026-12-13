@@ -1267,7 +1267,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D98 — REQ 09 em modo cliente: o vídeo é gravado no navegador do usuário e enviado ao servidor
 
-**Status:** backend implementado (Fase 1 do REQ 09 em modo cliente), com o ajuste do PDF; interface de gravação pendente (Fase 2), com a opção "Vídeo" escondida até lá (D101). Ajustada na revisão do PR #40 (D99 a D102).
+**Status:** implementada. Backend (Fase 1, com o ajuste do PDF) e interface de gravação no navegador (Fase 2, D103 a D105); a opção "Vídeo" voltou à tela de nova captura (D101, desfeita). Ajustada na revisão do PR #40 (D99 a D102).
 
 - **Contexto:** a `VideoCaptureStrategy` (Puppeteer `page.screencast()`) depende de `ffmpeg` no runtime e grava em um navegador headless no servidor. Isso dificulta gravar interações do próprio usuário (sessão logada, cliques, navegação real) e aumenta o custo de infraestrutura. A equipe decidiu que o REQ 09 é gravar o que o usuário faz na tela dele.
 - **Decisão:**
@@ -1290,10 +1290,10 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   > A ADR 7 continua garantindo integridade bit a bit via SHA-256 em qualquer modo. A **neutralidade** da coleta (servidor como terceira testemunha, com IP, cabeçalhos e carimbo de tempo próprios) só se aplica à captura de tela feita pelo servidor. No vídeo gravado no navegador do usuário, o manifesto se distingue pelo campo `source: 'CLIENT_UPLOAD'` e troca os campos do servidor por campos declarados pelo usuário (`declaredTargetUrl`, `capturedAtUtc` com a data da gravação, `durationMs`, `clientUserAgent`), somados aos poucos que o backend ainda carimba no recebimento (`uploadedAtUtc`, `uploadedFromIp`). A equipe propõe que a ADR 7 passe a ser escrita em dois regimes.
 - **Limites:** `video/webm` (parâmetros como `;codecs=vp9` são ignorados), 50 MiB (`52 428 800` bytes, recusado já na leitura do multipart) e 120 000 ms de duração declarada. As validações rodam antes de reservar crédito.
 - **PDF do relatório (REQ 14) no `CLIENT_UPLOAD` (feito depois da revisão do PR #40):** o relatório ramifica pelo `captureInfo.source`. Para o vídeo enviado pelo cliente, ele mostra "Modo de Coleta: cliente (nao neutro), gravado no navegador do usuario", "URL Declarada (nao verificada)", "IP do Envio (cliente)" com `captureInfo.uploadedFromIp` (D100), início da gravação = data declarada (`capturedAt`), fim = início + `captureInfo.durationMs`, a duração declarada, e o "Recebimento do Envio (UTC, servidor)" com o `finishedAt` do registro. Não mostra mais "IP do Servidor de Coleta" nem a "duração" de milissegundos do processamento. Sem `durationMs` (envio anterior à D100), fim e duração saem "Nao informado(a)", e um IP que tenha ficado em `server_ip` não é exibido. A captura de tela sai como antes. Foi tratado como ajuste de rótulo dentro desta decisão, e não como decisão própria: os rótulos seguem os campos do manifesto e o selo "não neutro" só repete o que esta decisão já estabelece.
-- **Fora desta fase:** interface de gravação (Fase 2; até ela entrar, a opção "Vídeo" fica escondida no frontend, D101); e-mail do REQ 10 reaproveitado como está.
+- **Interface de gravação (Fase 2):** feita; ver D103 (gravação e envio no frontend), D104 (testes do frontend) e D105 (registros de vídeo que ficam pendentes). O e-mail do REQ 10 é reaproveitado como está.
 - **Pendências registradas na revisão do PR #40** (ficam para os próximos PRs):
-  - ~~PDF do relatório para `CLIENT_UPLOAD`~~: feito (item "PDF do relatório" acima). Continua pendente o mesmo ajuste na **tela de detalhes** do frontend, que mostra "IP do servidor" ("—" nesses registros) e o início/fim do processamento; fica para o PR da interface de gravação;
-  - **registros `PENDING` órfãos de vídeo:** a spec da Fase 3 previa avaliar uma limpeza de registros "CREATED" abandonados (o usuário cria o registro, recusa o `getDisplayMedia` e fecha a aba). Esse estado não existe no código (o registro nasce `PENDING`), e o cenário só aparece com a interface da Fase 2; hoje a opção "Vídeo" está escondida (D101) e a tela não cria registros de vídeo. Avaliar no PR da interface (rotina periódica ou filtro na listagem) e, se for preciso, registrar em decisão própria;
+  - ~~PDF do relatório para `CLIENT_UPLOAD`~~: feito (item "PDF do relatório" acima). ~~Mesmo ajuste na tela de detalhes~~: feito na Fase 2. Nos registros `CLIENT_UPLOAD`, a tela mostra "IP do envio (cliente)" com `captureInfo.uploadedFromIp`, início e fim da gravação declarada (`capturedAt` e `capturedAt + durationMs`), a duração declarada, o recebimento do envio (`finishedAt`), "Modo de coleta: navegador do usuário (não neutro)" e "Código HTTP: não se aplica". A **listagem** (livro de registros) ainda mostra nas colunas de início e fim o processamento do envio; fica pendente;
+  - ~~registros `PENDING` órfãos de vídeo~~: decidido na D105 (sem rotina de limpeza; gravar de novo pelos detalhes);
   - **colaborador comum de cobrança e trava (achado 7):** trava otimista, reserva, `fail`, `safeRefund`, `safeConfirm`, `safeNotifyRecording` e `ABANDONED_CAPTURE_MS` estão duplicados entre `IngestUploadedVideoUseCase` e `CaptureEvidenceUseCase`. Extrair um colaborador de domínio ("travar → reservar → concluir/estornar") e corrigir junto o `CaptureEvidenceUseCase`, que ainda marca `FAILED` antes de estornar (a ordem corrigida aqui só vale para o envio de vídeo);
   - **arquivo inteiro em memória antes de conferir o registro (achado 9):** o middleware guarda até 50 MiB (pico de ~2 × 50 MiB no `Buffer.concat`) antes de saber se o registro existe, é do usuário, é `VIDEO` e tem saldo. Saídas: conferir o registro antes de ler o corpo, ou gravar a parte em arquivo temporário com o hash calculado durante a leitura;
   - **`Connection: close` durante o envio (achado 10):** num erro com corpo pequeno (400 de `filesLimit`, campo truncado), fechar a conexão com o cliente ainda enviando pode virar `EPIPE`/`ECONNRESET` no cliente em vez do 400. Drenar o resto com `req.resume()` nesses casos e fechar só no 413. O teste do 413 com 200 MiB confere o status no servidor por causa disso;
@@ -1329,7 +1329,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D101 — Opção "Vídeo" escondida na tela de nova captura até a interface de gravação
 
-**Status:** implementada (revisão do PR #40, achado 5). Temporária: desfazer no PR da Fase 2 do REQ 09 (D98).
+**Status:** **desfeita** no mesmo PR, com a interface de gravação (Fase 2, D103). Era temporária (revisão do PR #40, achado 5).
 
 - **Contexto:** com a D98, `POST /api/records/:recordId/capture` num registro `VIDEO` responde 400, porque o servidor não grava mais vídeo sozinho. A tela de nova captura (`DashboardPage`) ainda oferecia "Vídeo de navegação", criava o registro com `POST /records` e chamava `/capture`: cada tentativa deixaria um registro `VIDEO` `PENDING` órfão e um erro para o usuário, até o PR da interface de gravação entrar.
 - **Decisão:**
@@ -1337,6 +1337,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - nenhum código do vídeo foi apagado: o estado `captureType`, a exibição de registros `VIDEO` já existentes (player, rótulos, downloads) e o cartão em si continuam no arquivo;
   - para reativar, basta trocar a constante para `true` no mesmo PR que trouxer a gravação no navegador (`getDisplayMedia` + `MediaRecorder` + envio para `/upload`).
 - **Alternativa descartada:** combinar que os dois PRs entrem juntos. Deixaria o `master` com o fluxo quebrado se a Fase 2 atrasasse.
+- **Desfeita:** a Fase 2 acabou entrando na mesma branch do PR. A constante `VIDEO_CAPTURE_ENABLED` foi removida (em vez de virar `true`), e o cartão "Vídeo de navegação" volta a aparecer sempre. Agora o fluxo VIDEO cria o registro e abre o painel de gravação, sem nunca chamar `/capture` (D103).
 
 ## D102 — Manifesto `CLIENT_UPLOAD` só com `declaredTargetUrl`, e construtores com `source` obrigatório
 
@@ -1349,3 +1350,53 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - nenhum código lê `requestedUrl` do JSON do manifesto: o PDF usa `record.targetUrl`, e o ZIP inclui os bytes do manifesto como foram gravados. Os manifestos já gravados não mudam (os bytes nunca são serializados de novo).
 - **Outros ajustes menores do mesmo achado:** `organizationRole` saiu do DTO do envio de vídeo e do controller (não era usado; o controller ainda forçava `req.user!.organizationRole!`). No multipart, um campo de texto com nome ou valor cortado pelo limite de 1 KiB (`info.nameTruncated` / `info.valueTruncated`) agora dá **400**, em vez de seguir com o valor cortado sem aviso. O `fieldsLimit` ficou como pendência na D98.
 - **Consequência:** a alteração de tipo no `CaptureEvidenceUseCase` é só a anotação do retorno de `buildManifest`; o manifesto da captura de tela sai idêntico.
+
+## D103 — Gravação da tela no navegador e envio para `/upload` (frontend do REQ 09)
+
+**Status:** implementada (Fase 2 do REQ 09 em modo cliente). Completa a D98.
+
+- **Decisão (SOLID, uma responsabilidade por arquivo):**
+  - **gravação:** `frontend/src/hooks/screenRecorder.ts` (classe `ScreenRecorder`, sem React) e `useScreenRecorder.ts` (liga a classe ao componente com `useSyncExternalStore` e chama `dispose` ao desmontar). A interface é pequena (`state`, `durationMs`, `blob`, `mimeType`, `recordedAt`, `stream`, `error`, `start`, `stop`, `discard`) e não depende do codec. A lógica fica numa classe para ser testada com dublês sem renderizar React (D104);
+  - **envio:** `frontend/src/services/recordUpload.ts` (`uploadVideoEvidence`) recebe só `{ recordId, blob, declaredDurationMs, recordedAtUtc }`, monta o `FormData` (`declaredDurationMs`, `recordedAtUtc` e, por último, `file` com o nome `evidence.webm`) e usa o novo `apiMultipart` de `services/api.ts`, que põe o token e não define `Content-Type` (o navegador gera o boundary). Ele também avisa o AuthContext das recusas de sessão, como o `apiRequest`;
+  - **exibição:** `frontend/src/components/VideoRecorderPanel.tsx` só exibe e consome o hook e o service. Os estados são: pronto, escolhendo a aba, gravando (prévia ao vivo, cronômetro `mm:ss / 02:00` e barra de progresso), pronto para enviar (player, tamanho, duração, **Enviar e concluir** / **Regravar** / **Descartar**) e erro;
+  - **fluxo na nova captura:** VIDEO cria o registro (`POST /records`) e abre o painel no lugar do formulário. **Nunca** chama `/capture` para VIDEO. Concluído o envio, atualiza o saldo (`refreshBalance`) e o livro e abre os detalhes. A organização fica travada enquanto o painel grava ou envia; se ela mudar com o painel parado, o painel fecha e avisa que o registro ficou na organização anterior.
+- **Regras da gravação:**
+  - `getDisplayMedia({ video: true, audio: false })`, porque a prova é visual;
+  - codec em ordem: `video/webm;codecs=vp9`, `video/webm;codecs=vp8`, `video/webm`. O blob sai sempre como `video/webm`;
+  - `recordedAtUtc` é o instante em que o `MediaRecorder` começou, enviado com `toISOString()` (ISO 8601 com `Z`, como a D99 exige);
+  - a gravação para sozinha em 2 min. A duração declarada é limitada a 120 000 ms, porque o cronômetro pode passar alguns milissegundos do limite e o backend recusaria.
+- **Casos de borda:**
+  - navegador sem `getDisplayMedia`, sem `MediaRecorder` ou sem WebM: o painel mostra o bloqueio sem os botões de gravação, e a nova captura nem cria o registro de vídeo. Quando o `getDisplayMedia` existe mas recusa com `NotSupportedError` (caso visto no navegador embutido do Pane), aparece a mesma mensagem;
+  - cancelar o diálogo de escolha (`NotAllowedError`/`AbortError`) volta ao estado inicial, sem mensagem de erro e sem cobrança;
+  - encerrar o compartilhamento pela barra do navegador (`track.onended`) equivale a "Parar";
+  - gravação com 0 bytes ou duração 0: não vira blob para envio; aparece uma mensagem e o botão "Gravar de novo";
+  - blob acima de 50 MB: aviso antes do envio e botão de envio desativado (o service também recusa sem chamar a API);
+  - falha de rede, 422 e 5xx: mensagem com "a gravação continua aqui"; o blob segue na memória e o botão vira "Tentar enviar de novo";
+  - 402: mensagem com atalho para `/carteira` (padrão da D96) e possibilidade de tentar de novo depois de receber crédito. 413/415: mensagens próprias (a do 415 cita o tipo que o navegador gerou). 400 mostra a mensagem do backend, que já é específica (arquivo vazio, data fora da janela, duração). 409 e 401/403/404 também têm mensagens próprias;
+  - sair da tela ou fechar o painel durante a gravação para as tracks (`dispose`) e descarta a gravação. Eventos atrasados do `MediaRecorder` de uma gravação descartada são ignorados (contador de geração). Se o diálogo de escolha estiver aberto quando o painel fecha, a tela escolhida é liberada assim que o diálogo responde. A URL `blob:` da prévia é revogada quando a gravação muda ou o painel sai.
+- **Também nesta fase:** nos detalhes, os rótulos de download e de arquivo passaram a dizer WebM/`gravacao.webm` para vídeo (antes diziam PNG para qualquer tipo).
+
+## D104 — Vitest no frontend, só para a lógica de gravação e de envio
+
+**Status:** implementada (Fase 2 do REQ 09).
+
+- **Contexto:** o frontend não tinha runner de testes. A gravação e o envio têm muitos casos de borda (cancelamento, limite de tempo, gravação vazia, códigos HTTP) que não dá para cobrir só com o build.
+- **Decisão:**
+  - `vitest` (a mesma versão 3.2 do backend) entra como **devDependency** do frontend, com o script `npm test` (`vitest run`). Os testes ficam em `frontend/tests/`, fora do `include` do `tsconfig`, então o `npm run build` não os compila;
+  - **sem jsdom nem Testing Library:** a lógica da gravação fica na classe `ScreenRecorder`, que recebe as dependências do navegador (`getDisplayMedia`, `MediaRecorder`, relógio) por injeção. Os testes rodam no ambiente Node com dublês de `MediaRecorder`, `MediaStream` e `getDisplayMedia`, mais relógio falso do Vitest. O service é testado com dublês de `fetch`, `localStorage` e `window`; `FormData`, `Blob` e `Response` já existem no Node 20;
+  - o componente `VideoRecorderPanel` e o hook fino `useScreenRecorder` não têm teste automatizado (precisariam de DOM): ficam no build e no smoke manual.
+- **Cobertura:**
+  - gravador: iniciar, parar e gerar o blob; troca de codec; parada no limite de 2 min; parada pela barra do navegador; cancelamento do diálogo; `NotSupportedError`; outros erros; gravação vazia e com duração zero; descartar durante a gravação; fechar com o diálogo aberto; regravar;
+  - service: multipart, token e ausência de `Content-Type`; vídeo acima de 50 MB; rede; 5xx, 422, 402, 413, 415, 400 (três mensagens do backend), 409, 401 (aviso de sessão) e 404.
+- **Consequência:** o `npm ci` do frontend (inclusive no Dockerfile) instala o vitest como dependência de desenvolvimento; o bundle de produção não muda.
+
+## D105 — Registro de vídeo que fica pendente: gravar de novo pelos detalhes, sem rotina de limpeza
+
+**Status:** implementada (Fase 2 do REQ 09).
+
+- **Contexto:** no fluxo VIDEO, o registro nasce `PENDING` antes da gravação. Se o usuário desiste (clica em "Gravar depois", cancela o diálogo e fecha a aba, ou sai da tela), o registro fica `PENDING`. O mesmo vale para quem fica sem crédito (o registro vai para `FAILED`). No código atual, esses registros aparecem no livro como "Em andamento" (`PENDING`) ou "Falhou", não consomem crédito e não bloqueiam nada. O backend já aceita o envio para um registro `PENDING` ou `FAILED`: a trava (`claimForCapture`) aceita os dois.
+- **Decisão:**
+  - **sem rotina de limpeza** (nem cron no backend nem filtro na listagem). O registro pendente é inofensivo e pode ser concluído depois. Apagar registros automaticamente também mexeria no livro de registros, que é o histórico do usuário;
+  - nos detalhes de um registro `VIDEO` `PENDING` ou `FAILED`, quem o criou (`OWNER`, com `records:capture`) vê o botão **Gravar vídeo**, que abre o mesmo `VideoRecorderPanel`. Concluído o envio, os detalhes são recarregados e o saldo atualizado;
+  - ao clicar em "Gravar depois" na nova captura, a tela avisa que o registro ficou pendente no livro, sem cobrança, e que dá para gravar pelos detalhes.
+- **Fora do escopo:** um registro que ficou `CAPTURING` por queda no meio do envio só é liberado depois de 10 min (D65), e o botão não aparece para ele; nesse caso o usuário espera e tenta de novo (a reserva aberta é reaproveitada, D94). Um rótulo próprio na listagem ("Aguardando gravação" em vez de "Em andamento") fica como melhoria.

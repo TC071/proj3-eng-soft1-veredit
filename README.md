@@ -42,14 +42,13 @@ Conforme estabelecido nas instruções do **Trabalho III** (`Docs/Instruções_T
 | **REQ 03** | **Logar no sistema** | Autenticação com bcrypt e JWT assinado contendo `jti`, versão de sessão (`sv`) e organização ativa (`org`). | `C03`, `C17` |
 | **REQ 04** | **Sair do sistema** | Revogação imediata do token na API via lista de bloqueio (`identidade.revoked_tokens`). | `C03`, `C17` |
 | **REQ 08** | **Iniciar registro de conteúdo** | Submissão de URL (com proteção SSRF), título (Apêndice A) e referência interna na organização ativa. | `C10`, `C01` |
+| **REQ 09** | **Concluir gravação de conteúdo (vídeo)** | Gravação executada no navegador do próprio usuário (`getDisplayMedia` + `MediaRecorder`, WebM, até 2 min / 50 MB), com cobrança e SHA-256 no recebimento do envio (`POST /api/records/:recordId/upload`). O modo servidor (`VideoCaptureStrategy`) permanece como fallback oculto (D98). | `C01`, `C11`, `C12` |
 | **REQ 11** | **Concluir captura de tela** | Captura automatizada em navegador headless isolado, validação HTTP 2xx, hash SHA-256, `manifest.json` e cobrança na carteira (reserva → confirmação ou estorno). | `C09`, `C11`, `C12`, `C13` |
 | **REQ 12** | **Listar registros realizados** | Livro de registros da organização ativa com filtros (`Todos`, `Meus registros`, `Compartilhadas comigo`) e campos do Apêndice A. | `C14`, `C01` |
 | **REQ 13** | **Visualizar detalhes do registro** | Exibição da prova, verificação em tempo real dos hashes SHA-256 (PNG e manifesto), download protegido e edição de anotações fora do hash. | `C14`, `C12`, `C01` |
 | **N1** | **Organizações e papéis fixos** | Criação de organizações de equipe, gestão de membros e matriz de permissões (`ADMIN`, `RECORDER`, `VIEWER`) aplicada no backend e espelhada no frontend. | `C02`, `C03`, `C17` |
 | **N2** | **Créditos e evidências compartilhados** | Carteira de créditos por organização com extrato imutável e compartilhamento explícito de evidências (membro ou organização inteira) sem copiar arquivos nem alterar o hash. | `C09`, `C10`, `C12`, `C14` |
 | **N3** | **Isolamento lógico por organização** | Todas as consultas de registros e carteiras isoladas por `organization_id` no banco (banco dedicado para instituições públicas adiado conforme `Docs/ADRs Atualizadas.md`). | `C19`, `C10`, `C14` |
-
-> **REQ 09 (gravação de vídeo), em andamento:** a gravação passa a ser executada no navegador do próprio usuário (`getDisplayMedia` + `MediaRecorder`, WebM, até 2 min / 50 MB), com cobrança e SHA-256 no recebimento do envio (`POST /api/records/:recordId/upload`). O backend desse envio está pronto; a interface de gravação ainda não existe, e a opção "Vídeo" fica escondida na tela de nova captura até ela entrar (D101). O modo servidor (`VideoCaptureStrategy`) permanece como fallback oculto (D98).
 
 ---
 
