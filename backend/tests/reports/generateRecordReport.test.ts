@@ -8,6 +8,14 @@ import { IRecordRepository } from '../../src/modules/records/domain/IRecordRepos
 import { IStorageProvider } from '../../src/modules/records/domain/IStorageProvider';
 import { IUserDirectory } from '../../src/modules/records/domain/IUserDirectory';
 
+/** Texto das linhas do PDF (operadores `(...) Tj`), sem o escape de parênteses e barras. */
+function pdfLines(buffer: Buffer): string {
+  const text = buffer.toString('latin1');
+  return [...text.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)]
+    .map((m) => m[1].replace(/\\([\\()])/g, '$1'))
+    .join('\n');
+}
+
 describe('REQ 14 — Geração de relatório PDF do registro (C15, Apêndice A)', () => {
   it('gera PDF 1.4 válido com campos do Apêndice A e hashes verificados', async () => {
     const hasher = new Sha256IntegrityHasher();
@@ -77,6 +85,92 @@ describe('REQ 14 — Geração de relatório PDF do registro (C15, Apêndice A)'
     expect(pdfText).toContain('123.456.789-01');
     expect(pdfText).toContain(evidenceHash);
     expect(pdfText).toContain(manifestHash);
+    // SCREENSHOT continua com os rótulos do servidor de coleta
+    const lines = pdfLines(report.buffer);
+    expect(lines).toContain('IP do Servidor de Coleta: 200.128.0.10');
+    expect(lines).toContain('Inicio da Coleta (UTC): 2026-12-10T15:00:00.000Z');
+    expect(lines).toContain('Duracao: 4.50 segundos');
+    expect(lines).not.toContain('Modo de Coleta');
+  });
+
+  it('D98: vídeo enviado pelo cliente sai com IP do envio e início/fim/duração da gravação declarada', async () => {
+    const hasher = new Sha256IntegrityHasher();
+    const evidenceBytes = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01]);
+    const record = new EvidenceRecord({
+      id: 'rec-video-1',
+      organizationId: 'org-1',
+      userId: 'user-1',
+      targetUrl: 'https://ufba.br/noticia',
+      title: 'Gravação',
+      status: 'COMPLETED',
+      captureType: 'VIDEO',
+      filePath: 'evidence_rec-video-1.webm',
+      sha256Hash: hasher.calculateHash(evidenceBytes),
+      // D100: server_ip nulo; o processamento do envio levou milissegundos
+      startedAt: new Date('2026-12-10T15:05:00.000Z'),
+      finishedAt: new Date('2026-12-10T15:05:00.040Z'),
+      capturedAt: new Date('2026-12-10T15:02:30.000Z'),
+      metadata: { capture: { source: 'CLIENT_UPLOAD', uploadedFromIp: '203.0.113.7', durationMs: 120_000 } },
+    });
+    const repo = { findAccessible: vi.fn(async () => ({ record, access: 'OWNER' as const })) } as unknown as IRecordRepository;
+    const storage: IStorageProvider = {
+      save: vi.fn(),
+      read: vi.fn(async () => evidenceBytes),
+      exists: vi.fn(async () => true),
+    };
+    const useCase = new GenerateRecordReportUseCase(
+      repo,
+      storage,
+      hasher,
+      { findUserName: vi.fn(async () => 'Ana') },
+      new SimplePdfReportGenerator()
+    );
+
+    const pdfText = pdfLines((await useCase.execute('rec-video-1', { userId: 'user-1', organizationId: 'org-1' })).buffer);
+
+    expect(pdfText).toContain('Modo de Coleta: cliente (nao neutro), gravado no navegador do usuario');
+    expect(pdfText).toContain('URL Declarada (nao verificada): https://ufba.br/noticia');
+    expect(pdfText).toContain('IP do Envio (cliente): 203.0.113.7');
+    expect(pdfText).toContain('Inicio da Gravacao (UTC, declarado): 2026-12-10T15:02:30.000Z');
+    expect(pdfText).toContain('Fim da Gravacao (UTC, declarado): 2026-12-10T15:04:30.000Z');
+    expect(pdfText).toContain('Duracao da Gravacao (declarada): 120.00 segundos');
+    expect(pdfText).toContain('Recebimento do Envio (UTC, servidor): 2026-12-10T15:05:00.040Z');
+    // nada do regime do servidor: nem o rótulo, nem a "duração" do processamento
+    expect(pdfText).not.toContain('IP do Servidor de Coleta');
+    expect(pdfText).not.toContain('0.04 segundos');
+    // a página única ainda comporta a seção de integridade inteira
+    expect(pdfText).toContain(record.sha256Hash!);
+    expect(pdfText).toContain('Integridade verificada automaticamente');
+  });
+
+  it('D98: envio do cliente sem duração guardada mostra fim e duração como não informados', async () => {
+    const hasher = new Sha256IntegrityHasher();
+    const evidenceBytes = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+    const record = new EvidenceRecord({
+      id: 'rec-video-2',
+      organizationId: 'org-1',
+      userId: 'user-1',
+      targetUrl: 'https://ufba.br',
+      title: 'Gravação antiga',
+      status: 'COMPLETED',
+      captureType: 'VIDEO',
+      filePath: 'v.webm',
+      sha256Hash: hasher.calculateHash(evidenceBytes),
+      serverIp: '203.0.113.9',
+      capturedAt: new Date('2026-12-10T15:02:30.000Z'),
+      metadata: { capture: { source: 'CLIENT_UPLOAD' } },
+    });
+    const repo = { findAccessible: vi.fn(async () => ({ record, access: 'OWNER' as const })) } as unknown as IRecordRepository;
+    const storage: IStorageProvider = { save: vi.fn(), read: vi.fn(async () => evidenceBytes), exists: vi.fn(async () => true) };
+    const useCase = new GenerateRecordReportUseCase(repo, storage, hasher, { findUserName: vi.fn(async () => 'Ana') }, new SimplePdfReportGenerator());
+
+    const pdfText = pdfLines((await useCase.execute('rec-video-2', { userId: 'user-1', organizationId: 'org-1' })).buffer);
+
+    expect(pdfText).toContain('IP do Envio (cliente): Nao informado');
+    expect(pdfText).toContain('Fim da Gravacao (UTC, declarado): Nao informado');
+    expect(pdfText).toContain('Duracao da Gravacao (declarada): Nao informada');
+    // um IP em server_ip de um envio antigo não é exibido como servidor de coleta
+    expect(pdfText).not.toContain('203.0.113.9');
   });
 
   it('recusa gerar relatório se o arquivo de evidência foi adulterado (C12, ADR 7)', async () => {

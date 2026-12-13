@@ -93,20 +93,31 @@ export class SimplePdfReportGenerator implements IPdfReportGenerator {
     // Coleta e Navegação (Apêndice A)
     addLine('3. DADOS DA COLETA E NAVEGACAO', 12, true);
     addField('Tipo de Captura', data.captureType === 'VIDEO' ? 'Video de navegacao (WebM)' : 'Captura de tela (PNG)');
-    addField('URL Solicitada', data.requestedUrl);
-    if (data.finalUrl) {
-      addField('URL Final Navegada', data.finalUrl);
+    const duration =
+      data.durationSeconds !== undefined ? `${data.durationSeconds.toFixed(2)} segundos` : 'Nao informada';
+    if (data.collectionMode === 'CLIENT_UPLOAD') {
+      // D98: gravado no navegador do usuário; o servidor não testemunhou a coleta. Data, duração e
+      // URL são declaradas pelo usuário; IP e instante do recebimento são carimbados pelo servidor.
+      addField('Modo de Coleta', 'cliente (nao neutro), gravado no navegador do usuario');
+      addField('URL Declarada (nao verificada)', data.requestedUrl);
+      addField('IP do Envio (cliente)', data.uploadedFromIp || 'Nao informado');
+      addField('Inicio da Gravacao (UTC, declarado)', data.startedAtUtc || 'Nao informado');
+      addField('Fim da Gravacao (UTC, declarado)', data.finishedAtUtc || 'Nao informado');
+      addField('Duracao da Gravacao (declarada)', duration);
+      addField('Recebimento do Envio (UTC, servidor)', data.uploadedAtUtc || 'Nao informado');
+    } else {
+      addField('URL Solicitada', data.requestedUrl);
+      if (data.finalUrl) {
+        addField('URL Final Navegada', data.finalUrl);
+      }
+      if (data.httpStatus !== undefined) {
+        addField('Codigo HTTP', String(data.httpStatus));
+      }
+      addField('IP do Servidor de Coleta', data.serverIp || 'Nao informado');
+      addField('Inicio da Coleta (UTC)', data.startedAtUtc || 'Nao informado');
+      addField('Fim da Coleta (UTC)', data.finishedAtUtc || 'Nao informado');
+      addField('Duracao', duration);
     }
-    if (data.httpStatus !== undefined) {
-      addField('Codigo HTTP', String(data.httpStatus));
-    }
-    addField('IP do Servidor de Coleta', data.serverIp || 'Nao informado');
-    addField('Inicio da Coleta (UTC)', data.startedAtUtc || 'Nao informado');
-    addField('Fim da Coleta (UTC)', data.finishedAtUtc || 'Nao informado');
-    addField(
-      'Duracao',
-      data.durationSeconds !== undefined ? `${data.durationSeconds.toFixed(2)} segundos` : 'Nao informada'
-    );
     addField('Arquivos Capturados', `${data.imageCount} imagem(ns), ${data.videoCount} video(s)`);
     y -= 6;
 
