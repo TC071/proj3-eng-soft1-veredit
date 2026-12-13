@@ -139,7 +139,10 @@ export class ScreenRecorder {
       if (generation !== this.generation) return;
       // Cancelar o diálogo volta ao início, sem mensagem de erro
       if (isUserCancel(err)) this.update({ state: 'idle' });
-      else this.update({ state: 'error', error: START_FAILED_MESSAGE });
+      // A API existe, mas o navegador não deixa capturar a tela (ex.: navegador embutido)
+      else if ((err as { name?: string } | null)?.name === 'NotSupportedError') {
+        this.update({ state: 'error', error: UNSUPPORTED_BROWSER_MESSAGE });
+      } else this.update({ state: 'error', error: START_FAILED_MESSAGE });
       return;
     }
     if (generation !== this.generation) {

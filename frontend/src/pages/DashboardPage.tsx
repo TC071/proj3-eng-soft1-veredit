@@ -547,7 +547,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   cursor: evidenceUrl ? 'pointer' : 'not-allowed'
                 }}
               >
-                ↓ Baixar evidência (PNG)
+                ↓ Baixar evidência ({selectedRecord.record.captureType === 'VIDEO' ? 'WebM' : 'PNG'})
               </button>
               {manifestInfo && (
                 <button
@@ -838,7 +838,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                   </thead>
                   <tbody>
                     <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                      <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>captura.png</td>
+                      <td style={{ padding: '0.75rem 0', fontWeight: 600 }}>{selectedRecord.record.captureType === 'VIDEO' ? 'gravacao.webm' : 'captura.png'}</td>
                       <td style={{ padding: '0.75rem 0', color: selectedRecord.isIntegrityValid ? '#15803d' : '#991b1b', fontWeight: 600 }}>
                         {selectedRecord.isIntegrityValid ? '✓ Íntegro' : selectedRecord.record.sha256Hash ? '✗ Inválido' : '— Sem arquivo'}
                       </td>
