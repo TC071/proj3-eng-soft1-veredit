@@ -474,6 +474,14 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
     !isShared &&
     selectedRecord?.record.captureType === 'VIDEO' &&
     (selectedRecord.record.status === 'PENDING' || selectedRecord.record.status === 'FAILED');
+  // D98/D100: vídeo gravado no navegador do usuário; início/fim/duração vêm da gravação declarada
+  const isClientUpload = captureInfo?.source === 'CLIENT_UPLOAD';
+  const recordedStart = isClientUpload ? selectedRecord?.record.capturedAt : selectedRecord?.record.startedAt;
+  const recordedEnd = isClientUpload
+    ? selectedRecord?.record.capturedAt && typeof captureInfo?.durationMs === 'number'
+      ? new Date(new Date(selectedRecord.record.capturedAt).getTime() + captureInfo.durationMs).toISOString()
+      : undefined
+    : selectedRecord?.record.finishedAt;
 
   return (
     <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
@@ -808,7 +816,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
               <div style={{ fontSize: '0.75rem', color: '#6b7280', marginBottom: '2.5rem' }}>
                 {selectedRecord.record.captureType === 'VIDEO'
-                  ? 'Gravação de navegação · Formato WebM · Custódia Digital Imutável'
+                  ? isClientUpload
+                    ? 'Gravação da tela do usuário, feita no navegador · Formato WebM · Custódia Digital Imutável'
+                    : 'Gravação de navegação · Formato WebM · Custódia Digital Imutável'
                   : 'Página inteira · Formato PNG · Custódia Digital Imutável'}
               </div>
 
@@ -911,14 +921,33 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Início (UTC):</span>
-                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.startedAt)}</strong>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>{isClientUpload ? 'Início da gravação (UTC, declarado):' : 'Início (UTC):'}</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(recordedStart)}</strong>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280', flexShrink: 0 }}>Fim (UTC):</span>
-                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.finishedAt)}</strong>
+                  <span style={{ color: '#6b7280', flexShrink: 0 }}>{isClientUpload ? 'Fim da gravação (UTC, declarado):' : 'Fim (UTC):'}</span>
+                  <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(recordedEnd)}</strong>
                 </div>
+
+                {isClientUpload && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Duração da gravação (declarada):</span>
+                      <strong style={{ color: '#111827', textAlign: 'right' }}>
+                        {typeof captureInfo?.durationMs === 'number' ? `${(captureInfo.durationMs / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : '—'}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Recebimento do envio (UTC):</span>
+                      <strong style={{ color: '#111827', textAlign: 'right' }}>{formatUtc(selectedRecord.record.finishedAt)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
+                      <span style={{ color: '#6b7280', flexShrink: 0 }}>Modo de coleta:</span>
+                      <strong style={{ color: '#b45309', textAlign: 'right' }}>Navegador do usuário (não neutro, D98)</strong>
+                    </div>
+                  </>
+                )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280', flexShrink: 0 }}>Usuário responsável:</span>
@@ -966,8 +995,10 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
                   <span style={{ color: '#6b7280' }}>Código HTTP:</span>
-                  <strong style={{ fontFamily: 'monospace', color: captureInfo?.httpStatus && captureInfo.httpStatus >= 200 && captureInfo.httpStatus <= 299 ? '#111827' : '#991b1b' }}>
-                    {captureInfo?.httpStatus
+                  <strong style={{ fontFamily: 'monospace', color: isClientUpload || (captureInfo?.httpStatus && captureInfo.httpStatus >= 200 && captureInfo.httpStatus <= 299) ? '#111827' : '#991b1b' }}>
+                    {isClientUpload
+                      ? 'Não se aplica'
+                      : captureInfo?.httpStatus
                       ? `${captureInfo.httpStatus}${captureInfo.httpStatusText ? ` ${captureInfo.httpStatusText}` : ''}`
                       : 'Não registrado'}
                   </strong>
@@ -983,9 +1014,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.6rem 0', borderBottom: '1px solid #e5e7eb' }}>
-                  <span style={{ color: '#6b7280' }}>IP do servidor:</span>
+                  <span style={{ color: '#6b7280' }}>{isClientUpload ? 'IP do envio (cliente):' : 'IP do servidor:'}</span>
                   <strong style={{ fontFamily: 'monospace', color: '#111827' }}>
-                    {selectedRecord.record.serverIp || '—'}
+                    {(isClientUpload ? captureInfo?.uploadedFromIp : selectedRecord.record.serverIp) || '—'}
                   </strong>
                 </div>
 
