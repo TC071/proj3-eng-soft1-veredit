@@ -33,7 +33,7 @@ O usuário (advogados ou cidadãos comuns) indica uma URL de interesse, e a plat
 
 ## 🎯 Escopo Implementado (Requisitos Originais + Evolução)
 
-Conforme estabelecido nas instruções do **Trabalho III** (`Docs/Instruções_Trabalho3.pdf`), a equipe entregou a fatia inicial de **30% dos requisitos funcionais (5 requisitos)** e evoluiu a solução para cobrir **8 de 15 requisitos originais (53%)** mais os novos requisitos organizacionais definidos em [`Docs/novos_requisitos.md`](Docs/novos_requisitos.md) e [`Docs/ADRs Atualizadas.md`](Docs/ADRs%20Atualizadas.md). A lista completa e rastreável está em [`Docs/REQUISITOS_IMPLEMENTADOS.md`](Docs/REQUISITOS_IMPLEMENTADOS.md).
+Conforme estabelecido nas instruções do **Trabalho III** (`Docs/Instruções_Trabalho3.pdf`), a equipe entregou a fatia inicial de **30% dos requisitos funcionais (5 requisitos)** e evoluiu a solução para cobrir **13 de 15 requisitos originais (86,7%)** mais os novos requisitos organizacionais definidos em [`Docs/novos_requisitos.md`](Docs/novos_requisitos.md) e [`Docs/ADRs Atualizadas.md`](Docs/ADRs%20Atualizadas.md). Ficam no roteiro a compra e o pagamento por gateway (REQ 05 e 06) e o e-mail específico da captura de tela (REQ 11). A tabela abaixo resume os principais; a lista completa e rastreável, com os 13 requisitos, está em [`Docs/REQUISITOS_IMPLEMENTADOS.md`](Docs/REQUISITOS_IMPLEMENTADOS.md).
 
 | ID | Requisito | Descrição | Componentes Envolvidos |
 |---|---|---|---|

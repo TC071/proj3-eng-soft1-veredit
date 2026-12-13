@@ -10,7 +10,7 @@
 
 ## 1. Resumo Quantitativo
 
-- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **13 de 15 implementados (86,7%)** — superando amplamente o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`. O **REQ 09** migrou para o modo cliente (D98): a gravação é feita no navegador do usuário e enviada ao backend.
+- **Requisitos funcionais originais (`REQ 01` a `REQ 15`):** **13 de 15 implementados (86,7%)** — superando amplamente o mínimo obrigatório de **30% (5 requisitos)** definido em `Docs/Instruções_Trabalho3.pdf`.
 - **Requisitos novos (`Docs/novos_requisitos.md`):** **N1 e N2 implementados integralmente**; **N3 implementado no piloto com isolamento lógico obrigatório** (banco dedicado adiado conforme `Docs/ADRs Atualizadas.md`); **N4 adiado**.
 
 ---
