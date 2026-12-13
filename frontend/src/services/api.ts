@@ -175,6 +175,26 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}, co
   return data;
 }
 
+/**
+ * D98: envia um multipart/form-data com o token da sessão. Não define `Content-Type`: o navegador
+ * gera o cabeçalho com o boundary. Não lança em resposta fora de 2xx (quem chama traduz o status);
+ * só avisa o AuthContext das recusas de sessão, como o apiRequest. Falha de rede lança o erro do fetch.
+ */
+export async function apiMultipart(
+  endpoint: string,
+  form: FormData
+): Promise<{ status: number; ok: boolean; data: any }> {
+  const { response, usedToken } = await sendWithSession(endpoint, (token): RequestInit => ({
+    method: 'POST',
+    body: form,
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  }));
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    notifySessionProblem(endpoint, response.status, typeof data.code === 'string' ? data.code : undefined, usedToken);
+  }
+  return { status: response.status, ok: response.ok, data };
+}
 
 /** Baixa um arquivo protegido com o token no cabeçalho Authorization (ADR 5) e devolve uma URL blob:. */
 async function fetchProtectedBlobUrl(endpoint: string, fallbackError: string): Promise<string> {
