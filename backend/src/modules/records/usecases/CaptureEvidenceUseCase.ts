@@ -64,6 +64,9 @@ export class CaptureEvidenceUseCase {
     if (accessible.access !== 'OWNER') throw new NotRecordOwnerError('capturar');
     const found = accessible.record;
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
+    // D98: tipo que o servidor não captura sozinho (VIDEO) falha aqui, antes de travar o registro
+    // ou reservar crédito, com UnsupportedCaptureTypeError (400). O envio de vídeo vai por /upload.
+    this.captureStrategies.get(found.captureType);
 
     // D65: passa para CAPTURING (e registra started_at) num UPDATE atômico. Se outro pedido
     // pegou o registro antes, ou se ele foi concluído nesse meio-tempo, esta captura não roda.

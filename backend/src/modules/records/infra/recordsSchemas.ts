@@ -77,3 +77,17 @@ export const listRecordsQuerySchema = z
     }).optional(),
   })
   .strict();
+
+/**
+ * D98: campos de texto do multipart do upload de vídeo (chegam como string).
+ * Só confere o formato; a faixa da duração (até 120 000 ms) é regra do caso de uso.
+ */
+export const uploadVideoMetadataSchema = z.object({
+  declaredDurationMs: z.coerce
+    .number({ invalid_type_error: 'A duração da gravação deve ser um número em milissegundos.' })
+    .finite('A duração da gravação deve ser um número em milissegundos.'),
+  recordedAtUtc: z
+    .string({ required_error: 'Informe a data e hora da gravação.', invalid_type_error: 'A data da gravação deve ser um texto.' })
+    .refine((value) => !Number.isNaN(new Date(value).getTime()), 'Informe a data e hora da gravação em formato ISO 8601.')
+    .transform((value) => new Date(value)),
+});

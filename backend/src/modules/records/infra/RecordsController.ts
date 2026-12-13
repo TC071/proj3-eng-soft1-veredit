@@ -28,7 +28,16 @@ import {
   InvalidShareTargetError,
   ShareNotFoundError,
 } from '../domain/EvidenceShare';
-import { listRecordsQuerySchema } from './recordsSchemas';
+import { UnsupportedCaptureTypeError } from '../domain/ICaptureStrategyRegistry';
+import { IngestUploadedVideoUseCase } from '../usecases/IngestUploadedVideoUseCase';
+import {
+  UnsupportedVideoMimeTypeError,
+  VideoDurationOutOfRangeError,
+  VideoTooLargeError,
+  WrongCaptureTypeForUploadError,
+} from '../domain/VideoUploadErrors';
+import { VideoUploadRequest } from './videoUploadMiddleware';
+import { listRecordsQuerySchema, uploadVideoMetadataSchema } from './recordsSchemas';
 
 /** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
 function actorOf(req: AuthenticatedRequest): RecordActor {
@@ -52,7 +61,8 @@ export class RecordsController {
     private readonly listRecordSharesUseCase: ListRecordSharesUseCase,
     private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase,
     private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase,
-    private readonly generateRecordZipUseCase?: GenerateRecordZipUseCase
+    private readonly generateRecordZipUseCase?: GenerateRecordZipUseCase,
+    private readonly ingestUploadedVideoUseCase?: IngestUploadedVideoUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -94,7 +104,7 @@ export class RecordsController {
     } catch (err: any) {
       const status =
         err instanceof RecordNotFoundError ? 404
-        : err instanceof TargetUrlNotAllowedError ? 400
+        : err instanceof TargetUrlNotAllowedError || err instanceof UnsupportedCaptureTypeError ? 400
         : err instanceof InsufficientCaptureCreditsError ? 402
         : err instanceof CaptureFailedError ? 422
         : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
@@ -103,6 +113,61 @@ export class RecordsController {
       // Erro inesperado (do banco, por exemplo): a mensagem interna não vai para o usuário
       res.status(status).json({
         error: status === 500 ? 'Erro ao capturar o registro.' : err.message,
+        ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
+        ...(status === 402 ? { code: 'INSUFFICIENT_CREDITS' } : {}),
+      });
+    }
+  };
+
+  /**
+   * D98 (REQ 09, modo cliente): recebe o WebM gravado no navegador (multipart, campo `file`) e
+   * delega ao IngestUploadedVideoUseCase. O multipart já foi lido por `receiveVideoUpload`.
+   */
+  public uploadVideo = async (req: VideoUploadRequest, res: Response): Promise<void> => {
+    if (!this.ingestUploadedVideoUseCase) {
+      res.status(501).json({ error: 'Envio de vídeo indisponível.' });
+      return;
+    }
+    const file = req.uploadedVideo;
+    if (!file) {
+      res.status(400).json({ error: 'Envie o vídeo no campo "file".' });
+      return;
+    }
+    const metadata = uploadVideoMetadataSchema.safeParse(req.body ?? {});
+    if (!metadata.success) {
+      res.status(400).json(formatValidationError(metadata.error));
+      return;
+    }
+    try {
+      const { recordId } = req.params;
+      const record = await this.ingestUploadedVideoUseCase.execute({
+        recordId,
+        ...actorOf(req),
+        organizationRole: req.user!.organizationRole!,
+        buffer: file.buffer,
+        mimeType: file.mimeType,
+        sizeBytes: file.buffer.length,
+        declaredDurationMs: metadata.data.declaredDurationMs,
+        recordedAtUtc: metadata.data.recordedAtUtc,
+        clientUserAgent: String(req.headers['user-agent'] ?? ''),
+        clientIp: req.ip ?? '',
+      });
+
+      res.status(200).json({ message: 'Vídeo recebido e integridade registrada com sucesso.', record });
+    } catch (err: any) {
+      const status =
+        err instanceof RecordNotFoundError ? 404
+        : err instanceof WrongCaptureTypeForUploadError || err instanceof VideoDurationOutOfRangeError ? 400
+        : err instanceof UnsupportedVideoMimeTypeError ? 415
+        : err instanceof VideoTooLargeError ? 413
+        : err instanceof InsufficientCaptureCreditsError ? 402
+        : err instanceof CaptureFailedError ? 422
+        : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
+        : err instanceof NotRecordOwnerError ? 403
+        : 500;
+      if (status === 500) console.error('Erro ao receber o vídeo:', err);
+      res.status(status).json({
+        error: status === 500 ? 'Erro ao receber o vídeo.' : err.message,
         ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
         ...(status === 402 ? { code: 'INSUFFICIENT_CREDITS' } : {}),
       });

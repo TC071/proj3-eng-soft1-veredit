@@ -2,6 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { RecordsController } from './RecordsController';
 import { validateBody } from '../../../shared/infra/validateBody';
 import { authorize } from '../../../shared/infra/authorize';
+import { receiveVideoUpload } from './videoUploadMiddleware';
 import { createRecordSchema, shareRecordSchema, updateRecordAnnotationsSchema } from './recordsSchemas';
 
 export function createRecordsRoutes(
@@ -16,6 +17,8 @@ export function createRecordsRoutes(
   // E-04 (ADR 5, D75): cada rota exige uma operação, conferida com o papel na organização ativa
   router.post('/', authorize('records:create'), validateBody(createRecordSchema), controller.create);
   router.post('/:recordId/capture', authorize('records:capture'), controller.capture);
+  // D98 (REQ 09, modo cliente): o navegador grava o WebM e o envia; o servidor só ingere e hasheia
+  router.post('/:recordId/upload', authorize('records:capture'), receiveVideoUpload, controller.uploadVideo);
   router.get('/', authorize('records:read'), controller.listByUser);
   router.get('/:recordId', authorize('records:read'), controller.getDetails);
   router.patch(

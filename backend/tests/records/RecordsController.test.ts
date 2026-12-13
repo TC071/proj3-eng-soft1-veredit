@@ -1,4 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import express from 'express';
+import type { AddressInfo } from 'node:net';
+import { UnsupportedCaptureTypeError } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
+import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
+import {
+  UnsupportedVideoMimeTypeError,
+  VideoDurationOutOfRangeError,
+  VideoTooLargeError,
+  WrongCaptureTypeForUploadError,
+} from '../../src/modules/records/domain/VideoUploadErrors';
+import { receiveVideoUpload } from '../../src/modules/records/infra/videoUploadMiddleware';
 import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord';
 import { writeManifestInfo } from '../../src/modules/records/domain/EvidenceManifest';
 import { RecordsController } from '../../src/modules/records/infra/RecordsController';
@@ -99,4 +110,147 @@ describe('RecordsController: arquivo, manifesto, relatório PDF e ZIP (E-04, REQ
       expect(Buffer.isBuffer(res.body)).toBe(true);
     });
   }
+});
+
+function fakeRes() {
+  const res: any = { statusCode: 200, headers: {} };
+  res.status = (code: number) => { res.statusCode = code; return res; };
+  res.json = (body: unknown) => { res.body = body; return res; };
+  res.setHeader = (k: string, v: string) => { res.headers[k] = v; };
+  return res;
+}
+
+function uploadController(useCase: any) {
+  return new RecordsController(
+    unused, unused, unused, unused, unused, unused, unused, unused, unused, unused, undefined, undefined, useCase
+  );
+}
+
+function uploadReq(overrides: any = {}) {
+  return {
+    params: { recordId: 'reg-1' },
+    user: { userId: 'ana', organizationId: 'org-1', organizationRole: 'RECORDER' },
+    headers: { 'user-agent': 'Mozilla/5.0 (teste)' },
+    ip: '203.0.113.7',
+    uploadedVideo: { buffer: Buffer.from('webm'), mimeType: 'video/webm', originalName: 'g.webm' },
+    body: { declaredDurationMs: '30000', recordedAtUtc: '2026-12-08T12:00:00.000Z' },
+    ...overrides,
+  };
+}
+
+/** D98: POST /records/:id/upload */
+describe('RecordsController.uploadVideo (D98)', () => {
+  it('200: propaga User-Agent, IP, papel, duração e data ao caso de uso', async () => {
+    const execute = vi.fn(async () => ({ id: 'reg-1', status: 'COMPLETED' }));
+    const res = fakeRes();
+    await uploadController({ execute }).uploadVideo(uploadReq() as any, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({
+      recordId: 'reg-1',
+      userId: 'ana',
+      organizationId: 'org-1',
+      organizationRole: 'RECORDER',
+      mimeType: 'video/webm',
+      sizeBytes: 4,
+      declaredDurationMs: 30000,
+      clientUserAgent: 'Mozilla/5.0 (teste)',
+      clientIp: '203.0.113.7',
+    }));
+    const call = (execute.mock.calls[0] as any[])[0];
+    expect(call.recordedAtUtc).toEqual(new Date('2026-12-08T12:00:00.000Z'));
+  });
+
+  it.each([
+    [new WrongCaptureTypeForUploadError(), 400],
+    [new VideoDurationOutOfRangeError(), 400],
+    [new UnsupportedVideoMimeTypeError('video/mp4'), 415],
+    [new VideoTooLargeError(), 413],
+    [new InsufficientCaptureCreditsError(1, 0), 402],
+  ])('mapeia %s para HTTP %i', async (error, status) => {
+    const res = fakeRes();
+    await uploadController({ execute: async () => { throw error; } }).uploadVideo(uploadReq() as any, res);
+    expect(res.statusCode).toBe(status);
+    if (status === 402) expect(res.body.code).toBe('INSUFFICIENT_CREDITS');
+  });
+
+  it('400 sem arquivo, sem chamar o caso de uso', async () => {
+    const execute = vi.fn();
+    const res = fakeRes();
+    await uploadController({ execute }).uploadVideo(uploadReq({ uploadedVideo: undefined }) as any, res);
+    expect(res.statusCode).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('400 com metadado inválido (data e duração)', async () => {
+    const execute = vi.fn();
+    const res = fakeRes();
+    await uploadController({ execute }).uploadVideo(
+      uploadReq({ body: { declaredDurationMs: 'abc', recordedAtUtc: 'ontem' } }) as any,
+      res
+    );
+    expect(res.statusCode).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('POST /capture de um registro VIDEO devolve 400 (UnsupportedCaptureTypeError), não 500', async () => {
+    const ctrl = new RecordsController(
+      unused,
+      { execute: async () => { throw new UnsupportedCaptureTypeError('VIDEO'); } } as any,
+      unused, unused, unused, unused, unused, unused, unused, unused
+    );
+    const res = fakeRes();
+    await ctrl.capture({ params: { recordId: 'reg-1' }, user: { userId: 'ana', organizationId: 'org-1' } } as any, res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toContain('VIDEO');
+  });
+});
+
+/** D98: multipart real (busboy) com limite de 50 MiB aplicado na leitura. */
+describe('receiveVideoUpload (middleware multipart)', () => {
+  async function withServer<T>(fn: (url: string, seen: any[]) => Promise<T>): Promise<T> {
+    const seen: any[] = [];
+    const app = express();
+    app.post('/up', receiveVideoUpload, (req: any, res) => {
+      seen.push({ body: req.body, file: req.uploadedVideo });
+      res.json({ ok: true });
+    });
+    const server = app.listen(0);
+    try {
+      return await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}/up`, seen);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  it('lê o arquivo e os campos de texto; normaliza o mime (sem codecs)', async () => {
+    await withServer(async (url, seen) => {
+      const form = new FormData();
+      form.append('declaredDurationMs', '1500');
+      form.append('recordedAtUtc', '2026-12-08T12:00:00.000Z');
+      form.append('file', new Blob([Buffer.from('conteudo')], { type: 'video/webm;codecs=vp9' }), 'g.webm');
+      const res = await fetch(url, { method: 'POST', body: form });
+      expect(res.status).toBe(200);
+      expect(seen[0].body).toEqual({ declaredDurationMs: '1500', recordedAtUtc: '2026-12-08T12:00:00.000Z' });
+      expect(seen[0].file.mimeType).toBe('video/webm');
+      expect(seen[0].file.buffer.toString()).toBe('conteudo');
+    });
+  });
+
+  it('413 quando o arquivo passa de 50 MiB', async () => {
+    await withServer(async (url, seen) => {
+      const form = new FormData();
+      form.append('file', new Blob([Buffer.alloc(52_428_801)], { type: 'video/webm' }), 'g.webm');
+      const res = await fetch(url, { method: 'POST', body: form });
+      expect(res.status).toBe(413);
+      expect(seen).toHaveLength(0);
+    });
+  });
+
+  it('400 quando não é multipart', async () => {
+    await withServer(async (url) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      expect(res.status).toBe(400);
+    });
+  });
 });
