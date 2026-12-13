@@ -13,6 +13,8 @@ export interface CaptureInfo {
   finalUrl?: string;
   /** Motivo da falha, para mostrar ao usuário. */
   failureReason?: string;
+  /** D98: vídeo gravado no navegador do usuário e enviado ao servidor (não há resposta HTTP a conferir). */
+  source?: 'CLIENT_UPLOAD';
 }
 
 const CAPTURE_INFO_KEY = 'capture';

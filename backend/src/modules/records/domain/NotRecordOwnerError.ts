@@ -4,6 +4,7 @@
  */
 export type RecordOwnerAction =
   | 'capturar'
+  | 'enviar vídeo'
   | 'editar'
   | 'compartilhar'
   | 'gerenciar compartilhamentos de'

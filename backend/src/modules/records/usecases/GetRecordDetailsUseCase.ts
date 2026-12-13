@@ -109,6 +109,8 @@ export class GetRecordDetailsUseCase {
         evidenceWarning: 'O arquivo da evidência não foi encontrado ou não confere com o hash SHA-256 registrado.',
       };
     }
+    // D98: upload do cliente não tem resposta HTTP; a garantia é só a integridade (SHA-256, ADR 7)
+    if (capture?.source === 'CLIENT_UPLOAD') return { isEvidenceGuaranteed: true };
     if (capture?.httpStatus === undefined) {
       return {
         isEvidenceGuaranteed: false,
