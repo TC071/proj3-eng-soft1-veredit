@@ -171,6 +171,7 @@ export class CaptureEvidenceUseCase {
     return {
       manifestVersion: 1,
       generator: 'Veridit',
+      source: 'SERVER_CAPTURE',
       recordId: record.id,
       captureType: record.captureType,
       requestedUrl: record.targetUrl,

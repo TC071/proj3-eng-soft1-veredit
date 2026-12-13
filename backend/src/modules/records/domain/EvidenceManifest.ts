@@ -8,9 +8,17 @@ import { EvidenceRecord } from './EvidenceRecord';
  * Não entram no manifesto dados que o usuário pode editar depois (referência interna, título):
  * o manifesto descreve só a coleta, e não muda depois de gerado.
  */
+export type ManifestSource = 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+
 export interface EvidenceManifest {
   manifestVersion: 1;
   generator: 'Veridit';
+  /**
+   * D98: quem coletou a evidência. `SERVER_CAPTURE` (padrão, manifestos antigos sem o campo):
+   * o servidor navegou e carimbou IP/cabeçalhos. `CLIENT_UPLOAD`: o navegador do usuário gravou
+   * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta.
+   */
+  source?: ManifestSource;
   recordId: string;
   captureType: string;
   /** Endereço pedido pelo usuário. */
@@ -19,8 +27,18 @@ export interface EvidenceManifest {
   finalUrl?: string;
   httpStatus?: number;
   httpStatusText?: string;
-  /** Data e hora da coleta, em UTC (ISO 8601). */
+  /** Data e hora da coleta, em UTC (ISO 8601). No CLIENT_UPLOAD é a data informada pelo cliente. */
   capturedAtUtc: string;
+  /** CLIENT_UPLOAD: endereço que o usuário declarou ter gravado (informado, não verificado). */
+  declaredTargetUrl?: string;
+  /** CLIENT_UPLOAD: instante em que o servidor recebeu o arquivo (UTC, carimbado pelo servidor). */
+  uploadedAtUtc?: string;
+  /** CLIENT_UPLOAD: IP de onde o servidor viu o upload chegar. */
+  uploadedFromIp?: string;
+  /** CLIENT_UPLOAD: User-Agent do navegador que enviou o arquivo. */
+  clientUserAgent?: string;
+  /** CLIENT_UPLOAD: duração do vídeo declarada pelo cliente, em milissegundos. */
+  durationMs?: number;
   /** IP do servidor que respondeu a página capturada. */
   serverIp?: string;
   browser?: {
@@ -28,9 +46,9 @@ export interface EvidenceManifest {
     viewport?: { width: number; height: number };
   };
   /** Cabeçalhos enviados pelo Veridit ao pedir a página (sem cookie/authorization), em ordem alfabética. */
-  requestHeaders: Record<string, string>;
+  requestHeaders?: Record<string, string>;
   /** Cabeçalhos HTTP da resposta da página, em ordem alfabética. */
-  responseHeaders: Record<string, string>;
+  responseHeaders?: Record<string, string>;
   evidence: {
     fileName: string;
     mimeType: string;
@@ -60,15 +78,18 @@ export function manifestDownloadName(recordId: string): string {
 /**
  * Serializa o manifesto de forma determinística (ordem fixa dos campos, cabeçalhos ordenados,
  * UTF-8, quebra de linha no fim). Os bytes gerados aqui são exatamente os guardados e baixados.
+ *
+ * D98: a ordem das chaves depende de `source`. A ordem é a de construção do objeto pelo chamador
+ * (cada modo monta o seu manifesto sempre na mesma sequência) e os cabeçalhos, quando existem,
+ * vão ordenados. Chaves `undefined` não entram no JSON; no modo CLIENT_UPLOAD não há cabeçalhos
+ * HTTP, IP do servidor, status nem endereço final.
  */
 export function serializeManifest(manifest: EvidenceManifest): Buffer {
   const sorted = (headers: Record<string, string>) =>
     Object.fromEntries(Object.entries(headers).sort(([a], [b]) => a.localeCompare(b)));
-  const normalized: EvidenceManifest = {
-    ...manifest,
-    requestHeaders: sorted(manifest.requestHeaders),
-    responseHeaders: sorted(manifest.responseHeaders),
-  };
+  const normalized: EvidenceManifest = { ...manifest };
+  if (manifest.requestHeaders) normalized.requestHeaders = sorted(manifest.requestHeaders);
+  if (manifest.responseHeaders) normalized.responseHeaders = sorted(manifest.responseHeaders);
   return Buffer.from(`${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
 }
 
