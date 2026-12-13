@@ -6,6 +6,14 @@ import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../services/permissions';
 import { RecordSharingPanel } from '../components/RecordSharingPanel';
 
+/**
+ * D101: a opção "Vídeo de navegação" fica escondida até o PR da interface de gravação no navegador
+ * (Fase 2 do REQ 09 em modo cliente, D98). Desde a D98 o servidor não grava mais vídeo por
+ * POST /records/:id/capture (responde 400), então oferecer a opção agora só criaria registros
+ * VIDEO órfãos. Para reativar, mude para `true` junto com a tela de gravação.
+ */
+const VIDEO_CAPTURE_ENABLED = false;
+
 /** E-05 (D80, D83): OWNER se o usuário capturou; SHARED se o registro foi compartilhado com ele (só lê e baixa). */
 type RecordAccess = 'OWNER' | 'SHARED';
 
@@ -1270,7 +1278,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.75rem', color: '#111827', textTransform: 'uppercase' }}>
                   FORMATO
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: VIDEO_CAPTURE_ENABLED ? '1fr 1fr' : '1fr', gap: '1rem' }}>
                   <div
                     role="button"
                     tabIndex={0}
@@ -1293,6 +1301,8 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                     </p>
                   </div>
 
+                  {/* D101: escondida até a interface de gravação (D98, Fase 2) */}
+                  {VIDEO_CAPTURE_ENABLED && (
                   <div
                     role="button"
                     tabIndex={0}
@@ -1314,6 +1324,7 @@ export const DashboardPage: React.FC<DashboardProps> = ({ view }) => {
                       Gravação em WebM da navegação com rolagem da página.
                     </p>
                   </div>
+                  )}
                 </div>
               </div>
 
