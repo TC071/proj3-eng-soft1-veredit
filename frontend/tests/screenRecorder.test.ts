@@ -164,6 +164,15 @@ describe('ScreenRecorder (useScreenRecorder, D103)', () => {
     expect(recorder.getSnapshot().error).toBeTruthy();
   });
 
+  it('getDisplayMedia que existe mas recusa (NotSupportedError): mensagem de navegador sem suporte', async () => {
+    const getDisplayMedia = vi.fn(async () => {
+      throw Object.assign(new Error('Not supported'), { name: 'NotSupportedError' });
+    });
+    const { recorder } = setup({ mediaDevices: { getDisplayMedia } });
+    await recorder.start();
+    expect(recorder.getSnapshot()).toMatchObject({ state: 'error', error: UNSUPPORTED_BROWSER_MESSAGE });
+  });
+
   it('gravação sem nenhum byte não vira blob para envio: erro e permite gravar de novo', async () => {
     FakeMediaRecorder.nextData = new Blob([]);
     const { recorder } = setup();
