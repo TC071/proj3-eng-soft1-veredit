@@ -125,16 +125,27 @@ export class IngestUploadedVideoUseCase {
       const manifestSha256 = this.integrityHasher.calculateHash(manifestBytes);
       const manifestPath = await this.storageProvider.save(`manifest_${record.id}_${savedAt}.json`, manifestBytes);
 
-      // 11-12. Conclui o registro. Sem cabeçalhos HTTP: o servidor não navegou (D98)
-      writeCaptureInfo(record, { source: 'CLIENT_UPLOAD' });
+      // 11-12. Conclui o registro. Sem cabeçalhos HTTP nem IP do servidor: o servidor não navegou (D98).
+      // D100: o IP de quem enviou e a duração declarada ficam no CaptureInfo, não em `server_ip`
+      writeCaptureInfo(record, {
+        source: 'CLIENT_UPLOAD',
+        uploadedFromIp: dto.clientIp,
+        durationMs: dto.declaredDurationMs,
+      });
       writeManifestInfo(record, { filePath: manifestPath, sha256: manifestSha256 });
-      record.markAsCompleted(filePath, sha256, dto.clientIp, dto.recordedAtUtc, {});
+      record.markAsCompleted(filePath, sha256, undefined, dto.recordedAtUtc, {});
       await this.recordRepository.update(record);
     } catch (err: any) {
-      // 15. Qualquer falha depois da reserva: estorna e marca FAILED
+      // 15. Qualquer falha depois da reserva. Primeiro o estorno: se a falha foi o próprio banco
+      // (o update acima), o update dentro de fail() também falha, e o crédito não pode ficar preso
       const reason: string = err?.message || 'Erro desconhecido.';
-      await this.fail(record, { failureReason: reason });
       await this.safeRefund(record.organizationId, reservationId, dto.userId);
+      try {
+        await this.fail(record, { failureReason: reason });
+      } catch (failErr) {
+        // O registro fica CAPTURING e é liberado como captura abandonada depois de 10 min
+        console.error('Erro ao marcar o envio de vídeo como FAILED:', failErr);
+      }
       throw new CaptureFailedError(`Falha no envio do vídeo: ${reason}`);
     }
 

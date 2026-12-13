@@ -11,6 +11,7 @@ import { Sha256IntegrityHasher } from '../../src/modules/records/infra/Sha256Int
 import { IngestUploadedVideoUseCase } from '../../src/modules/records/usecases/IngestUploadedVideoUseCase';
 import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord';
 import { readManifestInfo } from '../../src/modules/records/domain/EvidenceManifest';
+import { readCaptureInfo } from '../../src/modules/records/domain/CaptureInfo';
 import { RecordNotFoundError } from '../../src/modules/records/domain/RecordNotFoundError';
 import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
 
@@ -155,6 +156,12 @@ describe.skipIf(!database)('upload de vídeo com carteira isolada no PostgreSQL 
     expect(manifest.source).toBe('CLIENT_UPLOAD');
     expect(manifest.evidence.sha256).toBe(stored.sha256Hash);
     expect(manifest.uploadedFromIp).toBe('203.0.113.7');
+
+    // D100: server_ip fica NULL (não houve servidor testemunha); o IP do envio fica no metadata
+    const { rows } = await pool.query('SELECT server_ip FROM registros.evidence_records WHERE id = $1', [rec.id]);
+    expect(rows[0].server_ip).toBeNull();
+    expect(stored.serverIp).toBeUndefined();
+    expect(readCaptureInfo(stored)).toMatchObject({ source: 'CLIENT_UPLOAD', uploadedFromIp: '203.0.113.7', durationMs: 45_000 });
   });
 
   it('sem saldo: registro fica FAILED, nada é cobrado e dá para tentar de novo depois de receber créditos', async () => {

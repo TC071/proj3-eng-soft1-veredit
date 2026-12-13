@@ -69,10 +69,15 @@ export class EvidenceRecord {
     this.updatedAt = props.updatedAt || new Date();
   }
 
+  /**
+   * `serverIp` é o IP do servidor que respondeu a página capturada. D100: no envio de vídeo pelo
+   * navegador (CLIENT_UPLOAD) não há servidor testemunha, então vai `undefined` (coluna `server_ip`
+   * NULL); o IP de quem enviou fica no CaptureInfo e no manifesto, não nesta coluna.
+   */
   public markAsCompleted(
     filePath: string,
     sha256Hash: string,
-    serverIp: string,
+    serverIp: string | undefined,
     capturedAt: Date,
     httpHeaders?: Record<string, string>
   ): void {

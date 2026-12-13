@@ -127,7 +127,10 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     const saved = storage.files.get(repo.record.filePath!)!;
     expect(saved.equals(VIDEO)).toBe(true);
     expect(repo.record.sha256Hash).toBe(hasher.calculateHash(VIDEO));
-    expect(repo.record.serverIp).toBe('203.0.113.7');
+    // D100: o IP de quem enviou não vai para server_ip (IP do servidor da página); fica no CaptureInfo
+    expect(repo.record.serverIp).toBeUndefined();
+    expect(readCaptureInfo(repo.record)?.uploadedFromIp).toBe('203.0.113.7');
+    expect(readCaptureInfo(repo.record)?.durationMs).toBe(30_000);
     expect(repo.record.capturedAt?.toISOString()).toBe(RECORDED_AT.toISOString());
     expect(readCaptureInfo(repo.record)?.source).toBe('CLIENT_UPLOAD');
 
@@ -247,6 +250,25 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     // relógio do navegador 2 min adiantado: início e fim um pouco no futuro
     const ahead = await useCase.execute(dto({ recordedAtUtc: new Date(Date.now() + 2 * MINUTE), declaredDurationMs: 30_000 }));
     expect(ahead.status).toBe('COMPLETED');
+  });
+
+  it('falha no update final (banco fora): estorna primeiro, tenta marcar FAILED e lança CaptureFailedError', async () => {
+    const order: string[] = [];
+    const wallet = makeWallet({
+      refundReservation: vi.fn(async () => { order.push('refund'); }),
+    });
+    const { useCase, repo } = setup({ wallet });
+    repo.update = vi.fn(async () => { order.push('update'); throw new Error('conexão com o banco perdida'); });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(useCase.execute(dto())).rejects.toBeInstanceOf(CaptureFailedError);
+
+    // update da conclusão falhou → estorno → tentativa de FAILED (também falha, só vai para o log)
+    expect(order).toEqual(['update', 'refund', 'update']);
+    expect(wallet.refundReservation).toHaveBeenCalledWith('org-1', 'res-1', 'ana');
+    expect(wallet.confirmReservation).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith('Erro ao marcar o envio de vídeo como FAILED:', expect.any(Error));
+    logged.mockRestore();
   });
 
   it('registro de outra organização: RecordNotFoundError (404)', async () => {
