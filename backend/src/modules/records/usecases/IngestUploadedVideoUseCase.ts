@@ -5,7 +5,7 @@ import { ICreditWallet, InsufficientCaptureCreditsError, RecordCreditConflictErr
 import { IRecordingNotifier } from '../domain/IRecordingNotifier';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
 import { CaptureInfo, writeCaptureInfo } from '../domain/CaptureInfo';
-import { EvidenceManifest, evidenceDownloadName, serializeManifest, writeManifestInfo } from '../domain/EvidenceManifest';
+import { ClientUploadManifest, evidenceDownloadName, serializeManifest, writeManifestInfo } from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
 import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 import { RecordActor } from '../domain/RecordActor';
@@ -31,10 +31,14 @@ const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
 const DEFAULT_CAPTURE_COST = 1;
 const HASH_CHUNK_SIZE = 64 * 1024;
 const WEBM_SIGNATURE = Buffer.from(WEBM_EBML_SIGNATURE);
+/**
+ * C-03: o cliente recebe só esta mensagem quando a falha é interna (storage, banco, carteira); o
+ * detalhe vai para o log. Ela também é o `failureReason` exibido na tela de detalhes.
+ */
+const GENERIC_UPLOAD_FAILURE = 'Não foi possível concluir o envio do vídeo. Tente enviar de novo.';
 
 export interface IngestUploadedVideoDTO extends RecordActor {
   recordId: string;
-  organizationRole: 'ADMIN' | 'RECORDER' | 'VIEWER';
   buffer: Buffer;
   mimeType: string;
   sizeBytes: number;
@@ -104,10 +108,15 @@ export class IngestUploadedVideoUseCase {
         dto.userId
       );
     } catch (err: any) {
-      const reason: string = err?.message || 'Não foi possível reservar créditos para o envio do vídeo.';
-      await this.fail(record, { failureReason: reason });
-      if (err instanceof InsufficientCaptureCreditsError || err instanceof RecordCreditConflictError) throw err;
-      throw new CaptureFailedError(`Falha no envio do vídeo: ${reason}`);
+      // Sem saldo ou conflito de reserva: erro de domínio, com mensagem pensada para o usuário
+      if (err instanceof InsufficientCaptureCreditsError || err instanceof RecordCreditConflictError) {
+        await this.fail(record, { failureReason: err.message });
+        throw err;
+      }
+      // C-03: falha interna da carteira; o detalhe fica só no log
+      console.error(`Erro ao reservar crédito para o envio de vídeo do registro ${record.id}:`, err);
+      await this.fail(record, { failureReason: GENERIC_UPLOAD_FAILURE });
+      throw new CaptureFailedError(GENERIC_UPLOAD_FAILURE);
     }
 
     try {
@@ -137,16 +146,17 @@ export class IngestUploadedVideoUseCase {
       await this.recordRepository.update(record);
     } catch (err: any) {
       // 15. Qualquer falha depois da reserva. Primeiro o estorno: se a falha foi o próprio banco
-      // (o update acima), o update dentro de fail() também falha, e o crédito não pode ficar preso
-      const reason: string = err?.message || 'Erro desconhecido.';
+      // (o update acima), o update dentro de fail() também falha, e o crédito não pode ficar preso.
+      // C-03: o detalhe (caminho do storage, mensagem do banco) vai só para o log
+      console.error(`Erro no envio de vídeo do registro ${record.id}; estornando o crédito:`, err);
       await this.safeRefund(record.organizationId, reservationId, dto.userId);
       try {
-        await this.fail(record, { failureReason: reason });
+        await this.fail(record, { failureReason: GENERIC_UPLOAD_FAILURE });
       } catch (failErr) {
         // O registro fica CAPTURING e é liberado como captura abandonada depois de 10 min
         console.error('Erro ao marcar o envio de vídeo como FAILED:', failErr);
       }
-      throw new CaptureFailedError(`Falha no envio do vídeo: ${reason}`);
+      throw new CaptureFailedError(GENERIC_UPLOAD_FAILURE);
     }
 
     // 13. Prova persistida: consumo definitivo do crédito
@@ -196,20 +206,21 @@ export class IngestUploadedVideoUseCase {
    * Variante CLIENT_UPLOAD (D98): sem serverIp, httpStatus, cabeçalhos nem finalUrl, porque o
    * servidor não testemunhou a coleta. Data da gravação e URL são declaradas pelo cliente; o
    * instante do recebimento, o IP e o User-Agent vistos no upload são carimbados pelo servidor.
+   * D102: o endereço vai só em `declaredTargetUrl` (sem `requestedUrl`, que no SERVER_CAPTURE é o
+   * endereço que o servidor abriu).
    */
   private buildManifest(
     record: EvidenceRecord,
     dto: IngestUploadedVideoDTO,
     sha256: string,
     uploadedAt: Date
-  ): EvidenceManifest {
+  ): ClientUploadManifest {
     return {
       manifestVersion: 1,
       generator: 'Veridit',
       source: 'CLIENT_UPLOAD',
       recordId: record.id,
       captureType: record.captureType,
-      requestedUrl: record.targetUrl,
       declaredTargetUrl: record.targetUrl,
       capturedAtUtc: dto.recordedAtUtc.toISOString(),
       uploadedAtUtc: uploadedAt.toISOString(),

@@ -89,7 +89,6 @@ function dto(overrides: Partial<IngestUploadedVideoDTO> = {}): IngestUploadedVid
     recordId: 'reg-1',
     userId: 'ana',
     organizationId: 'org-1',
-    organizationRole: 'RECORDER',
     buffer: VIDEO,
     mimeType: 'video/webm',
     sizeBytes: VIDEO.length,
@@ -147,6 +146,8 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(manifest.clientUserAgent).toBe('Mozilla/5.0 (teste)');
     expect(manifest.durationMs).toBe(30_000);
     expect(manifest.declaredTargetUrl).toBe('https://exemplo.com');
+    // D102: o CLIENT_UPLOAD não repete o endereço em requestedUrl (o servidor não o abriu)
+    expect(manifest).not.toHaveProperty('requestedUrl');
     expect(manifest.uploadedAtUtc).toBeTruthy();
     for (const absent of ['serverIp', 'httpStatus', 'httpStatusText', 'finalUrl', 'requestHeaders', 'responseHeaders']) {
       expect(manifest).not.toHaveProperty(absent);
@@ -192,17 +193,44 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(wallet.reserveForCapture).not.toHaveBeenCalled();
   });
 
-  it('falha no storage depois de reservar: estorna, marca FAILED e lança CaptureFailedError', async () => {
+  it('falha no storage depois de reservar: estorna, marca FAILED e lança CaptureFailedError com mensagem genérica (C-03)', async () => {
     const storage = makeStorage();
-    storage.save.mockImplementation(async () => { throw new Error('disco cheio'); });
+    const internal = new Error("ENOENT: no such file or directory, open '/var/veridit/storage/evidence_reg-1.webm'");
+    storage.save.mockImplementation(async () => { throw internal; });
     const { useCase, repo, wallet } = setup({ storage });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await expect(useCase.execute(dto())).rejects.toBeInstanceOf(CaptureFailedError);
+    const error = await useCase.execute(dto()).catch((e) => e);
 
+    expect(error).toBeInstanceOf(CaptureFailedError);
+    expect(error.message).not.toContain('ENOENT');
+    expect(error.message).not.toContain('/var/veridit');
     expect(wallet.refundReservation).toHaveBeenCalledWith('org-1', 'res-1', 'ana');
     expect(wallet.confirmReservation).not.toHaveBeenCalled();
     expect(repo.record.status).toBe('FAILED');
-    expect(readCaptureInfo(repo.record)?.failureReason).toContain('disco cheio');
+    // o motivo exibido na tela de detalhes também não carrega o detalhe interno
+    expect(readCaptureInfo(repo.record)?.failureReason).toBe(error.message);
+    // o detalhe fica no log
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('reg-1'), internal);
+    logged.mockRestore();
+  });
+
+  it('falha interna da carteira ao reservar: FAILED e CaptureFailedError genérico, sem detalhe interno', async () => {
+    const wallet = makeWallet({
+      reserveForCapture: vi.fn(async () => { throw new Error('duplicate key value violates unique constraint "ledger_pkey"'); }),
+    });
+    const { useCase, repo } = setup({ wallet });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const error = await useCase.execute(dto()).catch((e) => e);
+
+    expect(error).toBeInstanceOf(CaptureFailedError);
+    expect(error.message).not.toContain('ledger_pkey');
+    expect(repo.record.status).toBe('FAILED');
+    expect(readCaptureInfo(repo.record)?.failureReason).not.toContain('ledger_pkey');
+    expect(logged).toHaveBeenCalled();
+    expect(wallet.refundReservation).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it('arquivo vazio: EmptyVideoError, sem travar o registro nem reservar crédito', async () => {

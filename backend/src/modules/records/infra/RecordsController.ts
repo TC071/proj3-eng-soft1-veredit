@@ -146,7 +146,6 @@ export class RecordsController {
       const record = await this.ingestUploadedVideoUseCase.execute({
         recordId,
         ...actorOf(req),
-        organizationRole: req.user!.organizationRole!,
         buffer: file.buffer,
         mimeType: file.mimeType,
         sizeBytes: file.buffer.length,

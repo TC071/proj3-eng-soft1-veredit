@@ -143,7 +143,7 @@ function uploadReq(overrides: any = {}) {
 
 /** D98: POST /records/:id/upload */
 describe('RecordsController.uploadVideo (D98)', () => {
-  it('200: propaga User-Agent, IP, papel, duração e data ao caso de uso', async () => {
+  it('200: propaga User-Agent, IP, duração e data ao caso de uso', async () => {
     const execute = vi.fn(async () => ({ id: 'reg-1', status: 'COMPLETED' }));
     const res = fakeRes();
     await uploadController({ execute }).uploadVideo(uploadReq() as any, res);
@@ -153,7 +153,6 @@ describe('RecordsController.uploadVideo (D98)', () => {
       recordId: 'reg-1',
       userId: 'ana',
       organizationId: 'org-1',
-      organizationRole: 'RECORDER',
       mimeType: 'video/webm',
       sizeBytes: 4,
       declaredDurationMs: 30000,
@@ -162,6 +161,8 @@ describe('RecordsController.uploadVideo (D98)', () => {
     }));
     const call = (execute.mock.calls[0] as any[])[0];
     expect(call.recordedAtUtc).toEqual(new Date('2026-12-08T12:00:00.000Z'));
+    // revisão do PR #40: o papel não é usado pelo caso de uso e não é mais repassado
+    expect(call).not.toHaveProperty('organizationRole');
   });
 
   it.each([
@@ -274,6 +275,17 @@ describe('receiveVideoUpload (middleware multipart)', () => {
       form.append('file', new Blob([Buffer.alloc(52_428_801)], { type: 'video/webm' }), 'g.webm');
       const res = await fetch(url, { method: 'POST', body: form });
       expect(res.status).toBe(413);
+      expect(seen).toHaveLength(0);
+    });
+  });
+
+  it('400 quando um campo de texto passa de 1 KiB (não corta o valor em silêncio)', async () => {
+    await withServer(async (url, seen) => {
+      const form = new FormData();
+      form.append('recordedAtUtc', 'x'.repeat(2048));
+      const res = await fetch(url, { method: 'POST', body: form });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toContain('recordedAtUtc');
       expect(seen).toHaveLength(0);
     });
   });

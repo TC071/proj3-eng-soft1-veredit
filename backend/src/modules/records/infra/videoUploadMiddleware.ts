@@ -51,7 +51,12 @@ export function receiveVideoUpload(req: VideoUploadRequest, res: Response, next:
     res.status(status).json({ error });
   };
 
-  parser.on('field', (name, value) => {
+  parser.on('field', (name, value, info) => {
+    // Revisão do PR #40: campo acima de 1 KiB chegaria cortado sem aviso; melhor recusar
+    if (info.nameTruncated || info.valueTruncated) {
+      reply(400, `O campo "${name}" passa do limite de ${MAX_TEXT_FIELD_BYTES} bytes.`);
+      return;
+    }
     fields[name] = value;
   });
 

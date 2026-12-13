@@ -21,8 +21,12 @@ export interface EvidenceManifest {
   source?: ManifestSource;
   recordId: string;
   captureType: string;
-  /** Endereço pedido pelo usuário. */
-  requestedUrl: string;
+  /**
+   * SERVER_CAPTURE: endereço pedido pelo usuário, que o servidor abriu. Presente em todos os
+   * manifestos SERVER_CAPTURE (inclusive os antigos, sem `source`). D102: o CLIENT_UPLOAD não usa
+   * este campo, e sim `declaredTargetUrl`, porque o servidor não abriu o endereço.
+   */
+  requestedUrl?: string;
   /** Endereço exibido no momento do print, depois dos redirecionamentos. */
   finalUrl?: string;
   httpStatus?: number;
@@ -56,6 +60,18 @@ export interface EvidenceManifest {
     sha256: string;
   };
 }
+
+/**
+ * D102: tipos de retorno dos construtores de manifesto. `source` é obrigatório em cada um (só os
+ * manifestos antigos, já gravados, não têm o campo), e cada modo exige o endereço que lhe cabe:
+ * um terceiro modo precisa declarar o próprio tipo em vez de esquecer o `source`.
+ */
+export type ServerCaptureManifest = EvidenceManifest & { source: 'SERVER_CAPTURE'; requestedUrl: string };
+export type ClientUploadManifest = EvidenceManifest & {
+  source: 'CLIENT_UPLOAD';
+  declaredTargetUrl: string;
+  requestedUrl?: never;
+};
 
 /** Onde o manifesto foi guardado e o hash dele (coluna JSONB `metadata`, chave `manifest`). */
 export interface ManifestInfo {

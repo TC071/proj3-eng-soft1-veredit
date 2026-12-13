@@ -64,7 +64,6 @@ describe.skipIf(!database)('upload de vídeo com carteira isolada no PostgreSQL 
       recordId,
       userId,
       organizationId,
-      organizationRole: 'RECORDER',
       buffer: VIDEO,
       mimeType: 'video/webm',
       sizeBytes: VIDEO.length,
