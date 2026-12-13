@@ -33,7 +33,8 @@ describe.skipIf(!database)('upload de vídeo com carteira isolada no PostgreSQL 
   const userA = id('a');
   const userB = id('b');
   const hasher = new Sha256IntegrityHasher();
-  const VIDEO = Buffer.from('webm-de-integracao'.repeat(5000));
+  // D99: começa com a assinatura EBML do WebM
+  const VIDEO = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('webm-de-integracao'.repeat(5000))]);
 
   async function cleanup() {
     const client = await pool.connect();
@@ -67,7 +68,8 @@ describe.skipIf(!database)('upload de vídeo com carteira isolada no PostgreSQL 
       mimeType: 'video/webm',
       sizeBytes: VIDEO.length,
       declaredDurationMs: 45_000,
-      recordedAtUtc: new Date('2026-12-08T12:00:00.000Z'),
+      // D99: a gravação precisa caber na janela (depois da criação do registro, antes de agora)
+      recordedAtUtc: new Date(Date.now() - 60_000),
       clientUserAgent: 'Mozilla/5.0 (integração)',
       clientIp: '203.0.113.7',
     });

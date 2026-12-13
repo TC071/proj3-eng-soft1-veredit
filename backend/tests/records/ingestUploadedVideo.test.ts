@@ -10,7 +10,10 @@ import { RecordNotFoundError } from '../../src/modules/records/domain/RecordNotF
 import { NotRecordOwnerError } from '../../src/modules/records/domain/NotRecordOwnerError';
 import { RecordAlreadyCompletedError } from '../../src/modules/records/domain/RecordBusyError';
 import {
+  EmptyVideoError,
+  RecordedAtOutOfRangeError,
   UnsupportedVideoMimeTypeError,
+  VideoContentNotWebmError,
   VideoDurationOutOfRangeError,
   VideoTooLargeError,
   WrongCaptureTypeForUploadError,
@@ -29,6 +32,8 @@ function makeRecord(overrides: Partial<ConstructorParameters<typeof EvidenceReco
     status: 'PENDING',
     captureType: 'VIDEO',
     title: 'Gravação',
+    // criado há 10 min: a gravação (há 1 min) cabe na janela da D99
+    createdAt: new Date(Date.now() - 10 * 60 * 1000),
     ...overrides,
   });
 }
@@ -73,7 +78,11 @@ function makeWallet(overrides: Partial<ICreditWallet> = {}): ICreditWallet {
 }
 
 const hasher = new Sha256IntegrityHasher();
-const VIDEO = Buffer.from('webm-bytes-de-teste'.repeat(10000));
+/** D99: começa com a assinatura EBML do WebM (0x1A 0x45 0xDF 0xA3). */
+const WEBM_SIGNATURE = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+const VIDEO = Buffer.concat([WEBM_SIGNATURE, Buffer.from('webm-bytes-de-teste'.repeat(10000))]);
+const MINUTE = 60 * 1000;
+const RECORDED_AT = new Date(Date.now() - MINUTE);
 
 function dto(overrides: Partial<IngestUploadedVideoDTO> = {}): IngestUploadedVideoDTO {
   return {
@@ -85,7 +94,7 @@ function dto(overrides: Partial<IngestUploadedVideoDTO> = {}): IngestUploadedVid
     mimeType: 'video/webm',
     sizeBytes: VIDEO.length,
     declaredDurationMs: 30_000,
-    recordedAtUtc: new Date('2026-12-08T12:00:00.000Z'),
+    recordedAtUtc: RECORDED_AT,
     clientUserAgent: 'Mozilla/5.0 (teste)',
     clientIp: '203.0.113.7',
     ...overrides,
@@ -119,7 +128,7 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(saved.equals(VIDEO)).toBe(true);
     expect(repo.record.sha256Hash).toBe(hasher.calculateHash(VIDEO));
     expect(repo.record.serverIp).toBe('203.0.113.7');
-    expect(repo.record.capturedAt?.toISOString()).toBe('2026-12-08T12:00:00.000Z');
+    expect(repo.record.capturedAt?.toISOString()).toBe(RECORDED_AT.toISOString());
     expect(readCaptureInfo(repo.record)?.source).toBe('CLIENT_UPLOAD');
 
     // manifesto variante CLIENT_UPLOAD, com o hash do vídeo; hash do manifesto confere
@@ -191,6 +200,53 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(wallet.confirmReservation).not.toHaveBeenCalled();
     expect(repo.record.status).toBe('FAILED');
     expect(readCaptureInfo(repo.record)?.failureReason).toContain('disco cheio');
+  });
+
+  it('arquivo vazio: EmptyVideoError, sem travar o registro nem reservar crédito', async () => {
+    const empty = Buffer.alloc(0);
+    const { useCase, wallet, repo, storage } = setup();
+    await expect(useCase.execute(dto({ buffer: empty, sizeBytes: 0 }))).rejects.toBeInstanceOf(EmptyVideoError);
+    expect(wallet.reserveForCapture).not.toHaveBeenCalled();
+    expect(storage.save).not.toHaveBeenCalled();
+    expect(repo.record.status).toBe('PENDING');
+  });
+
+  it.each([
+    ['PDF com mime video/webm', Buffer.from('%PDF-1.4 conteudo qualquer')],
+    ['menos de 4 bytes', Buffer.from([0x1a, 0x45])],
+    ['assinatura quase certa', Buffer.from([0x1a, 0x45, 0xdf, 0xa4, 0x00])],
+  ])('conteúdo que não é WebM (%s): VideoContentNotWebmError, sem reservar crédito', async (_label, buffer) => {
+    const { useCase, wallet, repo } = setup();
+    await expect(useCase.execute(dto({ buffer, sizeBytes: buffer.length }))).rejects.toBeInstanceOf(VideoContentNotWebmError);
+    expect(wallet.reserveForCapture).not.toHaveBeenCalled();
+    expect(repo.record.status).toBe('PENDING');
+  });
+
+  it.each([
+    ['no futuro', () => new Date(Date.now() + 10 * MINUTE), 30_000],
+    ['ano 9999', () => new Date('9999-01-01T00:00:00.000Z'), 30_000],
+    ['antes da criação do registro', () => new Date(Date.now() - 20 * MINUTE), 30_000],
+    ['data inválida', () => new Date(Number.NaN), 30_000],
+    // o início (4 min à frente) cabe na tolerância de 5 min, mas o fim (início + 2 min) passa dela
+    ['fim da gravação depois de agora', () => new Date(Date.now() + 4 * MINUTE), 120_000],
+  ])('recordedAtUtc fora da janela (%s): RecordedAtOutOfRangeError, sem reservar crédito', async (_label, at, declaredDurationMs) => {
+    const { useCase, wallet, repo } = setup();
+    await expect(useCase.execute(dto({ recordedAtUtc: at(), declaredDurationMs }))).rejects.toBeInstanceOf(RecordedAtOutOfRangeError);
+    expect(wallet.reserveForCapture).not.toHaveBeenCalled();
+    expect(repo.record.status).toBe('PENDING');
+  });
+
+  it('recordedAtUtc dentro da tolerância de 5 min (relógio do navegador adiantado ou registro recém-criado) é aceito', async () => {
+    const createdAt = new Date();
+    const { useCase } = setup({ record: makeRecord({ createdAt }) });
+    // relógio do navegador 3 min atrasado: a gravação "começou" antes da criação do registro
+    const behind = await setup({ record: makeRecord({ createdAt }) }).useCase.execute(
+      dto({ recordedAtUtc: new Date(createdAt.getTime() - 3 * MINUTE), declaredDurationMs: 120_000 })
+    );
+    expect(behind.status).toBe('COMPLETED');
+    // relógio do navegador 2 min adiantado: início e fim um pouco no futuro
+    const ahead = await useCase.execute(dto({ recordedAtUtc: new Date(Date.now() + 2 * MINUTE), declaredDurationMs: 30_000 }));
+    expect(ahead.status).toBe('COMPLETED');
   });
 
   it('registro de outra organização: RecordNotFoundError (404)', async () => {

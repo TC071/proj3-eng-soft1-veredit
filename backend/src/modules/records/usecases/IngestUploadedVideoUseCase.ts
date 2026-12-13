@@ -12,12 +12,17 @@ import { RecordActor } from '../domain/RecordActor';
 import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
 import { RecordNotFoundError } from '../domain/RecordNotFoundError';
 import {
+  EmptyVideoError,
+  RECORDED_AT_CLOCK_SKEW_MS,
+  RecordedAtOutOfRangeError,
   UnsupportedVideoMimeTypeError,
   VIDEO_UPLOAD_MAX_BYTES,
   VIDEO_UPLOAD_MAX_DURATION_MS,
   VIDEO_UPLOAD_MIME_TYPE,
+  VideoContentNotWebmError,
   VideoDurationOutOfRangeError,
   VideoTooLargeError,
+  WEBM_EBML_SIGNATURE,
   WrongCaptureTypeForUploadError,
 } from '../domain/VideoUploadErrors';
 
@@ -25,6 +30,7 @@ import {
 const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
 const DEFAULT_CAPTURE_COST = 1;
 const HASH_CHUNK_SIZE = 64 * 1024;
+const WEBM_SIGNATURE = Buffer.from(WEBM_EBML_SIGNATURE);
 
 export interface IngestUploadedVideoDTO extends RecordActor {
   recordId: string;
@@ -71,8 +77,9 @@ export class IngestUploadedVideoUseCase {
     if (found.captureType !== 'VIDEO') throw new WrongCaptureTypeForUploadError();
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
 
-    // 5. Validações do payload, antes de reservar crédito
+    // 5. Validações do payload e da data da gravação (D99), antes de travar o registro e reservar crédito
     this.validatePayload(dto);
+    this.validateRecordedAt(dto, found);
 
     // 6. Mesma trava otimista (D65) da captura de tela
     const now = new Date();
@@ -142,12 +149,35 @@ export class IngestUploadedVideoUseCase {
 
   private validatePayload(dto: IngestUploadedVideoDTO): void {
     if (dto.mimeType !== VIDEO_UPLOAD_MIME_TYPE) throw new UnsupportedVideoMimeTypeError(dto.mimeType);
+    // D99: um blob vazio (MediaRecorder que falhou) ou um arquivo que só declara video/webm
+    // não pode virar evidência concluída nem consumir crédito
+    if (dto.buffer.length === 0) throw new EmptyVideoError();
+    if (!dto.buffer.subarray(0, WEBM_SIGNATURE.length).equals(WEBM_SIGNATURE)) throw new VideoContentNotWebmError();
     if (dto.sizeBytes > VIDEO_UPLOAD_MAX_BYTES || dto.buffer.length > VIDEO_UPLOAD_MAX_BYTES) {
       throw new VideoTooLargeError();
     }
     const duration = dto.declaredDurationMs;
     if (!Number.isFinite(duration) || duration <= 0 || duration > VIDEO_UPLOAD_MAX_DURATION_MS) {
       throw new VideoDurationOutOfRangeError();
+    }
+  }
+
+  /**
+   * D99: a data da gravação vira `captured_at`, a data exibida da evidência. Ela precisa caber numa
+   * janela coerente: não no futuro, não antes da criação do registro, e o fim da gravação
+   * (data + duração declarada) não pode passar do momento do envio. Tolerância de 5 min de relógio.
+   */
+  private validateRecordedAt(dto: IngestUploadedVideoDTO, record: EvidenceRecord): void {
+    const recordedAt = dto.recordedAtUtc.getTime();
+    const latest = Date.now() + RECORDED_AT_CLOCK_SKEW_MS;
+    const earliest = record.createdAt.getTime() - RECORDED_AT_CLOCK_SKEW_MS;
+    if (
+      !Number.isFinite(recordedAt) ||
+      recordedAt > latest ||
+      recordedAt < earliest ||
+      recordedAt + dto.declaredDurationMs > latest
+    ) {
+      throw new RecordedAtOutOfRangeError();
     }
   }
 

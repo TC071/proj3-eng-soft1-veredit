@@ -31,7 +31,10 @@ import {
 import { UnsupportedCaptureTypeError } from '../domain/ICaptureStrategyRegistry';
 import { IngestUploadedVideoUseCase } from '../usecases/IngestUploadedVideoUseCase';
 import {
+  EmptyVideoError,
+  RecordedAtOutOfRangeError,
   UnsupportedVideoMimeTypeError,
+  VideoContentNotWebmError,
   VideoDurationOutOfRangeError,
   VideoTooLargeError,
   WrongCaptureTypeForUploadError,
@@ -157,8 +160,11 @@ export class RecordsController {
     } catch (err: any) {
       const status =
         err instanceof RecordNotFoundError ? 404
-        : err instanceof WrongCaptureTypeForUploadError || err instanceof VideoDurationOutOfRangeError ? 400
-        : err instanceof UnsupportedVideoMimeTypeError ? 415
+        : err instanceof WrongCaptureTypeForUploadError
+          || err instanceof VideoDurationOutOfRangeError
+          || err instanceof EmptyVideoError
+          || err instanceof RecordedAtOutOfRangeError ? 400
+        : err instanceof UnsupportedVideoMimeTypeError || err instanceof VideoContentNotWebmError ? 415
         : err instanceof VideoTooLargeError ? 413
         : err instanceof InsufficientCaptureCreditsError ? 402
         : err instanceof CaptureFailedError ? 422

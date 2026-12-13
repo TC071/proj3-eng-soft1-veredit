@@ -4,7 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { UnsupportedCaptureTypeError } from '../../src/modules/records/domain/ICaptureStrategyRegistry';
 import { InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
 import {
+  EmptyVideoError,
+  RecordedAtOutOfRangeError,
   UnsupportedVideoMimeTypeError,
+  VideoContentNotWebmError,
   VideoDurationOutOfRangeError,
   VideoTooLargeError,
   WrongCaptureTypeForUploadError,
@@ -164,7 +167,10 @@ describe('RecordsController.uploadVideo (D98)', () => {
   it.each([
     [new WrongCaptureTypeForUploadError(), 400],
     [new VideoDurationOutOfRangeError(), 400],
+    [new EmptyVideoError(), 400],
+    [new RecordedAtOutOfRangeError(), 400],
     [new UnsupportedVideoMimeTypeError('video/mp4'), 415],
+    [new VideoContentNotWebmError(), 415],
     [new VideoTooLargeError(), 413],
     [new InsufficientCaptureCreditsError(1, 0), 402],
   ])('mapeia %s para HTTP %i', async (error, status) => {
@@ -191,6 +197,31 @@ describe('RecordsController.uploadVideo (D98)', () => {
     );
     expect(res.statusCode).toBe(400);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it.each(['2026', 'Dec 1 1990', '1', '2026-12-08', '2026-12-08T12:00:00'])(
+    '400 com recordedAtUtc que não é ISO 8601 completo com fuso (%s)',
+    async (recordedAtUtc) => {
+      const execute = vi.fn();
+      const res = fakeRes();
+      await uploadController({ execute }).uploadVideo(
+        uploadReq({ body: { declaredDurationMs: '30000', recordedAtUtc } }) as any,
+        res
+      );
+      expect(res.statusCode).toBe(400);
+      expect(execute).not.toHaveBeenCalled();
+    }
+  );
+
+  it('aceita recordedAtUtc ISO 8601 com deslocamento (-03:00) e converte para o instante certo', async () => {
+    const execute = vi.fn(async () => ({ id: 'reg-1', status: 'COMPLETED' }));
+    const res = fakeRes();
+    await uploadController({ execute }).uploadVideo(
+      uploadReq({ body: { declaredDurationMs: '30000', recordedAtUtc: '2026-12-08T09:00:00-03:00' } }) as any,
+      res
+    );
+    expect(res.statusCode).toBe(200);
+    expect((execute.mock.calls[0] as any[])[0].recordedAtUtc).toEqual(new Date('2026-12-08T12:00:00.000Z'));
   });
 
   it('POST /capture de um registro VIDEO devolve 400 (UnsupportedCaptureTypeError), não 500', async () => {

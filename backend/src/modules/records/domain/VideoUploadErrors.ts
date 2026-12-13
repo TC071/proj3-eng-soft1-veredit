@@ -39,3 +39,41 @@ export class VideoDurationOutOfRangeError extends Error {
     this.name = 'VideoDurationOutOfRangeError';
   }
 }
+
+/**
+ * D99: assinatura EBML do início de todo arquivo WebM/Matroska. Basta conferir esses 4 bytes para
+ * recusar um arquivo que só declara `video/webm` no cabeçalho da parte, mas é outra coisa.
+ */
+export const WEBM_EBML_SIGNATURE: readonly number[] = [0x1a, 0x45, 0xdf, 0xa3];
+
+/** D99: tolerância de relógio entre o navegador e o servidor na data da gravação. */
+export const RECORDED_AT_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/** D99: o arquivo chegou vazio (por exemplo, o MediaRecorder falhou e gerou um blob de 0 bytes). Responde 400. */
+export class EmptyVideoError extends Error {
+  constructor() {
+    super('O arquivo de vídeo enviado está vazio.');
+    this.name = 'EmptyVideoError';
+  }
+}
+
+/** D99: o conteúdo não começa com a assinatura do WebM, embora o mime declarado seja `video/webm`. Responde 415. */
+export class VideoContentNotWebmError extends Error {
+  constructor() {
+    super(`O conteúdo enviado não é um vídeo WebM: envie um arquivo ${VIDEO_UPLOAD_MIME_TYPE}.`);
+    this.name = 'VideoContentNotWebmError';
+  }
+}
+
+/**
+ * D99: a data da gravação está fora da janela possível: no futuro, antes de o registro ser criado,
+ * ou com o fim da gravação (data + duração) depois de agora. Tolerância de 5 min. Responde 400.
+ */
+export class RecordedAtOutOfRangeError extends Error {
+  constructor() {
+    super(
+      'A data da gravação está fora do intervalo possível: ela não pode estar no futuro, ser anterior à criação do registro, nem terminar depois do envio.'
+    );
+    this.name = 'RecordedAtOutOfRangeError';
+  }
+}

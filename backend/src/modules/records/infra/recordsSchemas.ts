@@ -80,7 +80,10 @@ export const listRecordsQuerySchema = z
 
 /**
  * D98: campos de texto do multipart do upload de vídeo (chegam como string).
- * Só confere o formato; a faixa da duração (até 120 000 ms) é regra do caso de uso.
+ * Só confere o formato; a faixa da duração (até 120 000 ms) e a janela da data da gravação (D99)
+ * são regras do caso de uso. A data precisa ser ISO 8601 completo, com `Z` ou deslocamento
+ * (`2026-12-08T12:00:00.000Z`, `2026-12-08T09:00:00-03:00`): textos como "2026" ou "Dec 1 1990",
+ * que `new Date()` aceitaria, são recusados.
  */
 export const uploadVideoMetadataSchema = z.object({
   declaredDurationMs: z.coerce
@@ -88,6 +91,6 @@ export const uploadVideoMetadataSchema = z.object({
     .finite('A duração da gravação deve ser um número em milissegundos.'),
   recordedAtUtc: z
     .string({ required_error: 'Informe a data e hora da gravação.', invalid_type_error: 'A data da gravação deve ser um texto.' })
-    .refine((value) => !Number.isNaN(new Date(value).getTime()), 'Informe a data e hora da gravação em formato ISO 8601.')
+    .datetime({ offset: true, message: 'Informe a data e hora da gravação em formato ISO 8601 (ex.: 2026-12-08T12:00:00.000Z).' })
     .transform((value) => new Date(value)),
 });
