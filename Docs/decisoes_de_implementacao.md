@@ -1267,16 +1267,81 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 ## D98 — REQ 09 em modo cliente: o vídeo é gravado no navegador do usuário e enviado ao servidor
 
-**Status:** implementada (Fase 1 do REQ 09 em modo cliente).
+**Status:** implementada (Fase 1 do REQ 09 em modo cliente). Ajustada na revisão do PR #40 (D99 a D102).
 
 - **Contexto:** a `VideoCaptureStrategy` (Puppeteer `page.screencast()`) depende de `ffmpeg` no runtime e grava em um navegador headless no servidor. Isso dificulta gravar interações do próprio usuário (sessão logada, cliques, navegação real) e aumenta o custo de infraestrutura. A equipe decidiu que o REQ 09 é gravar o que o usuário faz na tela dele.
 - **Decisão:**
-  - a gravação passa a rodar no navegador do usuário via `getDisplayMedia` + `MediaRecorder` (Fase 2, frontend); o backend recebe o WebM por `POST /api/records/:recordId/upload` (multipart, campo `file`, mais `declaredDurationMs` e `recordedAtUtc`), valida, hasheia (ADR 7), persiste e debita 1 crédito (reserva + confirmação atômicas, estorno em qualquer falha);
+  - a gravação passa a rodar no navegador do usuário via `getDisplayMedia` + `MediaRecorder` (Fase 2, frontend); o backend recebe o WebM por `POST /api/records/:recordId/upload` (multipart, campo `file`, mais `declaredDurationMs` e `recordedAtUtc`), valida, hasheia (ADR 7), persiste e debita 1 crédito;
+  - **cobrança (texto corrigido na revisão do PR #40):** reserva e confirmação **não** são atômicas. São duas chamadas separadas à carteira, com o trabalho no meio. O que acontece em cada ponto:
+    1. todas as validações (mime, arquivo vazio, assinatura WebM, tamanho, duração, janela da data, D99) rodam antes de travar o registro: nada é travado nem reservado;
+    2. a trava (`claimForCapture`, um `UPDATE` atômico, D65) deixa só um envio passar; o outro recebe **409** (`RecordBusyError`) sem reservar crédito;
+    3. a reserva (`reserveForCapture`) debita o saldo numa transação própria. Sem saldo ou com conflito de reserva, o registro vai para `FAILED` e a API responde 402/409; numa falha interna da carteira, `FAILED` e 422 com mensagem genérica. Nos três casos nada fica reservado;
+    4. hash, gravação do vídeo e do manifesto e o `update` que conclui o registro. Se qualquer um falhar, o crédito é **estornado primeiro** e só depois o registro é marcado `FAILED`. Se a marcação também falhar (banco fora do ar), o erro vai para o log e o registro fica `CAPTURING` até ser tratado como abandonado (10 min), quando aceita novo envio. Se o próprio estorno falhar, o erro vai para o log e a reserva fica aberta; o próximo envio do mesmo registro a reaproveita (`findOpenReservationId`, D94), sem cobrar de novo;
+    5. a confirmação (`confirmReservation`) roda depois de o registro estar `COMPLETED`. Se falhar, o erro vai para o log e o registro continua `COMPLETED`: o saldo já foi debitado na reserva, mas o lançamento `CONFIRM` fica faltando, e a reserva aparece como aberta no extrato até uma conciliação manual;
+  - **mensagens de erro (C-03):** numa falha interna (storage, banco, carteira) o cliente recebe só uma mensagem genérica, e o detalhe vai para o log com o id do registro. O `failureReason` gravado no registro, que a tela de detalhes mostra, também é o genérico. Erros de domínio (sem saldo, conflito, validações) continuam com a própria mensagem;
   - novo `IngestUploadedVideoUseCase`, separado do `CaptureEvidenceUseCase` (princípio **O**), sem reusar `ICaptureStrategy` (princípio **I**: a assinatura recebe uma URL, e aqui o cliente entrega os bytes). Depende só de interfaces do domínio (**D**); a leitura do multipart (busboy) fica na infra;
   - `VideoCaptureStrategy` continua no código como fallback oculto, desregistrada do `CaptureStrategyRegistry` público (`app.ts` registra só `SCREENSHOT`; `buildFallbackVideoStrategy` permite reativar); `ffmpeg` fica no Dockerfile;
   - `POST /api/records/:recordId/capture` num registro `VIDEO` responde **400** (`UnsupportedCaptureTypeError`); para isso o `CaptureEvidenceUseCase` passou a consultar o registry antes de travar o registro e reservar crédito, sem mudar o comportamento dos tipos suportados;
   - o manifesto segue como um único tipo `EvidenceManifest` com o campo `source` e os campos exclusivos de cada modo opcionais (em vez de um `IManifestBuilder` por modo): ele é só dado serializado, não há comportamento a variar;
-  - `CaptureInfo.source = 'CLIENT_UPLOAD'` marca o registro para que a tela de detalhes não exija código HTTP (que não existe nesse modo) para considerar a evidência íntegra.
+  - `CaptureInfo.source = 'CLIENT_UPLOAD'` marca o registro para que a tela de detalhes não exija código HTTP (que não existe nesse modo) para considerar a evidência íntegra;
+  - **IP de quem enviou (revisão do PR #40, D100):** fica em `CaptureInfo.uploadedFromIp` (coluna JSONB `metadata`) e no manifesto (`uploadedFromIp`), **não** na coluna `server_ip`, que fica `NULL` nos registros `CLIENT_UPLOAD`. A duração declarada fica em `CaptureInfo.durationMs` e no manifesto.
 - **Consequências para a ADR 7:** o hash SHA-256 segue cobrindo a integridade do arquivo. A **neutralidade** da coleta (servidor como terceira testemunha, com IP, cabeçalhos e data carimbados por ele) **cai** no modo VIDEO. O `manifest.json` ganha a variante `source: 'CLIENT_UPLOAD'` sem `serverIp`, `httpStatus`, `httpHeaders` nem `finalUrl`, e com `declaredTargetUrl`, `capturedAtUtc` (data da gravação informada pelo cliente), `uploadedAtUtc` (carimbado pelo servidor), `uploadedFromIp`, `clientUserAgent` e `durationMs` (declarada). **A ADR 7 permanece inalterada**; a diferença de regime fica registrada aqui e deve ser apresentada na sessão supervisionada antes de qualquer alteração formal.
 - **Limites:** `video/webm` (parâmetros como `;codecs=vp9` são ignorados), 50 MiB (`52 428 800` bytes, recusado já na leitura do multipart) e 120 000 ms de duração declarada. As validações rodam antes de reservar crédito.
-- **Fora desta fase:** interface de gravação (Fase 2); ajuste do PDF/ZIP (o relatório mostra `IP do Servidor de Coleta` com o IP do upload para registros `CLIENT_UPLOAD`, ponto a rever); e-mail do REQ 10 reaproveitado como está.
+- **Fora desta fase:** interface de gravação (Fase 2; até ela entrar, a opção "Vídeo" fica escondida no frontend, D101); e-mail do REQ 10 reaproveitado como está.
+- **Pendências registradas na revisão do PR #40** (ficam para os próximos PRs):
+  - **PDF do relatório (REQ 14) para `CLIENT_UPLOAD`:** o PDF calcula "Início/Fim da Coleta" e "Duração" a partir de `startedAt`/`finishedAt`, que no envio marcam o processamento no servidor (milissegundos depois de o corpo chegar), e não a gravação: um vídeo de 2 min sai com duração de frações de segundo, e a data declarada não aparece. O PDF precisa ramificar por `captureInfo.source` e usar `capturedAt` (data declarada da gravação) e `captureInfo.durationMs`. O campo "IP do Servidor de Coleta" agora sai "Nao informado" nesses registros (D100); o rótulo e o valor devem passar a ser "IP de envio" com `captureInfo.uploadedFromIp`. A tela de detalhes tem o mesmo rótulo "IP do servidor" a rever;
+  - **colaborador comum de cobrança e trava (achado 7):** trava otimista, reserva, `fail`, `safeRefund`, `safeConfirm`, `safeNotifyRecording` e `ABANDONED_CAPTURE_MS` estão duplicados entre `IngestUploadedVideoUseCase` e `CaptureEvidenceUseCase`. Extrair um colaborador de domínio ("travar → reservar → concluir/estornar") e corrigir junto o `CaptureEvidenceUseCase`, que ainda marca `FAILED` antes de estornar (a ordem corrigida aqui só vale para o envio de vídeo);
+  - **arquivo inteiro em memória antes de conferir o registro (achado 9):** o middleware guarda até 50 MiB (pico de ~2 × 50 MiB no `Buffer.concat`) antes de saber se o registro existe, é do usuário, é `VIDEO` e tem saldo. Saídas: conferir o registro antes de ler o corpo, ou gravar a parte em arquivo temporário com o hash calculado durante a leitura;
+  - **`Connection: close` durante o envio (achado 10):** num erro com corpo pequeno (400 de `filesLimit`, campo truncado), fechar a conexão com o cliente ainda enviando pode virar `EPIPE`/`ECONNRESET` no cliente em vez do 400. Drenar o resto com `req.resume()` nesses casos e fechar só no 413. O teste do 413 com 200 MiB confere o status no servidor por causa disso;
+  - **limite de campos (`fieldsLimit`) no multipart:** campos além do 10º são descartados sem aviso; tratar como o campo truncado (400);
+  - **mensagem genérica no `CaptureEvidenceUseCase` (C-03):** a captura de tela ainda devolve `Falha na captura: ${err.message}` ao cliente e grava a mensagem interna em `failureReason`. Aplicar o mesmo tratamento do envio de vídeo.
+
+## D99 — Validação do conteúdo enviado e da data da gravação no envio de vídeo
+
+**Status:** implementada (revisão do PR #40, achados 1 e 2). Completa a D98.
+
+- **Contexto:** a validação do envio só olhava o mime declarado no cabeçalho da parte e o tamanho. Um arquivo vazio (o `MediaRecorder` falhou e gerou um blob de 0 bytes) ou um arquivo de outro tipo com mime `video/webm` virava evidência `COMPLETED` e consumia 1 crédito, e `COMPLETED` é estado final (`RecordAlreadyCompletedError`): o usuário não conseguia refazer a gravação. A data da gravação (`recordedAtUtc`) aceitava qualquer texto que `new Date()` lesse (`"2026"`, `"Dec 1 1990"`, `"9999-12-31"`) e vai para `captured_at`, a data exibida da evidência na listagem, na tela de detalhes e no e-mail do REQ 10.
+- **Decisão:**
+  - **arquivo vazio:** `EmptyVideoError` → **400**;
+  - **assinatura do WebM:** os 4 primeiros bytes precisam ser a assinatura EBML (`0x1A 0x45 0xDF 0xA3`), comum a todo WebM/Matroska. Se não forem, `VideoContentNotWebmError` → **415**. É uma conferência barata (4 bytes), não uma validação completa do contêiner: um arquivo com a assinatura certa e o resto corrompido ainda passa, e o player do navegador é que vai recusar. Isso basta para o caso real (blob vazio, arquivo trocado) sem trazer um parser de Matroska para o backend;
+  - **formato da data:** o schema exige ISO 8601 completo com fuso (`z.string().datetime({ offset: true })`): `2026-12-08T12:00:00.000Z` e `2026-12-08T09:00:00-03:00` passam; `2026-12-08`, `2026-12-08T12:00:00` (sem fuso), `"2026"` e `"Dec 1 1990"` dão 400;
+  - **janela da data (regra de domínio, no caso de uso):** a gravação não pode estar no futuro, não pode ser anterior à criação do registro, e o fim dela (data + duração declarada) não pode passar do momento do envio. Tolerância de **5 min** para cada limite, para absorver a diferença entre o relógio do navegador e o do servidor. Fora da janela: `RecordedAtOutOfRangeError` → **400**;
+  - ordem das validações: mime, vazio, assinatura, tamanho, duração, janela da data. Todas rodam **antes** de travar o registro e de reservar crédito, então uma recusa não deixa o registro `CAPTURING` nem mexe na carteira.
+- **Onde divergiu da proposta da revisão:** o conteúdo que não é WebM usa um erro próprio (`VideoContentNotWebmError`, também 415) em vez de reaproveitar `UnsupportedVideoMimeTypeError`. Com o erro antigo, a mensagem diria "Formato de vídeo não suportado (video/webm)", citando justamente o formato aceito. A janela também recusa uma data inválida (`NaN`) por segurança, mesmo que o schema já impeça.
+- **Consequências:** os dados de teste passaram a começar com a assinatura EBML. A data de gravação continua sendo **declarada** pelo cliente (D98): a janela só impede valores impossíveis, não prova a data.
+
+## D100 — IP de quem enviou o vídeo fica no `CaptureInfo`, e `server_ip` fica nulo no `CLIENT_UPLOAD`
+
+**Status:** implementada (revisão do PR #40, achado 3). Completa a D98.
+
+- **Contexto:** o caso de uso gravava o IP do cliente (`req.ip`) na coluna `server_ip`. Essa coluna é o IP do servidor que respondeu a página capturada; a tela de detalhes a mostra como "IP do servidor" e o PDF como "IP do Servidor de Coleta". No modo cliente não existe servidor testemunha, então o valor era um IP de outra natureza com o rótulo errado, e cada registro gravado assim precisaria de correção depois.
+- **Decisão:**
+  - `server_ip` fica **`NULL`** nos registros `CLIENT_UPLOAD`. `EvidenceRecord.markAsCompleted` passou a aceitar `serverIp: string | undefined`; o envio de vídeo passa `undefined`, e o repositório já gravava `record.serverIp || null`;
+  - o IP de onde o servidor viu o envio chegar vai para `CaptureInfo.uploadedFromIp` (coluna JSONB `metadata`, chave `capture`), junto com a duração declarada em `CaptureInfo.durationMs`. Os dois continuam também no manifesto (`uploadedFromIp`, `durationMs`), que é o documento com hash;
+  - **sem migração:** a coluna `server_ip` (`VARCHAR(45)`, esquema inicial) aceita nulo, e nenhuma restrição a exige em registros `COMPLETED` (`ck_records_completed_has_proof` só pede `sha256_hash`, `file_path` e `captured_at`). O `CaptureInfo` já vive no JSONB `metadata` justamente para crescer sem migrar (D09, D10). Por isso foi escolhido este caminho, e não uma coluna nova `uploaded_from_ip`;
+  - a captura de tela (`SCREENSHOT`) não muda: continua gravando o IP do servidor da página em `server_ip`.
+- **Onde divergiu da proposta da revisão:** a revisão sugeria passar `''` ou tornar o parâmetro opcional. Foi usado `undefined` explícito no tipo (`string | undefined`): o resultado no banco é o mesmo (`NULL`), mas o tipo deixa claro que a ausência é intencional, e a chamada da captura de tela não muda.
+- **Consequências:** até o ajuste do PDF (pendência na D98), o relatório de um registro `CLIENT_UPLOAD` mostra "IP do Servidor de Coleta: Nao informado", e a tela de detalhes mostra "—". É o valor honesto: não houve servidor de coleta.
+
+## D101 — Opção "Vídeo" escondida na tela de nova captura até a interface de gravação
+
+**Status:** implementada (revisão do PR #40, achado 5). Temporária: desfazer no PR da Fase 2 do REQ 09 (D98).
+
+- **Contexto:** com a D98, `POST /api/records/:recordId/capture` num registro `VIDEO` responde 400, porque o servidor não grava mais vídeo sozinho. A tela de nova captura (`DashboardPage`) ainda oferecia "Vídeo de navegação", criava o registro com `POST /records` e chamava `/capture`: cada tentativa deixaria um registro `VIDEO` `PENDING` órfão e um erro para o usuário, até o PR da interface de gravação entrar.
+- **Decisão:**
+  - a opção fica atrás da constante `VIDEO_CAPTURE_ENABLED = false` no topo de `frontend/src/pages/DashboardPage.tsx`, com comentário apontando para esta decisão e para a D98. Com a constante falsa, o cartão "Vídeo de navegação" não é renderizado e a grade do formato passa a ter uma coluna;
+  - nenhum código do vídeo foi apagado: o estado `captureType`, a exibição de registros `VIDEO` já existentes (player, rótulos, downloads) e o cartão em si continuam no arquivo;
+  - para reativar, basta trocar a constante para `true` no mesmo PR que trouxer a gravação no navegador (`getDisplayMedia` + `MediaRecorder` + envio para `/upload`).
+- **Alternativa descartada:** combinar que os dois PRs entrem juntos. Deixaria o `master` com o fluxo quebrado se a Fase 2 atrasasse.
+
+## D102 — Manifesto `CLIENT_UPLOAD` só com `declaredTargetUrl`, e construtores com `source` obrigatório
+
+**Status:** implementada (revisão do PR #40, achado 12). Completa a D98.
+
+- **Contexto:** o manifesto `CLIENT_UPLOAD` repetia o endereço do registro em `requestedUrl` e em `declaredTargetUrl`. Além disso, `source` é opcional em `EvidenceManifest` (manifestos antigos não têm o campo), e nada impedia um construtor novo de esquecê-lo.
+- **Decisão:**
+  - no `CLIENT_UPLOAD` o endereço vai **só** em `declaredTargetUrl`. `requestedUrl` passa a significar o endereço que o servidor abriu e existe só no `SERVER_CAPTURE` (inclusive nos manifestos antigos, sem `source`, que sempre o têm). Por isso o campo ficou opcional no tipo base;
+  - os construtores devolvem tipos próprios: `ServerCaptureManifest` (`source: 'SERVER_CAPTURE'` e `requestedUrl` obrigatórios, usado pelo `CaptureEvidenceUseCase`) e `ClientUploadManifest` (`source: 'CLIENT_UPLOAD'` e `declaredTargetUrl` obrigatórios, `requestedUrl` proibido, usado pelo `IngestUploadedVideoUseCase`). Um terceiro modo precisa declarar o próprio tipo;
+  - nenhum código lê `requestedUrl` do JSON do manifesto: o PDF usa `record.targetUrl`, e o ZIP inclui os bytes do manifesto como foram gravados. Os manifestos já gravados não mudam (os bytes nunca são serializados de novo).
+- **Outros ajustes menores do mesmo achado:** `organizationRole` saiu do DTO do envio de vídeo e do controller (não era usado; o controller ainda forçava `req.user!.organizationRole!`). No multipart, um campo de texto com nome ou valor cortado pelo limite de 1 KiB (`info.nameTruncated` / `info.valueTruncated`) agora dá **400**, em vez de seguir com o valor cortado sem aviso. O `fieldsLimit` ficou como pendência na D98.
+- **Consequência:** a alteração de tipo no `CaptureEvidenceUseCase` é só a anotação do retorno de `buildManifest`; o manifesto da captura de tela sai idêntico.
