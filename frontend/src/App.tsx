@@ -10,6 +10,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MembersPage } from './pages/MembersPage';
 import { WalletPage } from './pages/WalletPage';
+import { RemoteBrowserSpikePage } from './pages/RemoteBrowserSpikePage';
 import { ROUTES, type LoginLocationState } from './routes';
 
 /**
@@ -120,6 +121,11 @@ const AppContent: React.FC = () => {
           <Route
             path={ROUTES.wallet}
             element={<RequireAuth><AuthenticatedLayout><WalletPage /></AuthenticatedLayout></RequireAuth>}
+          />
+          {/* Spike D01: navegador remoto, só para usuário logado e sem painel lateral */}
+          <Route
+            path={ROUTES.remoteBrowserSpike}
+            element={<RequireAuth><RemoteBrowserSpikePage /></RequireAuth>}
           />
           <Route
             path="*"

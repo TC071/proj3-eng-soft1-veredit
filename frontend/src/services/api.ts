@@ -1,4 +1,6 @@
-const BASE_URL = 'http://localhost:8000/api';
+/** Endereço da API. Configurável por VITE_API_URL (ex.: outra porta no spike); o padrão não muda. */
+export const API_BASE_URL: string = (import.meta.env?.VITE_API_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+const BASE_URL = API_BASE_URL;
 
 const TOKEN_KEY = '@veridit:token';
 

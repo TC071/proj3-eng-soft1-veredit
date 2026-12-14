@@ -9,6 +9,8 @@ export const ROUTES = {
   recordDetails: (recordId: string) => `/registros/${recordId}`,
   members: '/membros',
   wallet: '/carteira',
+  /** Spike D01: fora da Navbar e da sidebar, acesso só digitando o endereço */
+  remoteBrowserSpike: '/spike/navegador-remoto',
 } as const;
 
 /**
