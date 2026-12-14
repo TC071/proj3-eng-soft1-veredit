@@ -48,6 +48,10 @@ services:
       PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
       # Número de proxies reversos na frente do backend (vazio = nenhum); ver .env.example
       TRUST_PROXY: ${TRUST_PROXY:-}
+      # Spike D01 (navegador remoto): desligado por padrão
+      REMOTE_BROWSER_SPIKE: ${REMOTE_BROWSER_SPIKE:-false}
+      REMOTE_BROWSER_MAX_SESSIONS: ${REMOTE_BROWSER_MAX_SESSIONS:-3}
+      REMOTE_BROWSER_OUTPUT_DIR: /app/spike-output
     ports:
       - "8000:8000"
     volumes:
