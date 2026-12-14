@@ -35,6 +35,11 @@ function randomCpf(): string {
 }
 
 export async function login(suffix = ''): Promise<string> {
+  return (await loginSession(suffix)).token;
+}
+
+/** Resposta completa do login (token, usuário, organizações), para montar a sessão da tela. */
+export async function loginSession(suffix = ''): Promise<any> {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const file = join(OUTPUT_DIR, `.spike-user${suffix}.json`);
   let user: { email: string; password: string };
@@ -48,7 +53,7 @@ export async function login(suffix = ''): Promise<string> {
   }
   const res = await http('POST', '/identity/login', user);
   if (res.status !== 200 || !res.data.token) throw new Error(`login falhou: ${res.status}`);
-  return res.data.token;
+  return res.data;
 }
 
 export const api = {
