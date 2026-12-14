@@ -1400,3 +1400,15 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - nos detalhes de um registro `VIDEO` `PENDING` ou `FAILED`, quem o criou (`OWNER`, com `records:capture`) vê o botão **Gravar vídeo**, que abre o mesmo `VideoRecorderPanel`. Concluído o envio, os detalhes são recarregados e o saldo atualizado;
   - ao clicar em "Gravar depois" na nova captura, a tela avisa que o registro ficou pendente no livro, sem cobrança, e que dá para gravar pelos detalhes.
 - **Fora do escopo:** um registro que ficou `CAPTURING` por queda no meio do envio só é liberado depois de 10 min (D65), e o botão não aparece para ele; nesse caso o usuário espera e tenta de novo (a reserva aberta é reaproveitada, D94). Na listagem, um registro `VIDEO` `PENDING` sem arquivo aparece como **"Aguardando gravação"** em vez de "Em andamento" (`isAwaitingRecording`).
+
+## D106 — Painel lateral esquerdo para navegação nas telas autenticadas
+
+**Status:** implementada.
+
+- **Contexto:** a navegação principal fica sempre visível ao lado do conteúdo, o que diminui a fricção para trocar entre Capturar, Registros, Membros e Carteira. A Navbar superior não foi mexida: ela mantém a identidade visual, o seletor de organização, o saldo e o botão Sair. Tirar a navegação dela, ou decidir se os itens devem ficar em dois lugares para sempre, é uma decisão de produto que ainda não foi tomada.
+- **Decisão:**
+  - Novo componente `frontend/src/components/Sidebar.tsx`, renderizado **apenas** nas rotas autenticadas (`/capturar`, `/registros`, `/registros/:id`, `/membros`, `/carteira`) por meio do wrapper `AuthenticatedLayout` no `App.tsx`;
+  - Conteúdo da sidebar: Capturar (quando `canDo('records:capture')`), Registros, Membros (quando a organização ativa não é pessoal), Carteira. Mesmas regras de visibilidade da Navbar; **não** duplica o botão Sair, que permanece só na Navbar;
+  - Visual: fundo branco, borda direita cinza (`#e5e7eb`), largura 220px, item ativo com faixa esquerda preta + texto preto;
+  - Em viewport `< 768px` a sidebar é omitida e a navegação continua sendo a que já existe na Navbar superior (que já tem `flex-wrap` e mostra os mesmos itens). Nenhum drawer/hambúrguer novo foi criado.
+- **Consequência:** a Navbar não mudou; nenhum novo pacote entrou no `package.json`; nenhuma rota nova; o `App.tsx` ganhou um wrapper local `AuthenticatedLayout` que envolve apenas as 5 rotas protegidas de fato autenticadas. Sem teste automatizado novo (D104: o frontend não tem jsdom; componentes puramente apresentacionais seguem sem teste, igual à Navbar).

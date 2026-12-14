@@ -2,6 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
+import { Sidebar } from './components/Sidebar';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
@@ -33,6 +34,14 @@ const PublicOnly: React.FC<{ children: React.ReactElement }> = ({ children }) =>
   const { isAuthenticated } = useAuth();
   return isAuthenticated ? <Navigate to={ROUTES.capture} replace /> : children;
 };
+
+/** Telas autenticadas: painel lateral de navegação à esquerda do conteúdo (D106). */
+const AuthenticatedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ display: 'flex', alignItems: 'stretch' }}>
+    <Sidebar />
+    <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+  </div>
+);
 
 const AppContent: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -93,24 +102,24 @@ const AppContent: React.FC = () => {
           {/* key força uma instância nova por tela, recarregando os dados ao navegar */}
           <Route
             path={ROUTES.capture}
-            element={<RequireAuth><DashboardPage key="capture" view="capture" /></RequireAuth>}
+            element={<RequireAuth><AuthenticatedLayout><DashboardPage key="capture" view="capture" /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path={ROUTES.records}
-            element={<RequireAuth><DashboardPage key="records" view="records" /></RequireAuth>}
+            element={<RequireAuth><AuthenticatedLayout><DashboardPage key="records" view="records" /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path={`${ROUTES.records}/:recordId`}
-            element={<RequireAuth><DashboardPage key={location.pathname} view="details" /></RequireAuth>}
+            element={<RequireAuth><AuthenticatedLayout><DashboardPage key={location.pathname} view="details" /></AuthenticatedLayout></RequireAuth>}
           />
           {/* E-09: membros da organização ativa (F3) e carteira de créditos (F6) */}
           <Route
             path={ROUTES.members}
-            element={<RequireAuth><MembersPage /></RequireAuth>}
+            element={<RequireAuth><AuthenticatedLayout><MembersPage /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path={ROUTES.wallet}
-            element={<RequireAuth><WalletPage /></RequireAuth>}
+            element={<RequireAuth><AuthenticatedLayout><WalletPage /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path="*"
