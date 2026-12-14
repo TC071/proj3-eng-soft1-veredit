@@ -8,6 +8,7 @@ export type OrganizationRole = 'ADMIN' | 'RECORDER' | 'VIEWER';
 
 export type Operation =
   | 'members:manage'
+  | 'organizations:manage'
   | 'records:create'
   | 'records:capture'
   | 'records:annotate'
@@ -19,6 +20,7 @@ export type Operation =
 
 export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]>> = {
   'members:manage': ['ADMIN'],
+  'organizations:manage': ['ADMIN'],
   'records:create': ['ADMIN', 'RECORDER'],
   'records:capture': ['ADMIN', 'RECORDER'],
   'records:annotate': ['ADMIN', 'RECORDER'],

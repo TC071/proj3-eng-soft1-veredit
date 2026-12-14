@@ -40,19 +40,53 @@ const tdStyle: React.CSSProperties = { padding: '1rem 1.25rem' };
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString('pt-BR');
 
+const sectionTitle: React.CSSProperties = {
+  fontSize: '0.8rem',
+  fontWeight: 700,
+  letterSpacing: '0.1em',
+  textTransform: 'uppercase',
+  color: '#111827',
+  margin: '0 0 1rem 0'
+};
+
+const subsectionTitle: React.CSSProperties = {
+  fontSize: '0.7rem',
+  fontWeight: 700,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+  color: '#6b7280',
+  margin: '0 0 0.75rem 0'
+};
+
+const errorBox: React.CSSProperties = {
+  backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.75rem 1rem', borderLeft: '3px solid #991b1b',
+  marginBottom: '1.5rem', fontSize: '0.85rem', overflowWrap: 'anywhere'
+};
+
+const successBox: React.CSSProperties = {
+  backgroundColor: '#dcfce7', color: '#15803d', padding: '0.75rem 1rem', borderLeft: '3px solid #15803d',
+  marginBottom: '1.5rem', fontSize: '0.85rem', overflowWrap: 'anywhere'
+};
+
+const formatMemberCount = (count: number) => `${count.toLocaleString('pt-BR')} ${count === 1 ? 'membro' : 'membros'}`;
+
 /**
- * E-09 (F3): membros da organização ativa (não na pessoal, D68). Todo membro vê a lista (D70) e
- * pode sair dela (D69). O administrador também adiciona por e-mail de uma conta já cadastrada
- * (D67), muda o papel e remove. As regras (último administrador, D69; e-mail sem conta; limite
- * de adições) são do backend: a tela mostra a mensagem que ele devolve.
+ * E-09 (F3, D108): tela "Organização" (antes "Membros"), da organização ativa (não na pessoal, D68).
+ * Todo membro vê o cabeçalho (nome, papel, número de membros), a lista (D70) e pode sair dela (D69).
+ * O administrador vê também "Configurações da organização": renomear (D107) e a gestão de membros
+ * (adicionar por e-mail de conta já cadastrada, D67; mudar papel e remover). As regras (último
+ * administrador, D69; e-mail sem conta; limite de adições; nome) são do backend: a tela mostra a
+ * mensagem que ele devolve.
  */
-export const MembersPage: React.FC = () => {
+export const OrganizationPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, activeOrganization, organizations, canDo, refreshSession, switchOrganization } = useAuth();
   const organizationId = activeOrganization?.id;
   const isTeamOrganization = !!activeOrganization && !activeOrganization.personal;
   const isAdmin = canDo('members:manage');
   const manageable = isTeamOrganization && isAdmin;
+  // D107: renomear é outra operação (organizations:manage); hoje também só do administrador
+  const canRename = isTeamOrganization && canDo('organizations:manage');
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,6 +98,11 @@ export const MembersPage: React.FC = () => {
   const [adding, setAdding] = useState(false);
   // Membro com uma alteração em andamento (papel ou remoção)
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Renomear a organização (D107)
+  const [newName, setNewName] = useState(activeOrganization?.name ?? '');
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState('');
+  const [renameSuccess, setRenameSuccess] = useState('');
 
   /**
    * As rotas de membros não mandam os códigos da D76 (D78): 403 é "não é mais administrador" e
@@ -108,6 +147,41 @@ export const MembersPage: React.FC = () => {
     setSuccess('');
     if (isTeamOrganization) fetchMembers();
   }, [organizationId, isTeamOrganization, isAdmin, fetchMembers]);
+
+  // O campo acompanha o nome da sessão (troca de organização ou renomeação por outro administrador)
+  const currentName = activeOrganization?.name ?? '';
+  useEffect(() => {
+    setNewName(currentName);
+  }, [organizationId, currentName]);
+
+  useEffect(() => {
+    setRenameError('');
+    setRenameSuccess('');
+  }, [organizationId]);
+
+  const trimmedName = newName.trim();
+  const renameUnchanged = !trimmedName || trimmedName === currentName;
+
+  const handleRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!organizationId || renameUnchanged || renaming) return;
+    setRenaming(true);
+    setRenameError('');
+    setRenameSuccess('');
+    try {
+      const data = await apiRequest(`/identity/organizations/${organizationId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: trimmedName }),
+      });
+      setRenameSuccess(`A organização agora se chama "${data.organization?.name ?? trimmedName}".`);
+      // O nome da organização ativa vem da sessão: relê para a sub-barra e o seletor mostrarem o novo
+      await refreshSession();
+    } catch (err) {
+      handleRequestError(err, setRenameError);
+    } finally {
+      setRenaming(false);
+    }
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,6 +270,10 @@ export const MembersPage: React.FC = () => {
     }
   };
 
+  // Número de membros: a lista carregada é a fonte mais nova; antes dela, o da sessão (GET /organizations)
+  const summaryCount = organizations.find((o) => o.id === organizationId)?.memberCount;
+  const memberCount = members.length > 0 ? members.length : summaryCount ?? null;
+
   if (!activeOrganization) {
     return (
       <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto', textAlign: 'center', color: '#6b7280' }}>
@@ -208,14 +286,29 @@ export const MembersPage: React.FC = () => {
     <div className="page" style={{ maxWidth: '1200px', margin: '2.5rem auto' }}>
       <div className="toolbar" style={{ borderBottom: '1px solid #111827', paddingBottom: '1rem', marginBottom: '2rem' }}>
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: '#000000', marginBottom: '0.25rem' }}>
-            Membros
-          </h1>
-          <p style={{ color: '#6b7280', fontSize: '0.875rem', overflowWrap: 'anywhere' }}>
-            {activeOrganization.personal
-              ? 'Organização pessoal'
-              : `Quem faz parte de "${activeOrganization.name}" e o papel de cada um.`}
-          </p>
+          {activeOrganization.personal ? (
+            <>
+              <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: '#000000', marginBottom: '0.25rem' }}>
+                Organização
+              </h1>
+              <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>Organização pessoal</p>
+            </>
+          ) : (
+            <>
+              <span style={{ ...labelStyle, color: '#6b7280' }}>Organização</span>
+              <h1 style={{ fontSize: '2.5rem', fontWeight: 400, color: '#000000', marginBottom: '0.25rem', overflowWrap: 'anywhere' }}>
+                {activeOrganization.name}
+              </h1>
+              <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>
+                {activeOrganization.role ? (
+                  <>Seu papel: <strong style={{ color: '#111827' }}>{ROLE_LABELS[activeOrganization.role]}</strong></>
+                ) : (
+                  'Você não é mais membro desta organização'
+                )}
+                {memberCount !== null && <> · {formatMemberCount(memberCount)}</>}
+              </p>
+            </>
+          )}
         </div>
       </div>
 
@@ -226,7 +319,8 @@ export const MembersPage: React.FC = () => {
             A organização pessoal é só sua.
           </p>
           <p style={{ fontSize: '0.9rem' }}>
-            Para trabalhar em equipe, crie uma organização no seletor "Organização", logo abaixo do menu, e adicione os membros nela.
+            Ela não tem membros nem configurações. Para trabalhar em equipe, crie uma organização em "Mudar de
+            organização", logo abaixo do menu, e adicione os membros nela.
           </p>
         </div>
       ) : (
@@ -234,62 +328,114 @@ export const MembersPage: React.FC = () => {
           {!manageable && (
             <p style={{ fontSize: '0.85rem', color: '#4b5563', marginBottom: '1.5rem' }}>
               {activeOrganization.role ? `Seu papel aqui é ${ROLE_LABELS[activeOrganization.role]}. ` : ''}
-              Só o administrador da organização adiciona, remove e muda o papel dos membros. Você pode sair da
-              organização na sua linha da tabela.
+              Só o administrador da organização muda o nome dela e adiciona, remove e muda o papel dos membros.
+              Você pode sair da organização na sua linha da tabela.
             </p>
           )}
 
-          {/* Adicionar membro (D67): conta já cadastrada, papel padrão registrador */}
-          {manageable && (
-            <form
-              onSubmit={handleAdd}
-              style={{ border: '1px solid #111827', padding: '1.25rem', marginBottom: '2rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '1.25rem' }}
+          {/* D108: configurações só para o administrador, antes da lista de membros */}
+          {(canRename || manageable) && (
+            <section
+              aria-labelledby="organization-settings-title"
+              style={{ marginBottom: '2.5rem' }}
             >
-              <div style={{ flex: '2 1 16rem', minWidth: 0 }}>
-                <label style={labelStyle} htmlFor="member-email">E-mail da pessoa</label>
-                <input
-                  id="member-email"
-                  type="email"
-                  required
-                  maxLength={255}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="pessoa@escritorio.com.br"
-                  style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
-                />
-              </div>
-              <div style={{ flex: '1 1 10rem', minWidth: 0 }}>
-                <label style={labelStyle} htmlFor="member-role">Papel</label>
-                <select
-                  id="member-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as OrganizationRole)}
-                  style={{ width: '100%', padding: '0.45rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.9rem' }}
-                >
-                  {ROLE_OPTIONS.map((r) => (
-                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                  ))}
-                </select>
-              </div>
-              <button type="submit" disabled={adding} style={{ ...primaryButton, opacity: adding ? 0.7 : 1 }}>
-                {adding ? 'Adicionando...' : '+ Adicionar membro'}
-              </button>
-              <p style={{ flexBasis: '100%', fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>
-                A pessoa precisa ter conta no Veridit. Administrador gerencia membros e créditos; Registrador captura e
-                edita os próprios registros; Consulta só vê e baixa o que for compartilhado com ela.
-              </p>
-            </form>
+              <h2 id="organization-settings-title" style={sectionTitle}>Configurações da organização</h2>
+
+              {/* D107: renomear (organização pessoal não chega aqui, D68) */}
+              {canRename && (
+                <div style={{ marginBottom: '1.75rem' }}>
+                  <h3 style={subsectionTitle}>Nome da organização</h3>
+                  <form
+                    onSubmit={handleRename}
+                    style={{ border: '1px solid #111827', padding: '1.25rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '1.25rem' }}
+                  >
+                    <div style={{ flex: '2 1 16rem', minWidth: 0 }}>
+                      <label style={labelStyle} htmlFor="organization-name">Nome</label>
+                      <input
+                        id="organization-name"
+                        type="text"
+                        required
+                        maxLength={255}
+                        value={newName}
+                        disabled={renaming}
+                        onChange={(e) => {
+                          setNewName(e.target.value);
+                          setRenameSuccess('');
+                        }}
+                        style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={renaming || renameUnchanged}
+                      title={renameUnchanged && !renaming ? 'Digite um nome diferente do atual' : undefined}
+                      style={{ ...primaryButton, opacity: renaming || renameUnchanged ? 0.5 : 1, cursor: renaming ? 'wait' : renameUnchanged ? 'not-allowed' : 'pointer' }}
+                    >
+                      {renaming ? 'Salvando...' : 'Salvar nome'}
+                    </button>
+                  </form>
+                  {renameError && <div style={{ ...errorBox, marginTop: '0.75rem', marginBottom: 0 }}>{renameError}</div>}
+                  {renameSuccess && <div style={{ ...successBox, marginTop: '0.75rem', marginBottom: 0 }}>{renameSuccess}</div>}
+                </div>
+              )}
+
+              {manageable && (
+                <div>
+                  <h3 style={subsectionTitle}>Gestão de membros</h3>
+                  {/* Adicionar membro (D67): conta já cadastrada, papel padrão registrador */}
+                  <form
+                    onSubmit={handleAdd}
+                    style={{ border: '1px solid #111827', padding: '1.25rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '1.25rem' }}
+                  >
+                    <div style={{ flex: '2 1 16rem', minWidth: 0 }}>
+                      <label style={labelStyle} htmlFor="member-email">E-mail da pessoa</label>
+                      <input
+                        id="member-email"
+                        type="email"
+                        required
+                        maxLength={255}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="pessoa@escritorio.com.br"
+                        style={{ width: '100%', padding: '0.5rem 0', border: 'none', borderBottom: '1px solid #111827', backgroundColor: 'transparent', color: '#000000', fontSize: '1rem', outline: 'none' }}
+                      />
+                    </div>
+                    <div style={{ flex: '1 1 10rem', minWidth: 0 }}>
+                      <label style={labelStyle} htmlFor="member-role">Papel</label>
+                      <select
+                        id="member-role"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value as OrganizationRole)}
+                        style={{ width: '100%', padding: '0.45rem 0.4rem', border: '1px solid #111827', backgroundColor: '#ffffff', fontSize: '0.9rem' }}
+                      >
+                        {ROLE_OPTIONS.map((r) => (
+                          <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <button type="submit" disabled={adding} style={{ ...primaryButton, opacity: adding ? 0.7 : 1 }}>
+                      {adding ? 'Adicionando...' : '+ Adicionar membro'}
+                    </button>
+                    <p style={{ flexBasis: '100%', fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>
+                      A pessoa precisa ter conta no Veridit. Administrador gerencia membros e créditos; Registrador captura e
+                      edita os próprios registros; Consulta só vê e baixa o que for compartilhado com ela.
+                    </p>
+                  </form>
+                  <p style={{ fontSize: '0.8rem', color: '#4b5563', margin: '0.75rem 0 0 0' }}>
+                    Para mudar o papel ou remover alguém, use a coluna "Papel" e a ação na lista de membros abaixo.
+                  </p>
+                </div>
+              )}
+            </section>
           )}
 
+          <h2 style={sectionTitle}>Membros</h2>
+
           {error && (
-            <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.75rem 1rem', borderLeft: '3px solid #991b1b', marginBottom: '1.5rem', fontSize: '0.85rem', overflowWrap: 'anywhere' }}>
-              {error}
-            </div>
+            <div style={errorBox}>{error}</div>
           )}
           {success && (
-            <div style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.75rem 1rem', borderLeft: '3px solid #15803d', marginBottom: '1.5rem', fontSize: '0.85rem', overflowWrap: 'anywhere' }}>
-              {success}
-            </div>
+            <div style={successBox}>{success}</div>
           )}
 
           {loadError ? (
