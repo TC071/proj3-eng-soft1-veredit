@@ -1,4 +1,4 @@
-import express, { NextFunction, Request, Response } from 'express';
+import express, { Express, NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import { pool } from './config/database';
 import { env } from './config/env';
@@ -77,12 +77,72 @@ import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseC
 import { CreditsController } from './modules/credits/infra/CreditsController';
 import { createCreditsRoutes } from './modules/credits/infra/creditsRoutes';
 
+// Spike do navegador remoto (D01, roteiro R6), só com REMOTE_BROWSER_SPIKE=true
+import { IAuthTokenVerifier } from './modules/identity/domain/IAuthTokenVerifier';
+import { ITokenRevocationList } from './modules/identity/domain/ITokenRevocationList';
+import { InMemoryRemoteSessionRegistry, DEFAULT_REMOTE_SESSION_LIMITS } from './modules/records/infra/remote/InMemoryRemoteSessionRegistry';
+import { PuppeteerRemoteBrowserLauncher } from './modules/records/infra/remote/PuppeteerRemoteBrowserLauncher';
+import { RemoteSessionWsGateway } from './modules/records/infra/remote/RemoteSessionWsGateway';
+import { RemoteSessionController } from './modules/records/infra/remote/RemoteSessionController';
+import { createRemoteSessionRoutes } from './modules/records/infra/remote/remoteSessionRoutes';
+import { OpenRemoteSessionUseCase } from './modules/records/usecases/remote/OpenRemoteSessionUseCase';
+import { CloseRemoteSessionUseCase } from './modules/records/usecases/remote/CloseRemoteSessionUseCase';
+import { StartRemoteRecordingUseCase } from './modules/records/usecases/remote/StartRemoteRecordingUseCase';
+import { StopRemoteRecordingUseCase } from './modules/records/usecases/remote/StopRemoteRecordingUseCase';
+import { ExpireRemoteSessionsUseCase } from './modules/records/usecases/remote/ExpireRemoteSessionsUseCase';
+import { AttachRemoteScreenUseCase } from './modules/records/usecases/remote/AttachRemoteScreenUseCase';
+import { RelayRemoteInputUseCase } from './modules/records/usecases/remote/RelayRemoteInputUseCase';
+
 /**
  * Fallback oculto (D98): a gravação feita no servidor (Puppeteer + ffmpeg) segue no código, fora do
  * registry público. Para reativar, registre `VIDEO: buildFallbackVideoStrategy(policy)` no registry.
  */
 export function buildFallbackVideoStrategy(targetUrlPolicy: ITargetUrlPolicy): VideoCaptureStrategy {
   return new VideoCaptureStrategy(targetUrlPolicy);
+}
+
+/** Peças do spike que o server.ts liga ao servidor HTTP (WebSocket) e ao timer de expiração. */
+export interface RemoteBrowserSpike {
+  gateway: RemoteSessionWsGateway;
+  expireSessions: ExpireRemoteSessionsUseCase;
+  closeAll: () => Promise<void>;
+}
+
+const REMOTE_SPIKE_KEY = 'remoteBrowserSpike';
+
+/** Spike D01: devolve as peças do navegador remoto, ou undefined se REMOTE_BROWSER_SPIKE não está ligado. */
+export function getRemoteBrowserSpike(app: Express): RemoteBrowserSpike | undefined {
+  return app.locals[REMOTE_SPIKE_KEY] as RemoteBrowserSpike | undefined;
+}
+
+/** Spike D01: monta o navegador remoto por injeção (casos de uso só veem interfaces do domínio). */
+function buildRemoteBrowserSpike(
+  targetUrlPolicy: ITargetUrlPolicy,
+  tokenVerifier: IAuthTokenVerifier,
+  revocationList: ITokenRevocationList
+): { spike: RemoteBrowserSpike; controller: RemoteSessionController } {
+  const registry = new InMemoryRemoteSessionRegistry({
+    ...DEFAULT_REMOTE_SESSION_LIMITS,
+    maxSessions: env.remoteBrowserSpike.maxSessions,
+  });
+  const launcher = new PuppeteerRemoteBrowserLauncher(targetUrlPolicy);
+  const controller = new RemoteSessionController(
+    new OpenRemoteSessionUseCase(registry, launcher, targetUrlPolicy),
+    new CloseRemoteSessionUseCase(registry),
+    new StartRemoteRecordingUseCase(registry, env.remoteBrowserSpike.outputDir),
+    new StopRemoteRecordingUseCase(registry)
+  );
+  const gateway = new RemoteSessionWsGateway(
+    tokenVerifier,
+    revocationList,
+    new AttachRemoteScreenUseCase(registry),
+    new RelayRemoteInputUseCase(registry, targetUrlPolicy)
+  );
+  // Encerramento do servidor: fecha todos os navegadores e apaga os perfis temporários
+  const closeAll = async () => {
+    await Promise.all(registry.takeAll().map((entry) => entry.session.close('servidor encerrando').catch(() => {})));
+  };
+  return { spike: { gateway, expireSessions: new ExpireRemoteSessionsUseCase(registry), closeAll }, controller };
 }
 
 export function createApp() {
@@ -264,6 +324,13 @@ export function createApp() {
     new GrantCreditsUseCase(walletRepository, paymentConfirmationNotifier)
   );
   app.use('/api/credits', createCreditsRoutes(creditsController, auth));
+
+  // Spike D01: navegador remoto controlado pelo usuário. Fora do ar sem REMOTE_BROWSER_SPIKE=true
+  if (env.remoteBrowserSpike.enabled) {
+    const { spike, controller } = buildRemoteBrowserSpike(targetUrlPolicy, tokenService, revocationList);
+    app.use('/api/remote-sessions', createRemoteSessionRoutes(controller, auth));
+    app.locals[REMOTE_SPIKE_KEY] = spike;
+  }
 
   // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
   // padrão do Express, que mostra a pilha de chamadas

@@ -150,6 +150,15 @@ export const env = {
   trustProxy: resolveTrustProxy(),
   /** LGPD (D56): por quantos dias guardar links de redefinição, IPs e e-mails já enviados */
   dataRetentionDays: positiveInt('DATA_RETENTION_DAYS', 30, 3650),
+  /**
+   * Spike do navegador remoto (D01, roteiro R6). Desligado por padrão; só liga com
+   * REMOTE_BROWSER_SPIKE=true. Saídas da gravação fora do evidence_storage oficial.
+   */
+  remoteBrowserSpike: {
+    enabled: process.env.REMOTE_BROWSER_SPIKE?.trim().toLowerCase() === 'true',
+    maxSessions: positiveInt('REMOTE_BROWSER_MAX_SESSIONS', 3, 20),
+    outputDir: process.env.REMOTE_BROWSER_OUTPUT_DIR?.trim() || './spike-output',
+  },
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),

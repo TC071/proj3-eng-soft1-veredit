@@ -1,4 +1,4 @@
-import { createApp } from './app';
+import { createApp, getRemoteBrowserSpike } from './app';
 import { env } from './config/env';
 import { pool } from './config/database';
 import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmailOutbox';
@@ -34,6 +34,10 @@ function schedulePurge(): void {
   });
 }
 
+// Spike D01 (navegador remoto): só existe com REMOTE_BROWSER_SPIKE=true
+const remoteSpike = getRemoteBrowserSpike(app);
+let remoteExpireTimer: NodeJS.Timeout | null = null;
+
 const server = app.listen(env.port, () => {
   console.log(`===============================================`);
   console.log(`🚀 Veridit Backend iniciado com sucesso!`);
@@ -44,7 +48,14 @@ const server = app.listen(env.port, () => {
   emailWorker.start();
   schedulePurge();
   retentionTimer = setInterval(schedulePurge, RETENTION_INTERVAL_MS);
+  if (remoteSpike) {
+    console.log(`🧪 Spike do navegador remoto LIGADO (máx. ${env.remoteBrowserSpike.maxSessions} sessões)`);
+    remoteExpireTimer = setInterval(() => {
+      remoteSpike.expireSessions.execute().catch((err) => console.error('[remote] erro ao expirar sessões:', err?.message ?? err));
+    }, 15_000);
+  }
 });
+remoteSpike?.gateway.attach(server);
 
 // Encerramento ordenado (docker stop, Ctrl+C): para de aceitar requisições, espera o lote
 // de e-mails em andamento terminar e fecha o banco
@@ -55,6 +66,11 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} recebido: encerrando o backend...`);
   server.close();
   if (retentionTimer) clearInterval(retentionTimer);
+  if (remoteExpireTimer) clearInterval(remoteExpireTimer);
+  if (remoteSpike) {
+    remoteSpike.gateway.close();
+    await remoteSpike.closeAll();
+  }
   await emailWorker.stop();
   await currentPurge; // espera a limpeza em andamento antes de fechar o banco
   await pool.end();
