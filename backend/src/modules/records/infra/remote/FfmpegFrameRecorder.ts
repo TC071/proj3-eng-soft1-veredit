@@ -49,7 +49,8 @@ export class FfmpegFrameRecorder implements IFrameRecorder {
       '-hide_banner', '-loglevel', 'error',
       '-f', 'image2pipe', '-framerate', String(this.fps), '-c:v', 'mjpeg', '-i', 'pipe:0',
       '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p',
-      '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '1500k',
+      // Sem -threads, o libvpx abre uma thread por núcleo e gasta ~10x mais CPU no WSL (medido no spike)
+      '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-threads', '2', '-lag-in-frames', '0', '-b:v', '1500k',
       '-an', '-y', this.filePath,
     ]);
     this.proc = proc;
