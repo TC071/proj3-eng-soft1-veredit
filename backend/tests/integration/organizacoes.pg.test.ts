@@ -5,7 +5,10 @@ import {
   AlreadyMemberError,
   LastAdminError,
   NotOrganizationAdminError,
+  OrganizationManageForbiddenError,
 } from '../../src/modules/identity/domain/OrganizationErrors';
+import { PostgresUserRepository } from '../../src/modules/identity/infra/PostgresUserRepository';
+import { GetSessionUseCase } from '../../src/modules/identity/usecases/GetSessionUseCase';
 
 const ANA = 'teste-e02-ana';
 const BIA = 'teste-e02-bia';
@@ -191,5 +194,24 @@ describe.skipIf(!database)('organizações e membros no PostgreSQL (integração
     expect((await repo.findMember(orgId, 'teste-e02-bia'))?.role).toBe('ADMIN');
     await repo.removeMember(orgId, 'teste-e02-bia', null);
     expect(await repo.findMember(orgId, 'teste-e02-bia')).toBeNull();
+  });
+
+  it('renomear (D107): o nome muda na lista e na sessão; quem não é administrador é recusado na transação', async () => {
+    await repo.addMember(orgId, 'teste-e02-bia', 'RECORDER', ANA);
+
+    await repo.rename(orgId, 'Escritório Central', ANA);
+    expect((await repo.listForUser(BIA)).find((o) => o.id === orgId)?.name).toBe('Escritório Central');
+    const session = await new GetSessionUseCase(new PostgresUserRepository(pool), repo).execute({
+      userId: BIA,
+      organizationId: orgId,
+      organizationRole: 'RECORDER',
+    } as any);
+    expect(session.activeOrganization).toMatchObject({ id: orgId, name: 'Escritório Central' });
+    expect(session.organizations.find((o) => o.id === orgId)?.name).toBe('Escritório Central');
+
+    await expect(repo.rename(orgId, 'Outro', BIA)).rejects.toBeInstanceOf(OrganizationManageForbiddenError);
+    // A pessoal é recusada antes, no caso de uso (testes unitários); o SQL repete a regra
+    // (WHERE NOT personal). Não se cria uma pessoal aqui: ela só sai junto com o usuário (D63).
+    expect((await repo.findById(orgId))?.name).toBe('Escritório Central');
   });
 });

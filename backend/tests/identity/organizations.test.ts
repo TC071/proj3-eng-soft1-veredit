@@ -6,14 +6,17 @@ import { ListMembersUseCase } from '../../src/modules/identity/usecases/ListMemb
 import { AddMemberUseCase } from '../../src/modules/identity/usecases/AddMemberUseCase';
 import { ChangeMemberRoleUseCase } from '../../src/modules/identity/usecases/ChangeMemberRoleUseCase';
 import { RemoveMemberUseCase } from '../../src/modules/identity/usecases/RemoveMemberUseCase';
+import { RenameOrganizationUseCase } from '../../src/modules/identity/usecases/RenameOrganizationUseCase';
 import {
   AccountNotFoundError,
   AlreadyMemberError,
   LastAdminError,
   MemberNotFoundError,
   NotOrganizationAdminError,
+  OrganizationManageForbiddenError,
   OrganizationNotFoundError,
   PersonalOrganizationError,
+  PersonalOrganizationRenameError,
 } from '../../src/modules/identity/domain/OrganizationErrors';
 
 /** E-02: regras da gestão de organizações e membros (D66 a D70). */
@@ -198,6 +201,59 @@ describe('organizações e membros (E-02)', () => {
     it('manter o mesmo papel não altera nada', async () => {
       const member = await changeRole.execute({ organizationId: orgId, userId: 'ana', memberId: 'ana', role: 'ADMIN' });
       expect(member.role).toBe('ADMIN');
+    });
+  });
+
+  describe('renomear a organização (D107)', () => {
+    let rename: RenameOrganizationUseCase;
+    beforeEach(() => {
+      rename = new RenameOrganizationUseCase(orgs, orgs);
+    });
+
+    it('o administrador renomeia e recebe a organização no formato da lista', async () => {
+      const renamed = await rename.execute({ organizationId: orgId, userId: 'ana', name: 'Escritório Central' });
+      expect(renamed).toEqual({ id: orgId, name: 'Escritório Central', personal: false, role: 'ADMIN', memberCount: 3 });
+      const mine = await new ListMyOrganizationsUseCase(orgs).execute('bia');
+      expect(mine.find((o) => o.id === orgId)?.name).toBe('Escritório Central');
+    });
+
+    it.each(['bia', 'caio'])('%s (registrador ou consulta) recebe 403 e o nome não muda', async (userId) => {
+      const attempt = rename.execute({ organizationId: orgId, userId, name: 'Outro' });
+      await expect(attempt).rejects.toBeInstanceOf(OrganizationManageForbiddenError);
+      await expect(attempt).rejects.toBeInstanceOf(NotOrganizationAdminError);
+      expect((await orgs.findById(orgId))?.name).toBe('Escritório');
+      expect(orgs.renameCalls).toBe(0);
+    });
+
+    it('quem não é membro e organização inexistente recebem "não encontrada" (D66)', async () => {
+      await expect(rename.execute({ organizationId: orgId, userId: 'davi', name: 'Outro' })).rejects.toBeInstanceOf(
+        OrganizationNotFoundError
+      );
+      await expect(rename.execute({ organizationId: 'nao-existe', userId: 'ana', name: 'Outro' })).rejects.toBeInstanceOf(
+        OrganizationNotFoundError
+      );
+      expect(orgs.renameCalls).toBe(0);
+    });
+
+    it('a organização pessoal não é renomeada (D63, D68)', async () => {
+      await expect(rename.execute({ organizationId: 'pessoal-ana', userId: 'ana', name: 'Outro' })).rejects.toBeInstanceOf(
+        PersonalOrganizationRenameError
+      );
+      expect((await orgs.findById('pessoal-ana'))?.name).toBe('Ana');
+    });
+
+    it('o mesmo nome responde sem gravar', async () => {
+      const same = await rename.execute({ organizationId: orgId, userId: 'ana', name: 'Escritório' });
+      expect(same).toMatchObject({ name: 'Escritório', role: 'ADMIN' });
+      expect(orgs.renameCalls).toBe(0);
+    });
+
+    it('um administrador rebaixado perde a permissão no pedido seguinte', async () => {
+      await changeRole.execute({ organizationId: orgId, userId: 'ana', memberId: 'bia', role: 'ADMIN' });
+      await changeRole.execute({ organizationId: orgId, userId: 'bia', memberId: 'ana', role: 'VIEWER' });
+      await expect(rename.execute({ organizationId: orgId, userId: 'ana', name: 'Outro' })).rejects.toBeInstanceOf(
+        OrganizationManageForbiddenError
+      );
     });
   });
 });
