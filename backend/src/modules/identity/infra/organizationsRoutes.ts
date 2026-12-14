@@ -3,7 +3,12 @@ import { rateLimit } from 'express-rate-limit';
 import { OrganizationsController } from './OrganizationsController';
 import { validateBody } from '../../../shared/infra/validateBody';
 import { AuthenticatedRequest } from '../../../shared/infra/authMiddleware';
-import { addMemberSchema, changeMemberRoleSchema, createOrganizationSchema } from './identitySchemas';
+import {
+  addMemberSchema,
+  changeMemberRoleSchema,
+  createOrganizationSchema,
+  renameOrganizationSchema,
+} from './identitySchemas';
 
 /**
  * D67: adicionar membro diz se o e-mail tem conta. Para limitar varreduras, no máximo
@@ -31,6 +36,7 @@ export function createOrganizationsRoutes(controller: OrganizationsController, a
   router.use(auth);
   router.post('/', validateBody(createOrganizationSchema), controller.create);
   router.get('/', controller.listMine);
+  router.patch('/:organizationId', validateBody(renameOrganizationSchema), controller.rename);
   router.get('/:organizationId/members', controller.listMembers);
   router.post('/:organizationId/members', createAddMemberLimiter(), validateBody(addMemberSchema), controller.addMember);
   router.patch('/:organizationId/members/:userId', validateBody(changeMemberRoleSchema), controller.changeRole);

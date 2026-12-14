@@ -6,6 +6,7 @@ import { OrganizationRole } from './Organization';
  */
 export type Operation =
   | 'members:manage'
+  | 'organizations:manage'
   | 'records:create'
   | 'records:capture'
   | 'records:annotate'
@@ -25,6 +26,8 @@ export type Operation =
  */
 export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]>> = {
   'members:manage': ['ADMIN'],
+  // D107: editar a organização (hoje, renomear). Separada de members:manage (princípio I)
+  'organizations:manage': ['ADMIN'],
   'records:create': ['ADMIN', 'RECORDER'],
   'records:capture': ['ADMIN', 'RECORDER'],
   'records:annotate': ['ADMIN', 'RECORDER'],

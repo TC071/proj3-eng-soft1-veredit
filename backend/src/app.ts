@@ -18,6 +18,7 @@ import { ChangeMemberRoleUseCase } from './modules/identity/usecases/ChangeMembe
 import { RemoveMemberUseCase } from './modules/identity/usecases/RemoveMemberUseCase';
 import { SessionIssuer } from './modules/identity/usecases/SessionIssuer';
 import { GetSessionUseCase } from './modules/identity/usecases/GetSessionUseCase';
+import { RenameOrganizationUseCase } from './modules/identity/usecases/RenameOrganizationUseCase';
 import { SwitchOrganizationUseCase } from './modules/identity/usecases/SwitchOrganizationUseCase';
 import { RegisterUserUseCase } from './modules/identity/usecases/RegisterUserUseCase';
 import { LoginUseCase } from './modules/identity/usecases/LoginUseCase';
@@ -160,7 +161,9 @@ export function createApp() {
     new ChangeMemberRoleUseCase(organizationRepository),
     new RemoveMemberUseCase(organizationRepository, async (organizationId, userId) => {
       await evidenceShareRepository.revokeAllForUserInOrganization(organizationId, userId);
-    })
+    }),
+    // D107: o mesmo repositório faz a leitura e a renomeação (duas interfaces, princípio I)
+    new RenameOrganizationUseCase(organizationRepository, organizationRepository)
   );
   app.use('/api/identity/organizations', createOrganizationsRoutes(organizationsController, auth));
 

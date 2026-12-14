@@ -27,7 +27,7 @@ function fakeResponse() {
 /** Controller cujos casos de uso lançam o erro dado (ou devolvem um valor vazio). */
 function controllerThrowing(error?: Error) {
   const useCase = { execute: async () => { if (error) throw error; return []; } } as any;
-  return new OrganizationsController(useCase, useCase, useCase, useCase, useCase, useCase);
+  return new OrganizationsController(useCase, useCase, useCase, useCase, useCase, useCase, useCase);
 }
 
 async function callChangeRole(error: Error | undefined, params = { organizationId: ORG, userId: MEMBER }) {
@@ -50,7 +50,8 @@ describe('OrganizationsController (E-02)', () => {
   ])('%s responde %i com a mensagem do erro', async (error, status) => {
     const res = await callChangeRole(error);
     expect(res.statusCode).toBe(status);
-    expect(res.body).toEqual({ error: error.message });
+    // D76/D107: a recusa por papel leva o código FORBIDDEN_OPERATION
+    expect(res.body).toEqual(status === 403 ? { error: error.message, code: 'FORBIDDEN_OPERATION' } : { error: error.message });
   });
 
   it('erro inesperado responde 500 sem a mensagem interna', async () => {

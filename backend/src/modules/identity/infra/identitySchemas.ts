@@ -111,13 +111,23 @@ const organizationRoleSchema = z.enum(['ADMIN', 'RECORDER', 'VIEWER'], {
   errorMap: () => ({ message: 'Informe o papel: "ADMIN" (administrador), "RECORDER" (registrador) ou "VIEWER" (consulta).' }),
 });
 
+/** Nome da organização: o mesmo na criação e na renomeação (D107). */
+const organizationNameSchema = z
+  .string({ required_error: 'Informe o nome da organização.', invalid_type_error: 'O nome deve ser um texto.' })
+  .trim()
+  .min(1, 'Informe o nome da organização.')
+  .max(255, 'O nome da organização deve ter no máximo 255 caracteres.');
+
 export const createOrganizationSchema = z
   .object({
-    name: z
-      .string({ required_error: 'Informe o nome da organização.', invalid_type_error: 'O nome deve ser um texto.' })
-      .trim()
-      .min(1, 'Informe o nome da organização.')
-      .max(255, 'O nome da organização deve ter no máximo 255 caracteres.'),
+    name: organizationNameSchema,
+  })
+  .strict();
+
+/** D107: renomear a organização. */
+export const renameOrganizationSchema = z
+  .object({
+    name: organizationNameSchema,
   })
   .strict();
 
