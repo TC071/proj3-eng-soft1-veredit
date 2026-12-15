@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes';
+import { showOrganizationItem } from '../services/organizationNav';
 
 /** Abaixo de 768px a sidebar some e a navegação fica só na Navbar superior (D106). */
 function useIsNarrow() {
@@ -58,7 +59,7 @@ export const Sidebar: React.FC = () => {
 
   // Mesmas regras de visibilidade da Navbar; "Registros" fica ativo também nos detalhes
   const canCapture = canDo('records:capture');
-  const showMembers = !!activeOrganization && !activeOrganization.personal;
+  const showOrganization = showOrganizationItem(activeOrganization);
   const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
 
   return (
@@ -81,8 +82,8 @@ export const Sidebar: React.FC = () => {
           <SidebarItem label="Capturar" active={pathname === ROUTES.capture} onClick={() => navigate(ROUTES.capture)} />
         )}
         <SidebarItem label="Registros" active={isRecordsActive} onClick={() => navigate(ROUTES.records)} />
-        {showMembers && (
-          <SidebarItem label="Membros" active={pathname === ROUTES.members} onClick={() => navigate(ROUTES.members)} />
+        {showOrganization && (
+          <SidebarItem label="Organização" active={pathname === ROUTES.organization} onClick={() => navigate(ROUTES.organization)} />
         )}
         <SidebarItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />
       </nav>

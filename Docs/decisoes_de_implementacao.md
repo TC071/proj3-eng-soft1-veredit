@@ -1412,3 +1412,33 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - Visual: fundo branco, borda direita cinza (`#e5e7eb`), largura 220px, item ativo com faixa esquerda preta + texto preto;
   - Em viewport `< 768px` a sidebar é omitida e a navegação continua sendo a que já existe na Navbar superior (que já tem `flex-wrap` e mostra os mesmos itens). Nenhum drawer/hambúrguer novo foi criado.
 - **Consequência:** a Navbar não mudou; nenhum novo pacote entrou no `package.json`; nenhuma rota nova; o `App.tsx` ganhou um wrapper local `AuthenticatedLayout` que envolve apenas as 5 rotas protegidas de fato autenticadas. Sem teste automatizado novo (D104: o frontend não tem jsdom; componentes puramente apresentacionais seguem sem teste, igual à Navbar).
+
+## D107 — Renomear a organização: só o administrador, nunca a pessoal, sem apagar
+
+**Status:** implementada.
+
+- **Contexto:** a tela "Organização" (D108) passa a ter opções de edição para o administrador. A primeira é mudar o nome, que até aqui só era definido na criação.
+- **Decisão:**
+  - rota `PATCH /api/identity/organizations/:organizationId` com `{ name }`. A organização vem da URL e o papel é conferido no banco a cada pedido (D66, D78), como nas rotas de membros. Responde **200** com a organização no formato de `GET /organizations` (`id, name, personal, role, memberCount`);
+  - nova operação **`organizations:manage` = `['ADMIN']`** na matriz (`Permissions.ts`, mensagem em `authorize.ts` e espelho no frontend), separada de `members:manage` (princípio I: são ações diferentes e podem ganhar papéis diferentes depois);
+  - caso de uso novo `RenameOrganizationUseCase` (S, O: os casos de uso de membros não mudaram). Depende de `IOrganizationRepository` (leitura) e de uma **interface nova e pequena, `IOrganizationRenamer`** (D, I). Não entrou um `rename` no `IOrganizationRepository` porque ele tem muitos clientes (login, sessão, membros, registros) e todos os dublês teriam de conhecê-lo. O `PostgresOrganizationRepository` implementa as duas e é injetado duas vezes no `app.ts`;
+  - nome com `trim`, de 1 a 255 caracteres: o campo `name` saiu de `createOrganizationSchema` para `organizationNameSchema`, usado também em `renameOrganizationSchema` (a validação da criação não mudou);
+  - recusas, nesta ordem: não-membro ou id inexistente **404** (D66); membro sem a permissão **403** com `code: 'FORBIDDEN_OPERATION'` (D76, `OrganizationManageForbiddenError`, que estende `NotOrganizationAdminError`); organização pessoal **400** (`PersonalOrganizationRenameError`: o nome dela é o do usuário, D63/D68). O mesmo nome atual responde 200 sem gravar;
+  - o repositório grava numa transação que trava a linha de quem pediu (`FOR SHARE`) e confere de novo `organizations:manage`, como nas alterações de membros (D66, D69); o `UPDATE` tem `AND NOT personal`. Sem migração: a coluna `name` já existia e o trigger `guard_organization` (D63) só trava `id`, `personal` e `created_by`;
+  - o frontend chama `refreshSession()` depois de renomear, porque o nome da organização ativa vem da sessão.
+- **Consequência:** as recusas 403 das rotas de organizações e membros (todas, não só a nova) passam a levar `code: 'FORBIDDEN_OPERATION'` além da mensagem, como as rotas com `authorize`. O corpo só ganhou um campo; o frontend continua lendo `error`.
+- **Fora do escopo:** apagar a organização (D70: registros permanentes e créditos), transferir propriedade, convite com aceite, foto, logo e descrição.
+
+## D108 — Tela "Organização" no lugar de "Membros" e seletor de organização no estilo do portal
+
+**Status:** implementada.
+
+- **Contexto:** o item "Membros" mostrava só a lista e a gestão de membros, e o seletor da sub-barra era um `<select>` nativo sem o estilo do portal, ao lado do rótulo "ORGANIZAÇÃO".
+- **Decisão:**
+  - **rota:** `ROUTES.organization = '/organizacao'`; `ROUTES.members` saiu. `/membros` redireciona com `<Navigate replace>` para `/organizacao`, para não quebrar links antigos;
+  - **menu:** item "Organização" na Navbar e na Sidebar, com a mesma regra de antes (só organização não pessoal, D68), agora numa função pura `showOrganizationItem` (`services/organizationNav.ts`) usada pelas duas barras;
+  - **tela:** `MembersPage.tsx` virou `OrganizationPage.tsx`. Todo membro vê um cabeçalho com o nome da organização, o próprio papel e o número de membros, a lista de membros (como antes) e "Sair da organização" (D69). O administrador vê antes da lista a seção **"Configurações da organização"**: renomear (D107, com `canDo('organizations:manage')`) e a gestão de membros (adicionar por e-mail, com `members:manage`). Mudar papel e remover continuam nas linhas da tabela, sem mudança de lógica. Na organização pessoal, a tela mostra a mensagem que a `MembersPage` já mostrava, adaptada;
+  - **seletor:** botão de menu próprio (disclosure com listbox) no lugar do `<select>`: botão com o nome da organização ativa, o papel e uma seta; a lista mostra as organizações (nome · papel, a ativa com a faixa esquerda preta da Sidebar, D106) e, no fim, "+ Nova organização", que abre o formulário de criação de antes. Acessível: `aria-haspopup="listbox"`, `aria-expanded`, itens `role="option"` com `aria-selected`, foco na lista com `aria-activedescendant`, ↑/↓ com volta, Home/End, Enter ou Espaço seleciona, Esc fecha, Tab e clique fora fecham, e o foco volta ao botão ao escolher ou fechar com Esc. Visual: bordas `1px solid #111827`, fundo branco, botão em caixa alta `0.7rem`/700/`0.08em`, itens `0.8rem`, hover `#f9fafb`, sombra `0 4px 12px rgba(0,0,0,0.08)`, `z-index` 50; desabilitado (troca ou captura em andamento, `organizationLocked`) com opacidade e o mesmo `title` de antes. A lógica (`switchOrganization`, `refreshSession` no 404, criação com "Entrar nela agora", mensagens) não mudou;
+  - **rótulo:** "Mudar de organização", no estilo dos rótulos da sub-barra (`0.65rem`, 700, `0.1em`, caixa alta, `#6b7280`);
+  - **teclado testável:** a navegação por teclado é a função pura `nextMenuState` (`components/organizationMenuKeyboard.ts`), testada com Vitest sem jsdom (D104), assim como `showOrganizationItem`.
+- **Consequência:** nenhuma dependência nova (nem biblioteca de dropdown). O componente do seletor e a tela seguem sem teste de DOM (D104): ficam no build e no teste manual.

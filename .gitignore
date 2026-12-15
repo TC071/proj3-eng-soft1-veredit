@@ -43,3 +43,6 @@ Docs/adrs_detalhadas.md
 Docs/veridit-req.pdf
 Docs/sprints/PLANEJAMENTO_E01_MODELO_DADOS.md
 Docs/sprints/diagrama_banco_e01.png
+
+# Regras pessoais de agentes de código (o CLAUDE.md versionado importa o AGENTS.md)
+CLAUDE.local.md

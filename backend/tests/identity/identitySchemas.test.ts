@@ -3,6 +3,7 @@ import {
   addMemberSchema,
   changeMemberRoleSchema,
   createOrganizationSchema,
+  renameOrganizationSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -126,6 +127,15 @@ describe('esquemas de organizações e membros (E-02)', () => {
     expect(createOrganizationSchema.parse({ name: '  Escritório  ' })).toEqual({ name: 'Escritório' });
     expect(createOrganizationSchema.safeParse({ name: '   ' }).success).toBe(false);
     expect(createOrganizationSchema.safeParse({ name: 'a'.repeat(256) }).success).toBe(false);
+  });
+
+  it('renomear organização: as mesmas regras do nome da criação (D107)', () => {
+    expect(renameOrganizationSchema.parse({ name: '  Escritório Central  ' })).toEqual({ name: 'Escritório Central' });
+    expect(renameOrganizationSchema.parse({ name: 'a'.repeat(255) }).name).toHaveLength(255);
+    for (const name of ['', '   ', 'a'.repeat(256), 42, undefined]) {
+      expect(renameOrganizationSchema.safeParse({ name }).success).toBe(false);
+    }
+    expect(renameOrganizationSchema.safeParse({ name: 'Ok', personal: false }).success).toBe(false);
   });
 
   it('adicionar membro: e-mail válido e papel registrador por padrão (D67)', () => {

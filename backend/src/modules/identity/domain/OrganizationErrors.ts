@@ -19,6 +19,27 @@ export class NotOrganizationAdminError extends Error {
   }
 }
 
+/**
+ * 403. O usuário é membro, mas não pode editar a organização (`organizations:manage`, D107).
+ * Estende NotOrganizationAdminError (princípio L): quem já trata a recusa de administrador
+ * (o controller, com 403) trata esta também, só com a mensagem própria.
+ */
+export class OrganizationManageForbiddenError extends NotOrganizationAdminError {
+  constructor() {
+    super();
+    this.message = 'Só o administrador pode editar esta organização.';
+    this.name = 'OrganizationManageForbiddenError';
+  }
+}
+
+/** 400. A organização pessoal tem o nome do usuário e não é renomeada (D63, D68, D107). */
+export class PersonalOrganizationRenameError extends Error {
+  constructor() {
+    super('A organização pessoal tem o seu nome e não pode ser renomeada. Crie uma organização para trabalhar em equipe.');
+    this.name = 'PersonalOrganizationRenameError';
+  }
+}
+
 /** 404. O usuário indicado não é membro da organização. */
 export class MemberNotFoundError extends Error {
   constructor() {

@@ -16,11 +16,13 @@ import {
   OrganizationSummary,
 } from '../../src/modules/identity/domain/Organization';
 import { IOrganizationRepository } from '../../src/modules/identity/domain/IOrganizationRepository';
+import { IOrganizationRenamer } from '../../src/modules/identity/domain/IOrganizationRenamer';
 import {
   AlreadyMemberError,
   LastAdminError,
   NotOrganizationAdminError,
   OrganizationNotFoundError,
+  PersonalOrganizationRenameError,
 } from '../../src/modules/identity/domain/OrganizationErrors';
 
 /** Usuários em memória. */
@@ -147,9 +149,11 @@ export class InMemoryRevocationList implements ITokenRevocationList {
  * Organizações em memória (E-02). Repete as regras do banco que os casos de uso não conferem
  * sozinhos: membro repetido (AlreadyMemberError) e organização sem administrador (LastAdminError).
  */
-export class InMemoryOrganizationRepository implements IOrganizationRepository {
+/** Também renomeia (IOrganizationRenamer, D107); renameCalls conta as gravações. */
+export class InMemoryOrganizationRepository implements IOrganizationRepository, IOrganizationRenamer {
   organizations: Organization[] = [];
   memberships: { organizationId: string; userId: string; role: OrganizationRole; since: Date }[] = [];
+  renameCalls = 0;
 
   constructor(private readonly users: InMemoryUserRepository) {}
 
@@ -215,6 +219,13 @@ export class InMemoryOrganizationRepository implements IOrganizationRepository {
   }
   async countMembers(organizationId: string) {
     return this.memberships.filter((m) => m.organizationId === organizationId).length;
+  }
+  async rename(organizationId: string, name: string, actingAdminId: string) {
+    this.requireAdmin(organizationId, actingAdminId);
+    const organization = this.organizations.find((o) => o.id === organizationId)!;
+    if (organization.personal) throw new PersonalOrganizationRenameError();
+    this.renameCalls++;
+    organization.name = name;
   }
   private requireAdmin(organizationId: string, userId: string) {
     const m = this.find(organizationId, userId);

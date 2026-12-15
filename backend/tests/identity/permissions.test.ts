@@ -6,6 +6,7 @@ import { OrganizationRole } from '../../src/modules/identity/domain/Organization
 describe('matriz de permissões (E-04)', () => {
   const expected: Record<Operation, Record<OrganizationRole, boolean>> = {
     'members:manage': { ADMIN: true, RECORDER: false, VIEWER: false },
+    'organizations:manage': { ADMIN: true, RECORDER: false, VIEWER: false },
     'records:create': { ADMIN: true, RECORDER: true, VIEWER: false },
     'records:capture': { ADMIN: true, RECORDER: true, VIEWER: false },
     'records:annotate': { ADMIN: true, RECORDER: true, VIEWER: false },

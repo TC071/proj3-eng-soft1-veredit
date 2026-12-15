@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ROUTES } from '../routes';
+import { showOrganizationItem } from '../services/organizationNav';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 
 /** Link de navegação no estilo das abas da barra (caixa alta, sublinhado quando ativo). */
@@ -47,7 +48,7 @@ export const Navbar: React.FC = () => {
   // F4: o perfil de consulta não captura. A pessoal não tem membros (D68); nas outras, todo membro
   // vê a lista (D70) e pode sair (D69); só o administrador gerencia
   const canCapture = canDo('records:capture');
-  const showMembers = !!activeOrganization && !activeOrganization.personal;
+  const showOrganization = showOrganizationItem(activeOrganization);
   const home = canCapture ? ROUTES.capture : ROUTES.records;
 
   return (
@@ -87,8 +88,8 @@ export const Navbar: React.FC = () => {
               <NavItem label="Capturar" active={isCaptureActive} onClick={() => navigate(ROUTES.capture)} />
             )}
             <NavItem label="Registros" active={isRecordsActive} onClick={() => navigate(ROUTES.records)} />
-            {showMembers && (
-              <NavItem label="Membros" active={pathname === ROUTES.members} onClick={() => navigate(ROUTES.members)} />
+            {showOrganization && (
+              <NavItem label="Organização" active={pathname === ROUTES.organization} onClick={() => navigate(ROUTES.organization)} />
             )}
             <NavItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />
 
