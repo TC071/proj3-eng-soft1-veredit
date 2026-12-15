@@ -19,6 +19,22 @@ export function openRemoteSession(recordId: string): Promise<RemoteSessionOpened
   return apiRequest('/remote-sessions', { method: 'POST', body: JSON.stringify({ recordId }) });
 }
 
+/**
+ * Abertura compartilhada: enquanto um pedido de abertura do registro está em voo, quem pedir de
+ * novo recebe a mesma promessa. O StrictMode do React monta o painel duas vezes; sem isso, o
+ * segundo pedido chegava com o navegador ainda abrindo e recebia 409.
+ */
+export function createSharedOpener(open: (recordId: string) => Promise<RemoteSessionOpened> = openRemoteSession) {
+  const inFlight = new Map<string, Promise<RemoteSessionOpened>>();
+  return (recordId: string): Promise<RemoteSessionOpened> => {
+    const pending = inFlight.get(recordId);
+    if (pending) return pending;
+    const request = open(recordId).finally(() => inFlight.delete(recordId));
+    inFlight.set(recordId, request);
+    return request;
+  };
+}
+
 /** Gravar: trava o registro e reserva o crédito no servidor. */
 export function startRemoteRecording(): Promise<{ recordId: string; startedAtUtc: string; maxRecordingMs: number }> {
   return apiRequest('/remote-sessions/recording', { method: 'POST' });

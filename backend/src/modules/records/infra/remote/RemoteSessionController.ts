@@ -24,6 +24,21 @@ const STATUS_BY_ERROR: Record<string, number> = {
   CaptureFailedError: 422,
 };
 
+/**
+ * D117 (dívida do spike): a resposta do Parar não leva caminho de arquivo do servidor, nem o da
+ * evidência nem o do manifesto. O download continua pelas rotas protegidas (/file, /manifest).
+ */
+export function withoutServerPaths(record: any): any {
+  if (!record || typeof record !== 'object') return record;
+  const { filePath: _evidencePath, ...rest } = record;
+  const manifest = rest.metadata?.manifest;
+  if (manifest && typeof manifest === 'object') {
+    const { filePath: _manifestPath, ...publicManifest } = manifest;
+    rest.metadata = { ...rest.metadata, manifest: publicManifest };
+  }
+  return rest;
+}
+
 function actorOf(req: AuthenticatedRequest): RecordActor {
   return { userId: req.user!.userId, organizationId: req.user!.organizationId };
 }
@@ -66,7 +81,7 @@ export class RemoteSessionController {
   stop = (req: AuthenticatedRequest, res: Response) =>
     this.run(res, 200, async () => {
       const record = await this.completeRecording.execute(actorOf(req));
-      return { message: 'Gravação concluída e integridade registrada com sucesso.', record };
+      return { message: 'Gravação concluída e integridade registrada com sucesso.', record: withoutServerPaths(record) };
     });
 
   private async run(res: Response, okStatus: number, work: () => Promise<any>): Promise<void> {

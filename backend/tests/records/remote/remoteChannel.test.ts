@@ -130,11 +130,18 @@ describe('RemoteSessionController (D117)', () => {
   });
 
   it('Parar devolve o registro, sem caminho de arquivo; erros viram 402, 400, 429 e 500 genérico', async () => {
-    const complete = { execute: async () => ({ id: 'reg-1', status: 'COMPLETED' }) } as any;
+    const complete = {
+      execute: async () => ({
+        id: 'reg-1',
+        status: 'COMPLETED',
+        filePath: '/app/storage/evidence_reg-1.webm',
+        metadata: { manifest: { filePath: '/app/storage/manifest_reg-1.json', sha256: 'abc' } },
+      }),
+    } as any;
     const ok = fakeRes();
     await new RemoteSessionController({} as any, {} as any, {} as any, complete, 1).stop(req(), ok);
-    expect(ok.body.record).toEqual({ id: 'reg-1', status: 'COMPLETED' });
-    expect(JSON.stringify(ok.body)).not.toMatch(/filePath|spike-output/);
+    expect(ok.body.record).toEqual({ id: 'reg-1', status: 'COMPLETED', metadata: { manifest: { sha256: 'abc' } } });
+    expect(JSON.stringify(ok.body)).not.toMatch(/filePath|\/app\/storage/);
 
     const cases: Array<[Error, number]> = [
       [new InsufficientCaptureCreditsError(1, 0), 402],

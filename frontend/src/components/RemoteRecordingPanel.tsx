@@ -6,7 +6,7 @@ import {
   DeferredRemoteSessionCloser,
   closeRemoteSession,
   closeRemoteSessionOnExit,
-  openRemoteSession,
+  createSharedOpener,
   startRemoteRecording,
   stopRemoteRecording,
 } from '../services/remoteSession';
@@ -30,6 +30,7 @@ interface RemoteRecordingPanelProps {
 
 /** Um por aplicação: a remontagem do mesmo registro cancela o fechamento da desmontagem anterior. */
 const deferredCloser = new DeferredRemoteSessionCloser();
+const openSession = createSharedOpener();
 
 type PanelState = 'opening' | 'ready' | 'recording' | 'stopping' | 'ended' | 'error';
 
@@ -145,7 +146,7 @@ export const RemoteRecordingPanel: React.FC<RemoteRecordingPanelProps> = ({ reco
     setMessage(null);
     (async () => {
       try {
-        const opened = await openRemoteSession(recordId);
+        const opened = await openSession(recordId);
         if (cancelled) return;
         setMaxRecordingMs(opened.maxRecordingMs || 120_000);
         setCurrentUrl(opened.currentUrl);

@@ -51,3 +51,33 @@ describe('DeferredRemoteSessionCloser (D117)', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('createSharedOpener (D117)', async () => {
+  const { createSharedOpener } = await import('../src/services/remoteSession');
+
+  it('pedidos simultâneos do mesmo registro viram um só; depois de terminar, abre de novo', async () => {
+    let resolve!: (v: any) => void;
+    const open = vi.fn(() => new Promise<any>((r) => (resolve = r)));
+    const shared = createSharedOpener(open);
+    const a = shared('reg-1');
+    const b = shared('reg-1');
+    expect(open).toHaveBeenCalledTimes(1);
+    resolve({ sessionId: 's1' });
+    expect(await a).toEqual({ sessionId: 's1' });
+    expect(await b).toEqual({ sessionId: 's1' });
+    open.mockImplementationOnce(async () => ({ sessionId: 's2' }));
+    expect(await shared('reg-1')).toEqual({ sessionId: 's2' });
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('falha também é compartilhada e libera o próximo pedido', async () => {
+    const open = vi.fn(async () => {
+      throw new Error('limite');
+    });
+    const shared = createSharedOpener(open);
+    await expect(Promise.all([shared('r'), shared('r')])).rejects.toThrow('limite');
+    expect(open).toHaveBeenCalledTimes(1);
+    await expect(shared('r')).rejects.toThrow('limite');
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+});
