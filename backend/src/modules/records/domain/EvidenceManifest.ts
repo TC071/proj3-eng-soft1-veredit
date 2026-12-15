@@ -1,4 +1,5 @@
 import { EvidenceRecord } from './EvidenceRecord';
+import { IntegrityLevel } from './IntegrityLevel';
 
 /**
  * Manifesto da coleta (ADR 7, C12, item C-09): um JSON gerado junto com o PNG que descreve
@@ -19,6 +20,11 @@ export interface EvidenceManifest {
    * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta.
    */
   source?: ManifestSource;
+  /**
+   * D116: nível de integridade do registro. Ausente nos manifestos anteriores à D116 (o nível sai do
+   * `source`: SERVER_CAPTURE é alta, CLIENT_UPLOAD é baixa).
+   */
+  integrityLevel?: IntegrityLevel;
   recordId: string;
   captureType: string;
   /**
@@ -66,9 +72,14 @@ export interface EvidenceManifest {
  * manifestos antigos, já gravados, não têm o campo), e cada modo exige o endereço que lhe cabe:
  * um terceiro modo precisa declarar o próprio tipo em vez de esquecer o `source`.
  */
-export type ServerCaptureManifest = EvidenceManifest & { source: 'SERVER_CAPTURE'; requestedUrl: string };
+export type ServerCaptureManifest = EvidenceManifest & {
+  source: 'SERVER_CAPTURE';
+  integrityLevel: 'HIGH';
+  requestedUrl: string;
+};
 export type ClientUploadManifest = EvidenceManifest & {
   source: 'CLIENT_UPLOAD';
+  integrityLevel: 'LOW';
   declaredTargetUrl: string;
   requestedUrl?: never;
 };

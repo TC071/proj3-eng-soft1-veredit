@@ -40,6 +40,7 @@ import {
   WrongCaptureTypeForUploadError,
 } from '../domain/VideoUploadErrors';
 import { VideoUploadRequest } from './videoUploadMiddleware';
+import { WrongIntegrityLevelError } from '../domain/IntegrityLevel';
 import { ListCaptureModesUseCase } from '../usecases/ListCaptureModesUseCase';
 import { listRecordsQuerySchema, uploadVideoMetadataSchema } from './recordsSchemas';
 
@@ -116,7 +117,9 @@ export class RecordsController {
     } catch (err: any) {
       const status =
         err instanceof RecordNotFoundError ? 404
-        : err instanceof TargetUrlNotAllowedError || err instanceof UnsupportedCaptureTypeError ? 400
+        : err instanceof TargetUrlNotAllowedError
+          || err instanceof UnsupportedCaptureTypeError
+          || err instanceof WrongIntegrityLevelError ? 400
         : err instanceof InsufficientCaptureCreditsError ? 402
         : err instanceof CaptureFailedError ? 422
         : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
@@ -169,6 +172,7 @@ export class RecordsController {
       const status =
         err instanceof RecordNotFoundError ? 404
         : err instanceof WrongCaptureTypeForUploadError
+          || err instanceof WrongIntegrityLevelError
           || err instanceof VideoDurationOutOfRangeError
           || err instanceof EmptyVideoError
           || err instanceof RecordedAtOutOfRangeError ? 400

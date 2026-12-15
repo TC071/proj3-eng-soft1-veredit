@@ -1,16 +1,16 @@
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { IIntegrityHasher } from '../domain/IIntegrityHasher';
 import { IStorageProvider } from '../domain/IStorageProvider';
-import { ICreditWallet, InsufficientCaptureCreditsError, RecordCreditConflictError } from '../domain/ICreditWallet';
+import { ICreditWallet } from '../domain/ICreditWallet';
 import { IRecordingNotifier } from '../domain/IRecordingNotifier';
 import { CaptureFailedError } from '../domain/CaptureFailedError';
-import { CaptureInfo, writeCaptureInfo } from '../domain/CaptureInfo';
+import { writeCaptureInfo } from '../domain/CaptureInfo';
 import { ClientUploadManifest, evidenceDownloadName, serializeManifest, writeManifestInfo } from '../domain/EvidenceManifest';
 import { EvidenceRecord } from '../domain/EvidenceRecord';
-import { NotRecordOwnerError } from '../domain/NotRecordOwnerError';
 import { RecordActor } from '../domain/RecordActor';
-import { RecordAlreadyCompletedError, RecordBusyError } from '../domain/RecordBusyError';
-import { RecordNotFoundError } from '../domain/RecordNotFoundError';
+import { RecordAlreadyCompletedError } from '../domain/RecordBusyError';
+import { WrongIntegrityLevelError } from '../domain/IntegrityLevel';
+import { DEFAULT_CAPTURE_COST, EvidenceCaptureCycle, splitIntoChunks } from '../domain/EvidenceCaptureCycle';
 import {
   EmptyVideoError,
   RECORDED_AT_CLOCK_SKEW_MS,
@@ -26,10 +26,6 @@ import {
   WrongCaptureTypeForUploadError,
 } from '../domain/VideoUploadErrors';
 
-/** Mesma trava otimista do SCREENSHOT: captura em andamento há mais que isto foi abandonada. */
-const ABANDONED_CAPTURE_MS = 10 * 60 * 1000;
-const DEFAULT_CAPTURE_COST = 1;
-const HASH_CHUNK_SIZE = 64 * 1024;
 const WEBM_SIGNATURE = Buffer.from(WEBM_EBML_SIGNATURE);
 /**
  * C-03: o cliente recebe só esta mensagem quando a falha é interna (storage, banco, carteira); o
@@ -59,8 +55,11 @@ export interface IngestUploadedVideoDTO extends RecordActor {
  * - O: caminho separado do CaptureEvidenceUseCase, que não precisa mudar para suportar o modo cliente.
  * - I: não reusa ICaptureStrategy (ela recebe uma URL e devolve bytes; aqui o cliente entrega os bytes).
  * - D: depende só de interfaces do domínio; Express/busboy/fs/pg ficam em infra e app.ts.
+ * D119: trava, reserva, estorno, confirmação e e-mail ficam no EvidenceCaptureCycle.
  */
 export class IngestUploadedVideoUseCase {
+  private readonly cycle: EvidenceCaptureCycle;
+
   constructor(
     private readonly recordRepository: IRecordRepository,
     private readonly integrityHasher: IIntegrityHasher,
@@ -68,61 +67,38 @@ export class IngestUploadedVideoUseCase {
     private readonly creditWallet: ICreditWallet,
     private readonly captureCost: number = DEFAULT_CAPTURE_COST,
     private readonly recordingNotifier?: IRecordingNotifier
-  ) {}
+  ) {
+    this.cycle = new EvidenceCaptureCycle(recordRepository, creditWallet, captureCost, recordingNotifier);
+  }
 
   public async execute(dto: IngestUploadedVideoDTO): Promise<EvidenceRecord> {
     // 1-2. Só um registro que o usuário vê na organização ativa, e só quem o criou envia o vídeo (D82)
-    const accessible = await this.recordRepository.findAccessible(dto.recordId, dto);
-    if (!accessible) throw new RecordNotFoundError();
-    if (accessible.access !== 'OWNER') throw new NotRecordOwnerError('enviar vídeo');
-    const found = accessible.record;
+    const found = await this.cycle.loadOwnRecord(dto.recordId, dto, 'enviar vídeo');
 
-    // 3-4. Só registro de vídeo ainda não concluído
+    // 3-4. Só registro de vídeo em baixa integridade (D116) ainda não concluído
     if (found.captureType !== 'VIDEO') throw new WrongCaptureTypeForUploadError();
+    if (found.integrityLevel !== 'LOW') {
+      throw new WrongIntegrityLevelError(
+        found.captureType,
+        found.integrityLevel,
+        'a gravação é feita pelo navegador remoto do Veridit, não pelo envio de arquivo.'
+      );
+    }
     if (found.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
 
     // 5. Validações do payload e da data da gravação (D99), antes de travar o registro e reservar crédito
     this.validatePayload(dto);
     this.validateRecordedAt(dto, found);
 
-    // 6. Mesma trava otimista (D65) da captura de tela
-    const now = new Date();
-    const record = await this.recordRepository.claimForCapture(
-      found.id,
-      now,
-      new Date(now.getTime() - ABANDONED_CAPTURE_MS)
-    );
-    if (!record) {
-      const current = await this.recordRepository.findById(found.id);
-      if (current?.status === 'COMPLETED') throw new RecordAlreadyCompletedError();
-      throw new RecordBusyError();
-    }
-
-    // 7. Reserva do crédito (ADR 3); sem saldo, o registro volta a FAILED para nova tentativa
-    let reservationId: string;
-    try {
-      reservationId = await this.creditWallet.reserveForCapture(
-        record.organizationId,
-        record.id,
-        this.captureCost,
-        dto.userId
-      );
-    } catch (err: any) {
-      // Sem saldo ou conflito de reserva: erro de domínio, com mensagem pensada para o usuário
-      if (err instanceof InsufficientCaptureCreditsError || err instanceof RecordCreditConflictError) {
-        await this.fail(record, { failureReason: err.message });
-        throw err;
-      }
-      // C-03: falha interna da carteira; o detalhe fica só no log
-      console.error(`Erro ao reservar crédito para o envio de vídeo do registro ${record.id}:`, err);
-      await this.fail(record, { failureReason: GENERIC_UPLOAD_FAILURE });
-      throw new CaptureFailedError(GENERIC_UPLOAD_FAILURE);
-    }
+    // 6-7. Mesma trava otimista (D65) da captura de tela e reserva do crédito (ADR 3); sem saldo,
+    // o registro volta a FAILED para nova tentativa
+    const claim = await this.cycle.begin(found, dto.userId, { internalFailureMessage: GENERIC_UPLOAD_FAILURE });
+    const { record } = claim;
 
     try {
       // 8. SHA-256 por partes (ADR 7)
       const sha256 = this.integrityHasher.calculateChunkedHash
-        ? await this.integrityHasher.calculateChunkedHash(this.splitIntoChunks(dto.buffer))
+        ? await this.integrityHasher.calculateChunkedHash(splitIntoChunks(dto.buffer))
         : this.integrityHasher.calculateHash(dto.buffer);
 
       // 9. Evidência imutável no storage
@@ -145,25 +121,15 @@ export class IngestUploadedVideoUseCase {
       record.markAsCompleted(filePath, sha256, undefined, dto.recordedAtUtc, {});
       await this.recordRepository.update(record);
     } catch (err: any) {
-      // 15. Qualquer falha depois da reserva. Primeiro o estorno: se a falha foi o próprio banco
-      // (o update acima), o update dentro de fail() também falha, e o crédito não pode ficar preso.
+      // 15. Qualquer falha depois da reserva: estorno primeiro, depois FAILED (EvidenceCaptureCycle.abort).
       // C-03: o detalhe (caminho do storage, mensagem do banco) vai só para o log
       console.error(`Erro no envio de vídeo do registro ${record.id}; estornando o crédito:`, err);
-      await this.safeRefund(record.organizationId, reservationId, dto.userId);
-      try {
-        await this.fail(record, { failureReason: GENERIC_UPLOAD_FAILURE });
-      } catch (failErr) {
-        // O registro fica CAPTURING e é liberado como captura abandonada depois de 10 min
-        console.error('Erro ao marcar o envio de vídeo como FAILED:', failErr);
-      }
+      await this.cycle.abort(claim, { failureReason: GENERIC_UPLOAD_FAILURE });
       throw new CaptureFailedError(GENERIC_UPLOAD_FAILURE);
     }
 
-    // 13. Prova persistida: consumo definitivo do crédito
-    await this.safeConfirm(record.organizationId, reservationId, dto.userId);
-
-    // 14. REQ 10 (C05, ADR 8): e-mail de confirmação da gravação
-    await this.safeNotifyRecording(record);
+    // 13-14. Prova persistida: consumo definitivo do crédito e e-mail de gravação concluída (REQ 10)
+    await this.cycle.settle(claim);
 
     return record;
   }
@@ -219,6 +185,7 @@ export class IngestUploadedVideoUseCase {
       manifestVersion: 1,
       generator: 'Veridit',
       source: 'CLIENT_UPLOAD',
+      integrityLevel: 'LOW',
       recordId: record.id,
       captureType: record.captureType,
       declaredTargetUrl: record.targetUrl,
@@ -234,54 +201,5 @@ export class IngestUploadedVideoUseCase {
         sha256,
       },
     };
-  }
-
-  /** Fatias de 64 KiB para o SHA-256 incremental (ADR 7). */
-  private *splitIntoChunks(buffer: Buffer): Generator<Buffer> {
-    if (buffer.length === 0) {
-      yield buffer;
-      return;
-    }
-    for (let offset = 0; offset < buffer.length; offset += HASH_CHUNK_SIZE) {
-      yield buffer.subarray(offset, Math.min(offset + HASH_CHUNK_SIZE, buffer.length));
-    }
-  }
-
-  private async fail(record: EvidenceRecord, info: CaptureInfo): Promise<void> {
-    writeCaptureInfo(record, info);
-    record.markAsFailed();
-    await this.recordRepository.update(record);
-  }
-
-  private async safeConfirm(organizationId: string, reservationId: string, actorUserId: string): Promise<void> {
-    try {
-      await this.creditWallet.confirmReservation(organizationId, reservationId, actorUserId);
-    } catch (err) {
-      console.error('Erro ao confirmar reserva de créditos após o envio do vídeo:', err);
-    }
-  }
-
-  private async safeRefund(organizationId: string, reservationId: string, actorUserId: string): Promise<void> {
-    try {
-      await this.creditWallet.refundReservation(organizationId, reservationId, actorUserId);
-    } catch (err) {
-      console.error('Erro ao estornar reserva de créditos após falha no envio do vídeo:', err);
-    }
-  }
-
-  private async safeNotifyRecording(record: EvidenceRecord): Promise<void> {
-    if (!this.recordingNotifier || !record.sha256Hash || !record.capturedAt) return;
-    try {
-      await this.recordingNotifier.notifyRecordingCompleted({
-        userId: record.userId,
-        recordId: record.id,
-        recordTitle: record.title || `Registro ${record.id.substring(0, 8)}`,
-        targetUrl: record.targetUrl,
-        sha256Hash: record.sha256Hash,
-        capturedAt: record.capturedAt,
-      });
-    } catch (err) {
-      console.error('Erro ao enfileirar e-mail de confirmação de gravação (REQ 10):', err);
-    }
   }
 }

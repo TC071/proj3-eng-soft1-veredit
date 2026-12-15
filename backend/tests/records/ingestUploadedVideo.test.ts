@@ -299,7 +299,8 @@ describe('IngestUploadedVideoUseCase (D98)', () => {
     expect(order).toEqual(['update', 'refund', 'update']);
     expect(wallet.refundReservation).toHaveBeenCalledWith('org-1', 'res-1', 'ana');
     expect(wallet.confirmReservation).not.toHaveBeenCalled();
-    expect(logged).toHaveBeenCalledWith('Erro ao marcar o envio de vídeo como FAILED:', expect.any(Error));
+    // D119: o aviso sai do EvidenceCaptureCycle, comum aos modos de coleta
+    expect(logged).toHaveBeenCalledWith('Erro ao marcar o registro reg-1 como FAILED:', expect.any(Error));
     logged.mockRestore();
   });
 

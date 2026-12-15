@@ -23,6 +23,8 @@ describe('REQ 10 — Confirmar gravação de vídeo por e-mail', () => {
       title: 'Vídeo probatório',
       status: 'PENDING',
       captureType: 'VIDEO',
+      // D116: gravação pelo servidor (fallback oculto da D98) é alta integridade
+      integrityLevel: 'HIGH',
     });
 
     const repo = {

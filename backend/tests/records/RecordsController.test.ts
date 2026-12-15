@@ -13,6 +13,7 @@ import {
   VideoTooLargeError,
   WrongCaptureTypeForUploadError,
 } from '../../src/modules/records/domain/VideoUploadErrors';
+import { WrongIntegrityLevelError } from '../../src/modules/records/domain/IntegrityLevel';
 import { receiveVideoUpload } from '../../src/modules/records/infra/videoUploadMiddleware';
 import { EvidenceRecord } from '../../src/modules/records/domain/EvidenceRecord';
 import { writeManifestInfo } from '../../src/modules/records/domain/EvidenceManifest';
@@ -236,6 +237,35 @@ describe('RecordsController.uploadVideo (D98)', () => {
     await ctrl.capture({ params: { recordId: 'reg-1' }, user: { userId: 'ana', organizationId: 'org-1' } } as any, res);
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toContain('VIDEO');
+  });
+
+  it('D116: combinação de nível errada devolve 400 no /capture e no /upload', async () => {
+    const levelError = new WrongIntegrityLevelError('SCREENSHOT', 'LOW', 'use o envio.');
+    const ctrl = new RecordsController(
+      unused,
+      { execute: async () => { throw levelError; } } as any,
+      unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
+      { execute: async () => { throw new WrongIntegrityLevelError('VIDEO', 'HIGH', 'use o navegador remoto.'); } } as any
+    );
+    const user = { userId: 'ana', organizationId: 'org-1' };
+    const captured = fakeRes();
+    await ctrl.capture({ params: { recordId: 'reg-1' }, user } as any, captured);
+    expect(captured.statusCode).toBe(400);
+    expect(captured.body.error).toContain('baixa integridade');
+
+    const uploaded = fakeRes();
+    await ctrl.uploadVideo(
+      {
+        params: { recordId: 'reg-1' },
+        user,
+        headers: {},
+        uploadedVideo: { buffer: Buffer.from('x'), mimeType: 'video/webm', originalName: 'v.webm' },
+        body: { declaredDurationMs: '1000', recordedAtUtc: '2026-12-08T12:00:00.000Z' },
+      } as any,
+      uploaded
+    );
+    expect(uploaded.statusCode).toBe(400);
+    expect(uploaded.body.error).toContain('alta integridade');
   });
 });
 
