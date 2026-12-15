@@ -96,7 +96,7 @@ export class IngestUploadedScreenshotUseCase {
       throw new CaptureFailedError(GENERIC_UPLOAD_FAILURE);
     }
 
-    // REQ 11 (e-mail de captura de tela) não entra aqui: é do plano de e-mails
+    // REQ 11 (D121): o e-mail de captura de tela concluída sai do ciclo, em settle()
     await this.cycle.settle(claim);
     return record;
   }
