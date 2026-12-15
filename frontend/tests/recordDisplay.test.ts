@@ -52,3 +52,33 @@ describe('isAwaitingRecording (D105)', () => {
     expect(isAwaitingRecording(rec)).toBe(expected);
   });
 });
+
+describe('nível de integridade e coleta pelo usuário (D116-D118)', async () => {
+  const { integrityLevelOf, isAwaitingUserCapture, collectionDescription, collectionPeriod } = await import('../src/services/recordDisplay');
+
+  it('integrityLevelOf usa o campo e, sem ele, deduz como a migração', () => {
+    expect(integrityLevelOf({ status: 'COMPLETED', captureType: 'SCREENSHOT', integrityLevel: 'LOW' })).toBe('LOW');
+    expect(integrityLevelOf({ status: 'COMPLETED', captureType: 'VIDEO', metadata: { capture: { source: 'CLIENT_UPLOAD' } } })).toBe('LOW');
+    expect(integrityLevelOf({ status: 'COMPLETED', captureType: 'SCREENSHOT' })).toBe('HIGH');
+  });
+
+  it('aguardando a coleta do usuário: vídeo nos dois níveis e tela só na baixa', () => {
+    expect(isAwaitingUserCapture({ status: 'PENDING', captureType: 'VIDEO', integrityLevel: 'HIGH' })).toBe(true);
+    expect(isAwaitingUserCapture({ status: 'PENDING', captureType: 'SCREENSHOT', integrityLevel: 'LOW' })).toBe(true);
+    expect(isAwaitingUserCapture({ status: 'PENDING', captureType: 'SCREENSHOT', integrityLevel: 'HIGH' })).toBe(false);
+    expect(isAwaitingUserCapture({ status: 'FAILED', captureType: 'VIDEO', integrityLevel: 'LOW' })).toBe(false);
+  });
+
+  it('descrição da coleta por origem e quadro de tela como um instante', () => {
+    expect(collectionDescription({ status: 'COMPLETED', captureType: 'VIDEO', metadata: { capture: { source: 'REMOTE_BROWSER' } } })).toMatch(/navegador remoto/);
+    expect(collectionDescription({ status: 'COMPLETED', captureType: 'SCREENSHOT', metadata: { capture: { source: 'CLIENT_UPLOAD' } } })).toMatch(/Quadro da tela/);
+    expect(collectionDescription({ status: 'COMPLETED', captureType: 'SCREENSHOT' })).toMatch(/servidor/);
+    const period = collectionPeriod({
+      status: 'COMPLETED',
+      captureType: 'SCREENSHOT',
+      capturedAt: '2026-12-15T12:00:00.000Z',
+      metadata: { capture: { source: 'CLIENT_UPLOAD' } },
+    });
+    expect(period).toEqual({ start: '2026-12-15T12:00:00.000Z', end: '2026-12-15T12:00:00.000Z', clientUpload: true });
+  });
+});
