@@ -10,7 +10,6 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { WalletPage } from './pages/WalletPage';
-import { RemoteBrowserSpikePage } from './pages/RemoteBrowserSpikePage';
 import { BuyCreditsPage } from './pages/BuyCreditsPage';
 import { PurchasePage } from './pages/PurchasePage';
 import { ROUTES, type LoginLocationState } from './routes';
@@ -125,11 +124,6 @@ const AppContent: React.FC = () => {
           <Route
             path={ROUTES.wallet}
             element={<RequireAuth><AuthenticatedLayout><WalletPage /></AuthenticatedLayout></RequireAuth>}
-          />
-          {/* Spike D01: navegador remoto, só para usuário logado e sem painel lateral */}
-          <Route
-            path={ROUTES.remoteBrowserSpike}
-            element={<RequireAuth><RemoteBrowserSpikePage /></RequireAuth>}
           />
           {/* R4 (REQ 05 e 06): compra de créditos (Tela 9) e pagamento PIX (Telas 10 e 11) */}
           <Route

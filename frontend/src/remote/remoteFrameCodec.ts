@@ -1,4 +1,4 @@
-/** Cabeçalho que o servidor põe antes de cada JPEG (spike D01). */
+/** Cabeçalho que o servidor põe antes de cada JPEG (D01, D117). */
 export interface RemoteFrameHeader {
   seq: number;
   /** Tamanho da página remota em pixels CSS. */

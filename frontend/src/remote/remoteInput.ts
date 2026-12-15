@@ -1,5 +1,5 @@
 /**
- * Spike D01: conversão pura dos eventos do navegador do usuário para as mensagens do canal
+ * D01, D117: conversão pura dos eventos do navegador do usuário para as mensagens do canal
  * remoto. Sem React nem DOM real, para teste unitário (S: só traduz).
  */
 
