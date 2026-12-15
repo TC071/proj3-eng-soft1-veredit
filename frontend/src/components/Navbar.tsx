@@ -49,6 +49,7 @@ export const Navbar: React.FC = () => {
   // pessoal a tela só explica que ela não tem membros (D68); nas outras, todo membro vê a lista (D70)
   // e pode sair (D69); só o administrador edita
   const canCapture = canDo('records:capture');
+  const canPurchase = canDo('credits:purchase');
   const showOrganization = showOrganizationItem(activeOrganization);
   const home = canCapture ? ROUTES.capture : ROUTES.records;
 
@@ -93,6 +94,13 @@ export const Navbar: React.FC = () => {
               <NavItem label="Organização" active={pathname === ROUTES.organization} onClick={() => navigate(ROUTES.organization)} />
             )}
             <NavItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />
+            {canPurchase && (
+              <NavItem
+                label="Comprar créditos"
+                active={pathname === ROUTES.buyCredits || pathname.startsWith('/creditos/compras/')}
+                onClick={() => navigate(ROUTES.buyCredits)}
+              />
+            )}
 
             <button
               onClick={async () => {

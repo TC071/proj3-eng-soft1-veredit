@@ -26,6 +26,7 @@
     "nodemailer": "^10.6.3",
     "pg": "^8.12.0",
     "puppeteer": "^22.14.0",
+    "qrcode": "^1.5.4",
     "uuid": "^10.0.0",
     "zod": "^3.23.8"
   },
@@ -37,6 +38,7 @@
     "@types/jsonwebtoken": "^9.0.6",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.11.6",
+    "@types/qrcode": "^1.5.5",
     "@types/uuid": "^10.0.0",
     "tsx": "^4.16.2",
     "typescript": "^5.5.3",

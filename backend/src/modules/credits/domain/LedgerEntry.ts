@@ -4,17 +4,20 @@
  * - RESERVE: reserva ao iniciar uma captura (amount < 0)
  * - CONFIRM: captura concluída; a reserva vira consumo (amount = 0)
  * - REFUND: captura falhou; devolve exatamente o reservado (amount > 0)
+ * - PURCHASE: compra de créditos aprovada (amount > 0), uma por compra (REQ 05)
  */
-export type LedgerEntryType = 'GRANT' | 'RESERVE' | 'CONFIRM' | 'REFUND';
+export type LedgerEntryType = 'GRANT' | 'RESERVE' | 'CONFIRM' | 'REFUND' | 'PURCHASE';
 
 export interface LedgerEntry {
   id: string;
   type: LedgerEntryType;
   amount: number;
-  /** Registro da captura. Nulo em GRANT. */
+  /** Registro da captura. Nulo em GRANT e PURCHASE. */
   recordId: string | null;
   /** Reserva que um CONFIRM ou REFUND conclui. Nulo nos outros. */
   reservationId: string | null;
+  /** Compra que um PURCHASE credita. Nulo nos outros. */
+  purchaseId: string | null;
   authorId: string;
   note: string | null;
   createdAt: Date;

@@ -5,6 +5,8 @@ import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmai
 import { EmailOutboxWorker } from './modules/identity/infra/email/EmailOutboxWorker';
 import { createEmailSender } from './modules/identity/infra/email/createEmailSender';
 import { PostgresIdentityDataRetention } from './modules/identity/infra/PostgresIdentityDataRetention';
+import { PostgresPurchaseRepository } from './modules/credits/infra/PostgresPurchaseRepository';
+import { ExpirePurchasesUseCase } from './modules/credits/usecases/ExpirePurchasesUseCase';
 
 const app = createApp();
 
@@ -16,6 +18,11 @@ const emailWorker = new EmailOutboxWorker(new PostgresEmailOutbox(pool), createE
 // LGPD (D56): apaga os dados pessoais antigos ao iniciar e depois a cada hora
 const RETENTION_INTERVAL_MS = 60 * 60_000;
 const dataRetention = new PostgresIdentityDataRetention(pool);
+// R4 (P4, P5): no mesmo timer, expira as compras pendentes vencidas e apaga telefone e endereço
+// das canceladas ou expiradas antigas
+const expirePurchases = new ExpirePurchasesUseCase(new PostgresPurchaseRepository(pool), {
+  retentionDays: env.dataRetentionDays,
+});
 async function purgeOldData(): Promise<void> {
   try {
     const removed = await dataRetention.purge(env.dataRetentionDays);
@@ -23,6 +30,14 @@ async function purgeOldData(): Promise<void> {
     if (total > 0) console.log(`Retenção de dados (${env.dataRetentionDays} dias): removidos ${JSON.stringify(removed)}`);
   } catch (err: any) {
     console.error('Erro na limpeza dos dados antigos:', err?.message ?? err);
+  }
+  try {
+    const { expired, billingPurged } = await expirePurchases.execute();
+    if (expired + billingPurged > 0) {
+      console.log(`Compras: ${expired} expirada(s); faturamento apagado de ${billingPurged} (P5).`);
+    }
+  } catch (err: any) {
+    console.error('Erro ao expirar compras:', err?.message ?? err);
   }
 }
 let retentionTimer: NodeJS.Timeout | null = null;

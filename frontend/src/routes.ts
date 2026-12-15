@@ -9,6 +9,10 @@ export const ROUTES = {
   recordDetails: (recordId: string) => `/registros/${recordId}`,
   organization: '/organizacao',
   wallet: '/carteira',
+  /** R4 (Tela 9): pacotes e faturamento */
+  buyCredits: '/creditos/comprar',
+  /** R4 (Telas 10 e 11): pagamento PIX e confirmação */
+  purchase: (purchaseId: string) => `/creditos/compras/${purchaseId}`,
 } as const;
 
 /**

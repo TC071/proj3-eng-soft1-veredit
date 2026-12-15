@@ -14,7 +14,8 @@ export type Operation =
   | 'records:share'
   | 'credits:read'
   | 'credits:statement'
-  | 'credits:grant';
+  | 'credits:grant'
+  | 'credits:purchase';
 
 /**
  * Matriz de permissões do plano da sprint (E-04). A única fonte da regra: o middleware
@@ -36,6 +37,8 @@ export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]
   'credits:read': ['ADMIN', 'RECORDER', 'VIEWER'],
   'credits:statement': ['ADMIN'],
   'credits:grant': ['ADMIN'],
+  // R4 (P2): comprar créditos para a carteira da organização ativa, e resolver compras de qualquer membro
+  'credits:purchase': ['ADMIN'],
 };
 
 /** O papel permite a operação? Papel nulo (a pessoa não é membro) nunca permite. */

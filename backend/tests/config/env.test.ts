@@ -44,3 +44,33 @@ describe('config/env (recuperação de senha)', () => {
     await expect(loadEnv({ TRUST_PROXY: 'true' })).rejects.toThrow('TRUST_PROXY deve ser o número de proxies');
   });
 });
+
+describe('config/env (compra de créditos, R4)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('padrões do PIX simulado e da validade da compra', async () => {
+    const { credits } = await loadEnv({});
+    expect(credits).toMatchObject({
+      pixReceiverKey: 'gabrielmarcosgmms@outlook.com',
+      pixReceiverName: 'VERIDIT',
+      pixReceiverCity: 'SALVADOR',
+      purchaseExpirationMinutes: 30,
+    });
+  });
+
+  it('P3: concessão manual desligada por padrão em produção e ligada fora dela', async () => {
+    expect((await loadEnv({})).credits.manualGrantEnabled).toBe(false);
+    expect((await loadEnv({ NODE_ENV: 'development' })).credits.manualGrantEnabled).toBe(true);
+    expect((await loadEnv({ NODE_ENV: 'production', CREDITS_MANUAL_GRANT_ENABLED: 'true' })).credits.manualGrantEnabled).toBe(true);
+    expect((await loadEnv({ NODE_ENV: 'development', CREDITS_MANUAL_GRANT_ENABLED: 'false' })).credits.manualGrantEnabled).toBe(false);
+    await expect(loadEnv({ CREDITS_MANUAL_GRANT_ENABLED: 'talvez' })).rejects.toThrow('"true" ou "false"');
+  });
+
+  it('nome (25) e cidade (15) do recebedor têm o limite do BR Code', async () => {
+    await expect(loadEnv({ PIX_RECEIVER_NAME: 'x'.repeat(26) })).rejects.toThrow('no máximo 25');
+    await expect(loadEnv({ PIX_RECEIVER_NAME: '', PIX_RECEIVER_CITY: 'x'.repeat(16) })).rejects.toThrow('no máximo 15');
+    await expect(loadEnv({ PIX_RECEIVER_CITY: '', PURCHASE_EXPIRATION_MINUTES: '0' })).rejects.toThrow('inteiro positivo');
+  });
+});

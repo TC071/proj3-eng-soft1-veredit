@@ -15,12 +15,15 @@ export class CreditsController {
   constructor(
     private readonly getBalanceUseCase: GetBalanceUseCase,
     private readonly listStatementUseCase: ListStatementUseCase,
-    private readonly grantCreditsUseCase: GrantCreditsUseCase
+    private readonly grantCreditsUseCase: GrantCreditsUseCase,
+    /** P3: a tela esconde o formulário de concessão quando desligada (quem garante é a rota). */
+    private readonly options: { manualGrantEnabled: boolean } = { manualGrantEnabled: true }
   ) {}
 
   public balance = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     await this.handle(res, 'consultar o saldo', async () => {
-      res.status(200).json(await this.getBalanceUseCase.execute(req.user!.organizationId));
+      const balance = await this.getBalanceUseCase.execute(req.user!.organizationId);
+      res.status(200).json({ ...balance, manualGrantEnabled: this.options.manualGrantEnabled });
     });
   };
 
