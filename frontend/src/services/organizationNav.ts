@@ -8,7 +8,12 @@ export interface OrganizationVisibilityInput {
   personal: boolean;
 }
 
-/** D68: a organização pessoal não tem membros nem gestão, então o item não aparece nela. */
+/**
+ * D109: o item aparece para todo membro de qualquer organização, inclusive a pessoal. O que muda é o
+ * conteúdo da tela: a lista de membros para todos, as opções de edição só para o administrador de uma
+ * organização de equipe, e na pessoal uma explicação (ela não tem membros nem configurações, D68).
+ * Só fica escondido enquanto a sessão ainda não carregou a organização ativa.
+ */
 export function showOrganizationItem(activeOrganization: OrganizationVisibilityInput | null | undefined): boolean {
-  return !!activeOrganization && !activeOrganization.personal;
+  return !!activeOrganization;
 }

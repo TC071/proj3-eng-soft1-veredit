@@ -1442,3 +1442,13 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
   - **rótulo:** "Mudar de organização", no estilo dos rótulos da sub-barra (`0.65rem`, 700, `0.1em`, caixa alta, `#6b7280`);
   - **teclado testável:** a navegação por teclado é a função pura `nextMenuState` (`components/organizationMenuKeyboard.ts`), testada com Vitest sem jsdom (D104), assim como `showOrganizationItem`.
 - **Consequência:** nenhuma dependência nova (nem biblioteca de dropdown). O componente do seletor e a tela seguem sem teste de DOM (D104): ficam no build e no teste manual.
+
+## D109 — O item "Organização" aparece em qualquer organização, inclusive a pessoal
+
+**Status:** implementada. Ajusta a D108.
+
+- **Contexto:** na D108 o item "Organização" seguiu a regra do antigo "Membros" e só aparecia numa organização de equipe. Como o login sempre entra na organização pessoal (D73), quem acabava de entrar não via o item e não encontrava a tela.
+- **Decisão:**
+  - `showOrganizationItem` passa a mostrar o item sempre que houver organização ativa, para todos os papéis (ADMIN, RECORDER e VIEWER). Só fica escondido enquanto a sessão carrega;
+  - o que muda é o conteúdo da tela, que já se adaptava: todo membro de uma organização de equipe vê o cabeçalho, a lista de membros (D70) e "Sair da organização" (D69); só o administrador vê "Configurações da organização" (renomear, D107, e gestão de membros); na organização pessoal a tela explica que ela é só da pessoa, sem membros nem configurações (D68), e aponta para "Mudar de organização" para criar uma de equipe.
+- **Consequência:** nenhuma mudança no backend nem nas permissões. O teste de `showOrganizationItem` foi ajustado ao comportamento novo.

@@ -45,8 +45,9 @@ export const Navbar: React.FC = () => {
   const isCaptureActive = pathname === ROUTES.capture;
   const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
 
-  // F4: o perfil de consulta não captura. A pessoal não tem membros (D68); nas outras, todo membro
-  // vê a lista (D70) e pode sair (D69); só o administrador gerencia
+  // F4: o perfil de consulta não captura. "Organização" aparece em qualquer organização (D109): na
+  // pessoal a tela só explica que ela não tem membros (D68); nas outras, todo membro vê a lista (D70)
+  // e pode sair (D69); só o administrador edita
   const canCapture = canDo('records:capture');
   const showOrganization = showOrganizationItem(activeOrganization);
   const home = canCapture ? ROUTES.capture : ROUTES.records;
