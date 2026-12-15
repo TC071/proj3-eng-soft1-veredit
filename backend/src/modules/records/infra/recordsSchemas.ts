@@ -100,3 +100,14 @@ export const uploadVideoMetadataSchema = z.object({
     .datetime({ offset: true, message: 'Informe a data e hora da gravação em formato ISO 8601 (ex.: 2026-12-08T12:00:00.000Z).' })
     .transform((value) => new Date(value)),
 });
+
+/**
+ * D118: campo de texto do envio da captura de tela em baixa integridade. A data precisa ser ISO 8601
+ * completo (mesma regra do vídeo); a janela possível é regra do caso de uso.
+ */
+export const uploadScreenshotMetadataSchema = z.object({
+  capturedAtUtc: z
+    .string({ required_error: 'Informe a data e hora da captura.', invalid_type_error: 'A data da captura deve ser um texto.' })
+    .datetime({ offset: true, message: 'Informe a data e hora da captura em formato ISO 8601 (ex.: 2026-12-08T12:00:00.000Z).' })
+    .transform((value) => new Date(value)),
+});

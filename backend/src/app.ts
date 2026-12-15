@@ -47,6 +47,8 @@ import { ListCaptureModesUseCase } from './modules/records/usecases/ListCaptureM
 import { CaptureModeCatalog } from './modules/records/domain/CaptureModeCatalog';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { IngestUploadedVideoUseCase } from './modules/records/usecases/IngestUploadedVideoUseCase';
+import { IngestUploadedScreenshotUseCase } from './modules/records/usecases/IngestUploadedScreenshotUseCase';
+import { EvidenceCaptureCycle } from './modules/records/domain/EvidenceCaptureCycle';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
 import { ListRecordsUseCase } from './modules/records/usecases/ListRecordsUseCase';
 import { GetEvidenceFileUseCase } from './modules/records/usecases/GetEvidenceFileUseCase';
@@ -267,7 +269,6 @@ export function createApp() {
   const userDirectory = new IdentityUserDirectory(userRepository);
   // D116: combinações de tipo e nível de integridade que este servidor oferece
   const captureModes = new CaptureModeCatalog({
-    'SCREENSHOT:LOW': 'A captura de tela pelo navegador do usuário ainda não está disponível.',
     'VIDEO:HIGH': 'A gravação pelo navegador remoto do Veridit ainda não está disponível.',
   });
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, captureModes);
@@ -289,6 +290,15 @@ export function createApp() {
     creditWallet,
     CAPTURE_COST,
     recordingNotifier
+  );
+  // D119: ciclo de trava e cobrança comum aos modos de coleta novos
+  const captureCycle = new EvidenceCaptureCycle(recordRepository, creditWallet, CAPTURE_COST, recordingNotifier);
+  // D118: captura de tela em baixa integridade (POST /records/:id/upload-screenshot)
+  const ingestUploadedScreenshotUseCase = new IngestUploadedScreenshotUseCase(
+    captureCycle,
+    recordRepository,
+    integrityHasher,
+    storageProvider
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
@@ -327,7 +337,8 @@ export function createApp() {
     generateRecordReportUseCase,
     generateRecordZipUseCase,
     ingestUploadedVideoUseCase,
-    new ListCaptureModesUseCase(captureModes)
+    new ListCaptureModesUseCase(captureModes),
+    ingestUploadedScreenshotUseCase
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));

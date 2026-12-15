@@ -2,7 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { RecordsController } from './RecordsController';
 import { validateBody } from '../../../shared/infra/validateBody';
 import { authorize } from '../../../shared/infra/authorize';
-import { receiveVideoUpload } from './videoUploadMiddleware';
+import { receiveScreenshotUpload, receiveVideoUpload } from './videoUploadMiddleware';
 import { createRecordSchema, shareRecordSchema, updateRecordAnnotationsSchema } from './recordsSchemas';
 
 export function createRecordsRoutes(
@@ -19,6 +19,13 @@ export function createRecordsRoutes(
   router.post('/:recordId/capture', authorize('records:capture'), controller.capture);
   // D98 (REQ 09, modo cliente): o navegador grava o WebM e o envia; o servidor só ingere e hasheia
   router.post('/:recordId/upload', authorize('records:capture'), receiveVideoUpload, controller.uploadVideo);
+  // D118: captura de tela em baixa integridade (quadro da tela do usuário, PNG)
+  router.post(
+    '/:recordId/upload-screenshot',
+    authorize('records:capture'),
+    receiveScreenshotUpload,
+    controller.uploadScreenshot
+  );
   // D116: combinações de tipo e nível disponíveis (antes de /:recordId)
   router.get('/capture-modes', authorize('records:create'), controller.listCaptureModes);
   router.get('/', authorize('records:read'), controller.listByUser);
