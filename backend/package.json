@@ -28,6 +28,7 @@
     "puppeteer": "^22.14.0",
     "qrcode": "^1.5.4",
     "uuid": "^10.0.0",
+    "ws": "^8.23.2",
     "zod": "^3.23.8"
   },
   "devDependencies": {
@@ -40,6 +41,7 @@
     "@types/pg": "^8.11.6",
     "@types/qrcode": "^1.5.5",
     "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.16.2",
     "typescript": "^5.5.3",
     "vitest": "^3.2.7"

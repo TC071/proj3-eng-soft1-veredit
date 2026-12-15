@@ -85,7 +85,9 @@ export class GenerateRecordReportUseCase {
         oab: profile?.oab,
       },
       captureType: record.captureType,
+      integrityLevel: record.integrityLevel,
       collectionMode: collection.mode,
+      visitedUrlCount: collection.mode === 'REMOTE_BROWSER' ? captureInfo?.visitedUrlCount : undefined,
       requestedUrl: record.targetUrl,
       finalUrl: captureInfo?.finalUrl,
       httpStatus: captureInfo?.httpStatus,
@@ -115,6 +117,7 @@ export class GenerateRecordReportUseCase {
 
   /**
    * Período da coleta exibido no relatório.
+   * - REMOTE_BROWSER (D117): o da gravação no navegador remoto, medido pelo servidor.
    * - SERVER_CAPTURE: `startedAt`/`finishedAt` marcam a captura feita pelo servidor.
    * - CLIENT_UPLOAD (D98): esses campos marcam só o processamento do envio (milissegundos). O período
    *   é o da gravação: início = data declarada (`capturedAt`), fim = início + duração declarada
@@ -124,7 +127,7 @@ export class GenerateRecordReportUseCase {
     record: EvidenceRecord,
     captureInfo: CaptureInfo | undefined
   ): {
-    mode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+    mode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD' | 'REMOTE_BROWSER';
     startedAt?: Date;
     finishedAt?: Date;
     durationSeconds?: number;
@@ -140,6 +143,16 @@ export class GenerateRecordReportUseCase {
         finishedAt: startedAt && hasDuration ? new Date(startedAt.getTime() + durationMs) : undefined,
         durationSeconds: hasDuration ? durationMs / 1000 : undefined,
         uploadedAt: record.finishedAt,
+      };
+    }
+    // D117: gravação no navegador remoto; o período é o da gravação, medido pelo servidor
+    // (`capturedAt` = início, `durationMs` = duração). startedAt/finishedAt incluem o Gravar e a conclusão
+    if (captureInfo?.source === 'REMOTE_BROWSER' && record.capturedAt && typeof captureInfo.durationMs === 'number') {
+      return {
+        mode: 'REMOTE_BROWSER',
+        startedAt: record.capturedAt,
+        finishedAt: new Date(record.capturedAt.getTime() + captureInfo.durationMs),
+        durationSeconds: captureInfo.durationMs / 1000,
       };
     }
     const startedAt = record.startedAt;

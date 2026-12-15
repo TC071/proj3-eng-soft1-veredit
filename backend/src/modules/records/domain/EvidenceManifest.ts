@@ -1,4 +1,5 @@
 import { EvidenceRecord } from './EvidenceRecord';
+import { IntegrityLevel } from './IntegrityLevel';
 
 /**
  * Manifesto da coleta (ADR 7, C12, item C-09): um JSON gerado junto com o PNG que descreve
@@ -8,7 +9,7 @@ import { EvidenceRecord } from './EvidenceRecord';
  * Não entram no manifesto dados que o usuário pode editar depois (referência interna, título):
  * o manifesto descreve só a coleta, e não muda depois de gerado.
  */
-export type ManifestSource = 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+export type ManifestSource = 'SERVER_CAPTURE' | 'CLIENT_UPLOAD' | 'REMOTE_BROWSER';
 
 export interface EvidenceManifest {
   manifestVersion: 1;
@@ -16,9 +17,15 @@ export interface EvidenceManifest {
   /**
    * D98: quem coletou a evidência. `SERVER_CAPTURE` (padrão, manifestos antigos sem o campo):
    * o servidor navegou e carimbou IP/cabeçalhos. `CLIENT_UPLOAD`: o navegador do usuário gravou
-   * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta.
+   * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta. `REMOTE_BROWSER` (D117): o
+   * usuário navegou num navegador que roda no servidor, e o servidor gravou o que esse navegador mostrou.
    */
   source?: ManifestSource;
+  /**
+   * D116: nível de integridade do registro. Ausente nos manifestos anteriores à D116 (o nível sai do
+   * `source`: SERVER_CAPTURE é alta, CLIENT_UPLOAD é baixa).
+   */
+  integrityLevel?: IntegrityLevel;
   recordId: string;
   captureType: string;
   /**
@@ -41,8 +48,20 @@ export interface EvidenceManifest {
   uploadedFromIp?: string;
   /** CLIENT_UPLOAD: User-Agent do navegador que enviou o arquivo. */
   clientUserAgent?: string;
-  /** CLIENT_UPLOAD: duração do vídeo declarada pelo cliente, em milissegundos. */
+  /**
+   * CLIENT_UPLOAD: duração do vídeo declarada pelo cliente, em milissegundos.
+   * REMOTE_BROWSER: duração medida pelo servidor.
+   */
   durationMs?: number;
+  /** REMOTE_BROWSER: início e fim da gravação, pelo relógio do servidor (UTC). */
+  recordingStartedAtUtc?: string;
+  recordingStoppedAtUtc?: string;
+  /**
+   * REMOTE_BROWSER: endereço aberto no início da gravação e os visitados durante ela, com o horário
+   * do servidor. `httpStatus`, `responseHeaders` e `serverIp` são os da resposta principal da
+   * primeira navegação da sessão (o endereço do registro).
+   */
+  visitedUrls?: { url: string; atUtc: string }[];
   /** IP do servidor que respondeu a página capturada. */
   serverIp?: string;
   browser?: {
@@ -66,11 +85,26 @@ export interface EvidenceManifest {
  * manifestos antigos, já gravados, não têm o campo), e cada modo exige o endereço que lhe cabe:
  * um terceiro modo precisa declarar o próprio tipo em vez de esquecer o `source`.
  */
-export type ServerCaptureManifest = EvidenceManifest & { source: 'SERVER_CAPTURE'; requestedUrl: string };
+export type ServerCaptureManifest = EvidenceManifest & {
+  source: 'SERVER_CAPTURE';
+  integrityLevel: 'HIGH';
+  requestedUrl: string;
+};
 export type ClientUploadManifest = EvidenceManifest & {
   source: 'CLIENT_UPLOAD';
+  integrityLevel: 'LOW';
   declaredTargetUrl: string;
   requestedUrl?: never;
+};
+
+export type RemoteBrowserManifest = EvidenceManifest & {
+  source: 'REMOTE_BROWSER';
+  integrityLevel: 'HIGH';
+  requestedUrl: string;
+  recordingStartedAtUtc: string;
+  recordingStoppedAtUtc: string;
+  durationMs: number;
+  visitedUrls: { url: string; atUtc: string }[];
 };
 
 /** Onde o manifesto foi guardado e o hash dele (coluna JSONB `metadata`, chave `manifest`). */

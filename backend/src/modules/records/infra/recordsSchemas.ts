@@ -46,6 +46,12 @@ export const createRecordSchema = z.object({
       errorMap: () => ({ message: 'Tipo de captura inválido: use "SCREENSHOT" ou "VIDEO".' }),
     })
     .optional(),
+  // D116: alta (o servidor coleta) ou baixa (o navegador do usuário coleta)
+  integrityLevel: z
+    .enum(['HIGH', 'LOW'], {
+      errorMap: () => ({ message: 'Nível de integridade inválido: use "HIGH" ou "LOW".' }),
+    })
+    .optional(),
 });
 
 /** C-13: só título e referência podem ser alterados; qualquer outro campo é recusado. */
@@ -92,5 +98,16 @@ export const uploadVideoMetadataSchema = z.object({
   recordedAtUtc: z
     .string({ required_error: 'Informe a data e hora da gravação.', invalid_type_error: 'A data da gravação deve ser um texto.' })
     .datetime({ offset: true, message: 'Informe a data e hora da gravação em formato ISO 8601 (ex.: 2026-12-08T12:00:00.000Z).' })
+    .transform((value) => new Date(value)),
+});
+
+/**
+ * D118: campo de texto do envio da captura de tela em baixa integridade. A data precisa ser ISO 8601
+ * completo (mesma regra do vídeo); a janela possível é regra do caso de uso.
+ */
+export const uploadScreenshotMetadataSchema = z.object({
+  capturedAtUtc: z
+    .string({ required_error: 'Informe a data e hora da captura.', invalid_type_error: 'A data da captura deve ser um texto.' })
+    .datetime({ offset: true, message: 'Informe a data e hora da captura em formato ISO 8601 (ex.: 2026-12-08T12:00:00.000Z).' })
     .transform((value) => new Date(value)),
 });

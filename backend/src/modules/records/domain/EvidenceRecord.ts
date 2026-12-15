@@ -1,3 +1,5 @@
+import { IntegrityLevel, defaultIntegrityLevel } from './IntegrityLevel';
+
 export type RecordStatus = 'PENDING' | 'CAPTURING' | 'COMPLETED' | 'FAILED';
 export type CaptureType = 'SCREENSHOT' | 'VIDEO';
 
@@ -10,6 +12,11 @@ export interface EvidenceRecordProps {
   targetUrl: string;
   status: RecordStatus;
   captureType: CaptureType;
+  /**
+   * D116: alta (o servidor coletou) ou baixa (o navegador do usuário coletou). Escolhido na criação e
+   * imutável. Sem valor, o padrão do tipo (`defaultIntegrityLevel`).
+   */
+  integrityLevel?: IntegrityLevel;
   /** Título do registro (Apêndice A, REQ 08). Obrigatório nos registros novos; ausente nos anteriores ao C-15. Não entra no hash. */
   title?: string;
   /** Identificação livre do usuário (ex.: nº do processo, cliente). Não faz parte da prova nem do hash. */
@@ -35,6 +42,7 @@ export class EvidenceRecord {
   public readonly targetUrl: string;
   public status: RecordStatus;
   public readonly captureType: CaptureType;
+  public readonly integrityLevel: IntegrityLevel;
   public readonly title?: string;
   public readonly internalReference?: string;
   public filePath?: string;
@@ -55,6 +63,7 @@ export class EvidenceRecord {
     this.targetUrl = props.targetUrl;
     this.status = props.status;
     this.captureType = props.captureType;
+    this.integrityLevel = props.integrityLevel ?? defaultIntegrityLevel(props.captureType);
     this.title = props.title;
     this.internalReference = props.internalReference;
     this.filePath = props.filePath;

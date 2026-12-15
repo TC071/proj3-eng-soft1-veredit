@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { IAuthTokenVerifier } from '../../modules/identity/domain/IAuthTokenVerifier';
 import { ITokenRevocationList } from '../../modules/identity/domain/ITokenRevocationList';
 import { AuthenticatedUser } from '../../modules/identity/domain/TokenPayload';
+import { authenticateAccessToken } from './authenticateAccessToken';
 
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
@@ -32,27 +33,22 @@ export function createAuthMiddleware(tokenVerifier: IAuthTokenVerifier, revocati
       return;
     }
 
-    const token = tokenVerifier.verifyToken(parts[1]);
-    if (!token) {
-      res.status(401).json({ error: 'Token inválido ou expirado.' });
-      return;
-    }
-
-    let organizationRole: AuthenticatedUser['organizationRole'];
-    try {
-      const session = await revocationList.checkSession(token);
-      if (session.revoked) {
+    // D117: a mesma regra do canal WebSocket do navegador remoto (authenticateAccessToken)
+    const check = await authenticateAccessToken(tokenVerifier, revocationList, parts[1]);
+    if (!check.ok) {
+      if (check.reason === 'invalid') {
+        res.status(401).json({ error: 'Token inválido ou expirado.' });
+      } else if (check.reason === 'revoked') {
         res.status(401).json({ error: 'Sessão encerrada. Entre novamente.' });
-        return;
+      } else {
+        const err = check.error as any;
+        console.error('Erro ao consultar a lista de bloqueio de tokens:', err?.message ?? err);
+        res.status(503).json({ error: 'Não foi possível validar a sessão. Tente novamente.' });
       }
-      organizationRole = session.organizationRole;
-    } catch (err: any) {
-      console.error('Erro ao consultar a lista de bloqueio de tokens:', err?.message ?? err);
-      res.status(503).json({ error: 'Não foi possível validar a sessão. Tente novamente.' });
       return;
     }
 
-    req.user = { ...token, organizationRole };
+    req.user = check.user;
     next();
   };
 }

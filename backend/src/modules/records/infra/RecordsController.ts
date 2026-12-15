@@ -39,8 +39,19 @@ import {
   VideoTooLargeError,
   WrongCaptureTypeForUploadError,
 } from '../domain/VideoUploadErrors';
-import { VideoUploadRequest } from './videoUploadMiddleware';
-import { listRecordsQuerySchema, uploadVideoMetadataSchema } from './recordsSchemas';
+import { ScreenshotUploadRequest, VideoUploadRequest } from './videoUploadMiddleware';
+import { WrongIntegrityLevelError } from '../domain/IntegrityLevel';
+import { ListCaptureModesUseCase } from '../usecases/ListCaptureModesUseCase';
+import { listRecordsQuerySchema, uploadScreenshotMetadataSchema, uploadVideoMetadataSchema } from './recordsSchemas';
+import { IngestUploadedScreenshotUseCase } from '../usecases/IngestUploadedScreenshotUseCase';
+import {
+  CapturedAtOutOfRangeError,
+  EmptyScreenshotError,
+  ScreenshotContentNotPngError,
+  ScreenshotTooLargeError,
+  UnsupportedScreenshotMimeTypeError,
+  WrongCaptureTypeForScreenshotUploadError,
+} from '../domain/ScreenshotUploadErrors';
 
 /** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
 function actorOf(req: AuthenticatedRequest): RecordActor {
@@ -65,18 +76,21 @@ export class RecordsController {
     private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase,
     private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase,
     private readonly generateRecordZipUseCase?: GenerateRecordZipUseCase,
-    private readonly ingestUploadedVideoUseCase?: IngestUploadedVideoUseCase
+    private readonly ingestUploadedVideoUseCase?: IngestUploadedVideoUseCase,
+    private readonly listCaptureModesUseCase?: ListCaptureModesUseCase,
+    private readonly ingestUploadedScreenshotUseCase?: IngestUploadedScreenshotUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const { targetUrl, title, captureType, internalReference } = req.body;
+      const { targetUrl, title, captureType, integrityLevel, internalReference } = req.body;
 
       const record = await this.createRecordUseCase.execute({
         ...actorOf(req),
         targetUrl,
         title,
         captureType,
+        integrityLevel,
         internalReference,
       });
 
@@ -95,6 +109,12 @@ export class RecordsController {
     }
   };
 
+  /** D116: combinações de tipo e nível que este servidor oferece na tela de nova captura. */
+  public listCaptureModes = (_req: AuthenticatedRequest, res: Response): void => {
+    const modes = this.listCaptureModesUseCase?.execute() ?? [];
+    res.status(200).json({ modes });
+  };
+
   public capture = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const { recordId } = req.params;
@@ -107,7 +127,9 @@ export class RecordsController {
     } catch (err: any) {
       const status =
         err instanceof RecordNotFoundError ? 404
-        : err instanceof TargetUrlNotAllowedError || err instanceof UnsupportedCaptureTypeError ? 400
+        : err instanceof TargetUrlNotAllowedError
+          || err instanceof UnsupportedCaptureTypeError
+          || err instanceof WrongIntegrityLevelError ? 400
         : err instanceof InsufficientCaptureCreditsError ? 402
         : err instanceof CaptureFailedError ? 422
         : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
@@ -160,6 +182,7 @@ export class RecordsController {
       const status =
         err instanceof RecordNotFoundError ? 404
         : err instanceof WrongCaptureTypeForUploadError
+          || err instanceof WrongIntegrityLevelError
           || err instanceof VideoDurationOutOfRangeError
           || err instanceof EmptyVideoError
           || err instanceof RecordedAtOutOfRangeError ? 400
@@ -173,6 +196,59 @@ export class RecordsController {
       if (status === 500) console.error('Erro ao receber o vídeo:', err);
       res.status(status).json({
         error: status === 500 ? 'Erro ao receber o vídeo.' : err.message,
+        ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
+        ...(status === 402 ? { code: 'INSUFFICIENT_CREDITS' } : {}),
+      });
+    }
+  };
+
+  /**
+   * D118: recebe o PNG de um quadro da tela do usuário (multipart, campo `file`) e delega ao
+   * IngestUploadedScreenshotUseCase. O multipart já foi lido por `receiveScreenshotUpload`.
+   */
+  public uploadScreenshot = async (req: ScreenshotUploadRequest, res: Response): Promise<void> => {
+    if (!this.ingestUploadedScreenshotUseCase) {
+      res.status(501).json({ error: 'Envio de captura de tela indisponível.' });
+      return;
+    }
+    const file = req.uploadedScreenshot;
+    if (!file) {
+      res.status(400).json({ error: 'Envie a imagem no campo "file".' });
+      return;
+    }
+    const metadata = uploadScreenshotMetadataSchema.safeParse(req.body ?? {});
+    if (!metadata.success) {
+      res.status(400).json(formatValidationError(metadata.error));
+      return;
+    }
+    try {
+      const record = await this.ingestUploadedScreenshotUseCase.execute({
+        recordId: req.params.recordId,
+        ...actorOf(req),
+        buffer: file.buffer,
+        mimeType: file.mimeType,
+        capturedAtUtc: metadata.data.capturedAtUtc,
+        clientUserAgent: String(req.headers['user-agent'] ?? ''),
+        clientIp: req.ip ?? '',
+      });
+      res.status(200).json({ message: 'Captura de tela recebida e integridade registrada com sucesso.', record });
+    } catch (err: any) {
+      const status =
+        err instanceof RecordNotFoundError ? 404
+        : err instanceof WrongCaptureTypeForScreenshotUploadError
+          || err instanceof WrongIntegrityLevelError
+          || err instanceof EmptyScreenshotError
+          || err instanceof CapturedAtOutOfRangeError ? 400
+        : err instanceof UnsupportedScreenshotMimeTypeError || err instanceof ScreenshotContentNotPngError ? 415
+        : err instanceof ScreenshotTooLargeError ? 413
+        : err instanceof InsufficientCaptureCreditsError ? 402
+        : err instanceof CaptureFailedError ? 422
+        : err instanceof RecordAlreadyCompletedError || err instanceof RecordBusyError || err instanceof RecordCreditConflictError ? 409
+        : err instanceof NotRecordOwnerError ? 403
+        : 500;
+      if (status === 500) console.error('Erro ao receber a captura de tela:', err);
+      res.status(status).json({
+        error: status === 500 ? 'Erro ao receber a captura de tela.' : err.message,
         ...(status === 403 ? { code: 'FORBIDDEN_OPERATION' } : {}),
         ...(status === 402 ? { code: 'INSUFFICIENT_CREDITS' } : {}),
       });

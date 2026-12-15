@@ -48,6 +48,10 @@ services:
       PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
       # Número de proxies reversos na frente do backend (vazio = nenhum); ver .env.example
       TRUST_PROXY: ${TRUST_PROXY:-}
+      # D117: navegador remoto (gravação de vídeo em alta integridade); ver .env.example
+      REMOTE_BROWSER_ENABLED: ${REMOTE_BROWSER_ENABLED:-true}
+      REMOTE_BROWSER_MAX_SESSIONS: ${REMOTE_BROWSER_MAX_SESSIONS:-3}
+      REMOTE_BROWSER_MAX_RECORDING_SECONDS: ${REMOTE_BROWSER_MAX_RECORDING_SECONDS:-120}
       # Compra de créditos simulada com PIX (R4); vazio = padrão do backend, ver .env.example
       PIX_RECEIVER_KEY: ${PIX_RECEIVER_KEY:-}
       PIX_RECEIVER_NAME: ${PIX_RECEIVER_NAME:-}

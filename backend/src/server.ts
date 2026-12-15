@@ -1,4 +1,4 @@
-import { createApp } from './app';
+import { buildApplication } from './app';
 import { env } from './config/env';
 import { pool } from './config/database';
 import { PostgresEmailOutbox } from './modules/identity/infra/email/PostgresEmailOutbox';
@@ -8,7 +8,7 @@ import { PostgresIdentityDataRetention } from './modules/identity/infra/Postgres
 import { PostgresPurchaseRepository } from './modules/credits/infra/PostgresPurchaseRepository';
 import { ExpirePurchasesUseCase } from './modules/credits/usecases/ExpirePurchasesUseCase';
 
-const app = createApp();
+const { app, remoteBrowser } = buildApplication();
 
 // C05 (ADR 8): envia em segundo plano os e-mails da caixa de saída
 const emailWorker = new EmailOutboxWorker(new PostgresEmailOutbox(pool), createEmailSender(env.mail), {
@@ -49,6 +49,9 @@ function schedulePurge(): void {
   });
 }
 
+// D117: navegador remoto (gravação em alta integridade), com REMOTE_BROWSER_ENABLED
+let remoteExpireTimer: NodeJS.Timeout | null = null;
+
 const server = app.listen(env.port, () => {
   console.log(`===============================================`);
   console.log(`🚀 Veridit Backend iniciado com sucesso!`);
@@ -59,7 +62,17 @@ const server = app.listen(env.port, () => {
   emailWorker.start();
   schedulePurge();
   retentionTimer = setInterval(schedulePurge, RETENTION_INTERVAL_MS);
+  if (remoteBrowser) {
+    console.log(`🌐 Navegador remoto ligado (máx. ${env.remoteBrowser.maxSessions} sessões, gravação de até ${env.remoteBrowser.maxRecordingSeconds} s)`);
+    // Conclui gravações que passaram do tempo máximo e destrói sessões vencidas
+    remoteExpireTimer = setInterval(() => {
+      remoteBrowser.expireSessions
+        .execute()
+        .catch((err: any) => console.error('[remote] erro na manutenção das sessões:', err?.message ?? err));
+    }, 5_000);
+  }
 });
+remoteBrowser?.gateway.attach(server);
 
 // Encerramento ordenado (docker stop, Ctrl+C): para de aceitar requisições, espera o lote
 // de e-mails em andamento terminar e fecha o banco
@@ -70,6 +83,11 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`${signal} recebido: encerrando o backend...`);
   server.close();
   if (retentionTimer) clearInterval(retentionTimer);
+  if (remoteExpireTimer) clearInterval(remoteExpireTimer);
+  if (remoteBrowser) {
+    remoteBrowser.gateway.close();
+    await remoteBrowser.closeAll();
+  }
   await emailWorker.stop();
   await currentPurge; // espera a limpeza em andamento antes de fechar o banco
   await pool.end();

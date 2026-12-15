@@ -1,4 +1,5 @@
-import express, { NextFunction, Request, Response } from 'express';
+import express, { Express, NextFunction, Request, Response } from 'express';
+import { tmpdir } from 'node:os';
 import cors from 'cors';
 import { pool } from './config/database';
 import { env } from './config/env';
@@ -43,8 +44,12 @@ import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrl
 import { ITargetUrlPolicy } from './modules/records/domain/ITargetUrlPolicy';
 import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
+import { ListCaptureModesUseCase } from './modules/records/usecases/ListCaptureModesUseCase';
+import { CaptureModeCatalog } from './modules/records/domain/CaptureModeCatalog';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { IngestUploadedVideoUseCase } from './modules/records/usecases/IngestUploadedVideoUseCase';
+import { IngestUploadedScreenshotUseCase } from './modules/records/usecases/IngestUploadedScreenshotUseCase';
+import { EvidenceCaptureCycle } from './modules/records/domain/EvidenceCaptureCycle';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
 import { ListRecordsUseCase } from './modules/records/usecases/ListRecordsUseCase';
 import { GetEvidenceFileUseCase } from './modules/records/usecases/GetEvidenceFileUseCase';
@@ -90,6 +95,26 @@ import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseC
 import { CreditsController } from './modules/credits/infra/CreditsController';
 import { createCreditsRoutes } from './modules/credits/infra/creditsRoutes';
 
+// D117: navegador remoto (gravação em alta integridade), com REMOTE_BROWSER_ENABLED
+import { IAuthTokenVerifier } from './modules/identity/domain/IAuthTokenVerifier';
+import { ITokenRevocationList } from './modules/identity/domain/ITokenRevocationList';
+import { InMemoryRemoteSessionRegistry, DEFAULT_REMOTE_SESSION_LIMITS } from './modules/records/infra/remote/InMemoryRemoteSessionRegistry';
+import { PuppeteerRemoteBrowserLauncher } from './modules/records/infra/remote/PuppeteerRemoteBrowserLauncher';
+import { RemoteSessionWsGateway } from './modules/records/infra/remote/RemoteSessionWsGateway';
+import { RemoteSessionController } from './modules/records/infra/remote/RemoteSessionController';
+import { createRemoteSessionRoutes } from './modules/records/infra/remote/remoteSessionRoutes';
+import { OpenRemoteSessionUseCase } from './modules/records/usecases/remote/OpenRemoteSessionUseCase';
+import { CloseRemoteSessionUseCase } from './modules/records/usecases/remote/CloseRemoteSessionUseCase';
+import { StartRemoteRecordingUseCase } from './modules/records/usecases/remote/StartRemoteRecordingUseCase';
+import { CompleteRemoteRecordingUseCase } from './modules/records/usecases/remote/CompleteRemoteRecordingUseCase';
+import { RemoteSessionTerminator } from './modules/records/usecases/remote/RemoteSessionTerminator';
+import { IIntegrityHasher } from './modules/records/domain/IIntegrityHasher';
+import { IStorageProvider } from './modules/records/domain/IStorageProvider';
+import { IRecordRepository } from './modules/records/domain/IRecordRepository';
+import { ExpireRemoteSessionsUseCase } from './modules/records/usecases/remote/ExpireRemoteSessionsUseCase';
+import { AttachRemoteScreenUseCase } from './modules/records/usecases/remote/AttachRemoteScreenUseCase';
+import { RelayRemoteInputUseCase } from './modules/records/usecases/remote/RelayRemoteInputUseCase';
+
 /**
  * Fallback oculto (D98): a gravação feita no servidor (Puppeteer + ffmpeg) segue no código, fora do
  * registry público. Para reativar, registre `VIDEO: buildFallbackVideoStrategy(policy)` no registry.
@@ -98,7 +123,83 @@ export function buildFallbackVideoStrategy(targetUrlPolicy: ITargetUrlPolicy): V
   return new VideoCaptureStrategy(targetUrlPolicy);
 }
 
-export function createApp() {
+/** D117: peças do navegador remoto que o server.ts liga ao servidor HTTP (WebSocket) e ao timer. */
+export interface RemoteBrowserRuntime {
+  gateway: RemoteSessionWsGateway;
+  expireSessions: ExpireRemoteSessionsUseCase;
+  closeAll: () => Promise<void>;
+}
+
+export interface Application {
+  app: Express;
+  /** Ausente com REMOTE_BROWSER_ENABLED desligado. */
+  remoteBrowser?: RemoteBrowserRuntime;
+}
+
+/** D117: monta o navegador remoto por injeção (casos de uso só veem interfaces do domínio). */
+function buildRemoteBrowser(deps: {
+  targetUrlPolicy: ITargetUrlPolicy;
+  tokenVerifier: IAuthTokenVerifier;
+  revocationList: ITokenRevocationList;
+  captureCycle: EvidenceCaptureCycle;
+  recordRepository: IRecordRepository;
+  integrityHasher: IIntegrityHasher;
+  storageProvider: IStorageProvider;
+}): { runtime: RemoteBrowserRuntime; controller: RemoteSessionController } {
+  const maxRecordingMs = env.remoteBrowser.maxRecordingSeconds * 1000;
+  const registry = new InMemoryRemoteSessionRegistry({
+    ...DEFAULT_REMOTE_SESSION_LIMITS,
+    maxSessions: env.remoteBrowser.maxSessions,
+  });
+  const launcher = new PuppeteerRemoteBrowserLauncher(deps.targetUrlPolicy, {
+    workDir: env.remoteBrowser.workDir ?? tmpdir(),
+    maxRecordingMs,
+  });
+  const terminator = new RemoteSessionTerminator(deps.captureCycle);
+  const completeRecording = new CompleteRemoteRecordingUseCase(
+    registry,
+    deps.captureCycle,
+    deps.recordRepository,
+    deps.integrityHasher,
+    deps.storageProvider,
+    terminator
+  );
+  const closeSession = new CloseRemoteSessionUseCase(registry, terminator);
+  const controller = new RemoteSessionController(
+    new OpenRemoteSessionUseCase(registry, launcher, deps.targetUrlPolicy, deps.captureCycle, terminator),
+    closeSession,
+    new StartRemoteRecordingUseCase(registry, deps.captureCycle),
+    completeRecording,
+    maxRecordingMs
+  );
+  const gateway = new RemoteSessionWsGateway(
+    deps.tokenVerifier,
+    deps.revocationList,
+    new AttachRemoteScreenUseCase(registry),
+    new RelayRemoteInputUseCase(registry, deps.targetUrlPolicy),
+    closeSession,
+    env.remoteBrowser.sessionCheckSeconds * 1000
+  );
+  // Encerramento do servidor: descarta gravações (com estorno), fecha os navegadores e apaga os perfis
+  const closeAll = async () => {
+    await Promise.all(registry.takeAll().map((entry) => terminator.terminate(entry, 'servidor encerrando')));
+  };
+  return {
+    runtime: {
+      gateway,
+      expireSessions: new ExpireRemoteSessionsUseCase(registry, terminator, completeRecording, maxRecordingMs),
+      closeAll,
+    },
+    controller,
+  };
+}
+
+/** Aplicação HTTP usada pelos testes (sem o canal WebSocket nem os timers do server.ts). */
+export function createApp(): Express {
+  return buildApplication().app;
+}
+
+export function buildApplication(): Application {
   const app = express();
   // Proxies reversos na frente do backend (TRUST_PROXY); sem proxy, req.ip é o da conexão
   app.set('trust proxy', env.trustProxy);
@@ -203,7 +304,16 @@ export function createApp() {
 
   // ADR 4: registros consulta identidade só por este adaptador
   const userDirectory = new IdentityUserDirectory(userRepository);
-  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
+  // D116: combinações de tipo e nível de integridade que este servidor oferece
+  const captureModes = new CaptureModeCatalog(
+    env.remoteBrowser.enabled
+      ? {}
+      : {
+          'VIDEO:HIGH':
+            'A gravação em alta integridade (navegador remoto do Veridit) está desligada neste servidor. Use a baixa integridade, gravada pelo seu navegador.',
+        }
+  );
+  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, captureModes);
   const recordingNotifier = new IdentityRecordingNotifier(userRepository, emailQueue, env.frontendUrl);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
@@ -222,6 +332,15 @@ export function createApp() {
     creditWallet,
     CAPTURE_COST,
     recordingNotifier
+  );
+  // D119: ciclo de trava e cobrança comum aos modos de coleta novos
+  const captureCycle = new EvidenceCaptureCycle(recordRepository, creditWallet, CAPTURE_COST, recordingNotifier);
+  // D118: captura de tela em baixa integridade (POST /records/:id/upload-screenshot)
+  const ingestUploadedScreenshotUseCase = new IngestUploadedScreenshotUseCase(
+    captureCycle,
+    recordRepository,
+    integrityHasher,
+    storageProvider
   );
   const getRecordDetailsUseCase = new GetRecordDetailsUseCase(
     recordRepository,
@@ -259,7 +378,9 @@ export function createApp() {
     new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository),
     generateRecordReportUseCase,
     generateRecordZipUseCase,
-    ingestUploadedVideoUseCase
+    ingestUploadedVideoUseCase,
+    new ListCaptureModesUseCase(captureModes),
+    ingestUploadedScreenshotUseCase
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));
@@ -310,6 +431,22 @@ export function createApp() {
     })
   );
 
+  // D117: navegador remoto controlado pelo usuário (gravação em alta integridade)
+  let remoteBrowser: RemoteBrowserRuntime | undefined;
+  if (env.remoteBrowser.enabled) {
+    const built = buildRemoteBrowser({
+      targetUrlPolicy,
+      tokenVerifier: tokenService,
+      revocationList,
+      captureCycle,
+      recordRepository,
+      integrityHasher,
+      storageProvider,
+    });
+    app.use('/api/remote-sessions', createRemoteSessionRoutes(built.controller, auth));
+    remoteBrowser = built.runtime;
+  }
+
   // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
   // padrão do Express, que mostra a pilha de chamadas
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
@@ -325,6 +462,6 @@ export function createApp() {
     res.status(500).json({ error: 'Erro interno do servidor.' });
   });
 
-  return app;
+  return { app, remoteBrowser };
 }
 

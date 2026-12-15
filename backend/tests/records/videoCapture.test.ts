@@ -41,6 +41,8 @@ describe('REQ 09 — Gravação de conteúdo em vídeo (WebM) e hash por partes'
       title: 'Prova em vídeo',
       status: 'PENDING',
       captureType: 'VIDEO',
+      // D116: gravação pelo servidor (fallback oculto da D98) é alta integridade
+      integrityLevel: 'HIGH',
     });
 
     const savedFiles = new Map<string, Buffer>();

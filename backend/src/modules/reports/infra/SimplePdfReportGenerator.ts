@@ -40,6 +40,22 @@ function formatCpf(cpf: string): string {
  * Gerador PDF 1.4 puro em TypeScript (sem dependências nativas), contendo todos os
  * campos probatórios do Apêndice A e os hashes SHA-256 verificados (ADR 7).
  */
+/** D116: selo do nível no PDF (sem acentos, como o resto do relatório). */
+const INTEGRITY_LEVEL_PDF = {
+  HIGH: {
+    badge: 'NIVEL DE INTEGRIDADE: ALTA',
+    label: 'Alta (coleta feita pelo servidor do Veridit)',
+    explanation:
+      'O Veridit coletou a pagina pelo proprio servidor, com IP, cabecalhos e horario dele. E a prova mais forte.',
+  },
+  LOW: {
+    badge: 'NIVEL DE INTEGRIDADE: BAIXA',
+    label: 'Baixa (coleta feita pelo navegador do usuario)',
+    explanation:
+      'A coleta foi feita pela janela do navegador do usuario: data, endereco e conteudo sao declarados por ele. O Veridit garante a integridade do arquivo recebido.',
+  },
+} as const;
+
 export class SimplePdfReportGenerator implements IPdfReportGenerator {
   public async generate(data: RecordReportData): Promise<Buffer> {
     const commands: string[] = [];
@@ -70,6 +86,12 @@ export class SimplePdfReportGenerator implements IPdfReportGenerator {
     addLine('Certificado de Coleta, Cadeia de Custodia e Integridade Criptografica', 10, false);
     addRule();
 
+    // D116: selo do nível de integridade, com uma linha de explicação
+    const level = INTEGRITY_LEVEL_PDF[data.integrityLevel] ?? INTEGRITY_LEVEL_PDF.HIGH;
+    addLine(level.badge, 12, true);
+    for (const line of wrapText(level.explanation, 90)) addLine(line, 9, false);
+    addRule();
+
     // Identificação do Relatório e do Registro (Apêndice A)
     addLine('1. IDENTIFICACAO DO REGISTRO', 12, true);
     addField('ID do Relatorio', data.reportId);
@@ -95,7 +117,26 @@ export class SimplePdfReportGenerator implements IPdfReportGenerator {
     addField('Tipo de Captura', data.captureType === 'VIDEO' ? 'Video de navegacao (WebM)' : 'Captura de tela (PNG)');
     const duration =
       data.durationSeconds !== undefined ? `${data.durationSeconds.toFixed(2)} segundos` : 'Nao informada';
-    if (data.collectionMode === 'CLIENT_UPLOAD') {
+    addField('Nivel de Integridade', level.label);
+    if (data.collectionMode === 'CLIENT_UPLOAD' && data.captureType === 'SCREENSHOT') {
+      // D118: quadro da tela capturado no navegador do usuário; um instante, sem duração
+      addField('Modo de Coleta', 'cliente (nao neutro), quadro capturado no navegador do usuario');
+      addField('URL Declarada (nao verificada)', data.requestedUrl);
+      addField('IP do Envio (cliente)', data.uploadedFromIp || 'Nao informado');
+      addField('Momento da Captura (UTC, declarado)', data.startedAtUtc || 'Nao informado');
+      addField('Recebimento do Envio (UTC, servidor)', data.uploadedAtUtc || 'Nao informado');
+    } else if (data.collectionMode === 'REMOTE_BROWSER') {
+      // D117: navegador do Veridit no servidor, controlado pelo usuário; o servidor gravou
+      addField('Modo de Coleta', 'navegador remoto do Veridit (gravado pelo servidor)');
+      addField('URL Inicial', data.requestedUrl);
+      if (data.finalUrl) addField('Ultima URL Navegada', data.finalUrl);
+      if (data.httpStatus !== undefined) addField('Codigo HTTP da Primeira Pagina', String(data.httpStatus));
+      if (data.visitedUrlCount !== undefined) addField('Enderecos Visitados (lista no manifesto)', String(data.visitedUrlCount));
+      addField('IP de Destino da Primeira Pagina', data.serverIp || 'Nao informado');
+      addField('Inicio da Gravacao (UTC, servidor)', data.startedAtUtc || 'Nao informado');
+      addField('Fim da Gravacao (UTC, servidor)', data.finishedAtUtc || 'Nao informado');
+      addField('Duracao da Gravacao', duration);
+    } else if (data.collectionMode === 'CLIENT_UPLOAD') {
       // D98: gravado no navegador do usuário; o servidor não testemunhou a coleta. Data, duração e
       // URL são declaradas pelo usuário; IP e instante do recebimento são carimbados pelo servidor.
       addField('Modo de Coleta', 'cliente (nao neutro), gravado no navegador do usuario');
