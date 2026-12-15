@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { apiRequest, describeRequestError } from '../services/api';
+import { ROUTES } from '../routes';
+import { describeLedgerReference } from '../services/purchases';
 
 /** Tipos de lançamento da carteira (E-06, C09). */
-type LedgerEntryType = 'GRANT' | 'RESERVE' | 'CONFIRM' | 'REFUND';
+type LedgerEntryType = 'GRANT' | 'RESERVE' | 'CONFIRM' | 'REFUND' | 'PURCHASE';
 
 /** Um lançamento do extrato (GET /credits/wallet/entries, D90). */
 interface StatementEntry {
@@ -12,6 +15,8 @@ interface StatementEntry {
   amount: number;
   recordId: string | null;
   reservationId: string | null;
+  /** R4: compra que um PURCHASE credita */
+  purchaseId?: string | null;
   note: string | null;
   createdAt: string;
   /** name é null se a conta não existe mais. */
@@ -23,6 +28,7 @@ const TYPE_LABELS: Readonly<Record<LedgerEntryType, string>> = {
   RESERVE: 'Reserva (captura)',
   CONFIRM: 'Captura confirmada',
   REFUND: 'Estorno',
+  PURCHASE: 'Compra (PIX declarado)',
 };
 
 /** Itens por página do extrato ("Carregar mais" pede a próxima com o cursor `before`). */
@@ -69,9 +75,13 @@ const tdStyle: React.CSSProperties = { padding: '1rem 1.25rem' };
  */
 export const WalletPage: React.FC = () => {
   const { activeOrganization, canDo, balance, refreshBalance } = useAuth();
+  const navigate = useNavigate();
   const organizationId = activeOrganization?.id;
   const canSeeStatement = canDo('credits:statement');
-  const canGrant = canDo('credits:grant');
+  const canPurchase = canDo('credits:purchase');
+  // P3: a concessão manual pode estar desligada no ambiente (o backend é quem garante, com 403)
+  const [manualGrantEnabled, setManualGrantEnabled] = useState(false);
+  const canGrant = canDo('credits:grant') && manualGrantEnabled;
 
   const [entries, setEntries] = useState<StatementEntry[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -119,6 +129,22 @@ export const WalletPage: React.FC = () => {
     refreshBalance();
     if (canSeeStatement) loadEntries();
   }, [organizationId, canSeeStatement, refreshBalance, loadEntries]);
+
+  // P3: a carteira diz se a concessão manual está ligada neste ambiente
+  useEffect(() => {
+    let current = true;
+    if (!organizationId) return;
+    apiRequest('/credits/wallet')
+      .then((data) => {
+        if (current) setManualGrantEnabled(data.manualGrantEnabled === true);
+      })
+      .catch(() => {
+        if (current) setManualGrantEnabled(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [organizationId]);
 
   const handleGrant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,10 +219,19 @@ export const WalletPage: React.FC = () => {
             <span style={{ fontSize: '1rem', color: '#4b5563' }}>{balance === 1 ? 'crédito' : 'créditos'}</span>
           </div>
           <p style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '1rem' }}>
-            {canGrant
+            {canPurchase
               ? 'O saldo é de toda a organização.'
               : 'O saldo é de toda a organização. Para receber créditos, fale com o administrador.'}
           </p>
+          {canPurchase && (
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.buyCredits)}
+              style={{ display: 'block', padding: '0.9rem 1.75rem', backgroundColor: '#000000', color: '#ffffff', border: 'none', fontWeight: 700, fontSize: '0.8rem', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '1rem' }}
+            >
+              Comprar créditos →
+            </button>
+          )}
           <button onClick={refreshBalance} style={{ background: 'none', border: 'none', padding: 0, color: '#111827', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'underline' }}>
             Atualizar saldo
           </button>
@@ -293,7 +328,7 @@ export const WalletPage: React.FC = () => {
                     <th style={{ ...thStyle, textAlign: 'right' }}>QUANTIDADE</th>
                     <th style={thStyle}>AUTOR</th>
                     <th style={thStyle}>MOTIVO</th>
-                    <th style={thStyle}>REGISTRO</th>
+                    <th style={thStyle}>REFERÊNCIA</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -315,9 +350,9 @@ export const WalletPage: React.FC = () => {
                         {entry.author.name || 'Usuário removido'}
                       </td>
                       <td style={{ ...tdStyle, color: '#4b5563', maxWidth: '320px', overflowWrap: 'anywhere' }}>{entry.note || '—'}</td>
-                      {/* Só o número: o administrador pode não ter acesso ao registro (D80) */}
-                      <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }} title={entry.recordId ?? undefined}>
-                        {entry.recordId ? `Nº ${entry.recordId.substring(0, 8)}` : '—'}
+                      {/* Só o número: o administrador pode não ter acesso ao registro (D80). Compra: número da compra */}
+                      <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'nowrap' }} title={entry.recordId ?? entry.purchaseId ?? undefined}>
+                        {describeLedgerReference(entry)}
                       </td>
                     </tr>
                   ))}

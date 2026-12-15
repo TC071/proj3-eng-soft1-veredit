@@ -1,17 +1,23 @@
 import { DatabaseError, Pool, PoolClient } from 'pg';
 import { can } from '../domain/Permissions';
 import { IOrganizationRepository } from '../domain/IOrganizationRepository';
+import { IOrganizationRenamer } from '../domain/IOrganizationRenamer';
 import { Organization, OrganizationMember, OrganizationRole, OrganizationSummary } from '../domain/Organization';
 import {
   AlreadyMemberError,
   ConcurrentMembershipChangeError,
   LastAdminError,
   NotOrganizationAdminError,
+  OrganizationManageForbiddenError,
   OrganizationNotFoundError,
+  PersonalOrganizationRenameError,
 } from '../domain/OrganizationErrors';
 
-/** E-01 e E-02: organizações e membros em identidade.organizations e identidade.memberships. */
-export class PostgresOrganizationRepository implements IOrganizationRepository {
+/**
+ * E-01 e E-02: organizações e membros em identidade.organizations e identidade.memberships.
+ * D107: também renomeia (IOrganizationRenamer, interface separada pelo princípio I).
+ */
+export class PostgresOrganizationRepository implements IOrganizationRepository, IOrganizationRenamer {
   constructor(private readonly pool: Pool) {}
 
   public async findPersonalOrganizationId(userId: string): Promise<string | null> {
@@ -141,6 +147,32 @@ export class PostgresOrganizationRepository implements IOrganizationRepository {
       [organizationId]
     );
     return res.rows[0].members;
+  }
+
+  /**
+   * D107: renomeia numa transação, conferindo de novo a permissão de quem pediu (D66) com a linha
+   * dele travada até o fim, como nas alterações de membros. A organização pessoal fica de fora
+   * também no SQL (o trigger do D63 só trava id, personal e created_by; o nome pode mudar).
+   */
+  public async rename(organizationId: string, name: string, actingAdminId: string): Promise<void> {
+    try {
+      await this.inTransaction(async (client) => {
+        const membership = await client.query(
+          'SELECT role FROM identidade.memberships WHERE organization_id = $1 AND user_id = $2 FOR SHARE',
+          [organizationId, actingAdminId]
+        );
+        if (membership.rows.length === 0) throw new OrganizationNotFoundError();
+        if (!can(membership.rows[0].role, 'organizations:manage')) throw new OrganizationManageForbiddenError();
+        const updated = await client.query(
+          'UPDATE identidade.organizations SET name = $2 WHERE id = $1 AND NOT personal',
+          [organizationId, name]
+        );
+        if (updated.rowCount === 0) throw new PersonalOrganizationRenameError();
+      });
+    } catch (err) {
+      if (err instanceof DatabaseError && err.code === '40P01') throw new ConcurrentMembershipChangeError(); // impasse
+      throw err;
+    }
   }
 
   /**

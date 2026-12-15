@@ -137,6 +137,41 @@ function resolveFrontendUrl(): string {
   return url.toString().replace(/\/+$/, '');
 }
 
+/** Liga/desliga lido de uma variável ("true"/"false", "1"/"0"); vazio, o padrão. Valor inválido impede a subida. */
+function booleanFlag(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === 'true' || raw === '1') return true;
+  if (raw === 'false' || raw === '0') return false;
+  throw new Error(`${name} deve ser "true" ou "false" (valor atual: "${raw}").`);
+}
+
+/** Texto de uma variável com tamanho máximo; vazio, o padrão. */
+function boundedText(name: string, fallback: string, max: number): string {
+  const value = process.env[name]?.trim() || fallback;
+  if (value.length > max) {
+    throw new Error(`${name} deve ter no máximo ${max} caracteres (valor atual tem ${value.length}).`);
+  }
+  return value;
+}
+
+/**
+ * R4 (REQ 05 e 06): compra de créditos simulada com PIX estático (P3, P4).
+ * - PIX_RECEIVER_KEY, PIX_RECEIVER_NAME (até 25) e PIX_RECEIVER_CITY (até 15): o recebedor do BR Code;
+ * - PURCHASE_EXPIRATION_MINUTES: validade do PIX de uma compra;
+ * - CREDITS_MANUAL_GRANT_ENABLED: concessão manual (P3). Sem valor, ligada fora de produção
+ *   (development e testes) e desligada em NODE_ENV=production.
+ */
+function resolveCredits() {
+  return {
+    pixReceiverKey: boundedText('PIX_RECEIVER_KEY', 'gabrielmarcosgmms@outlook.com', 77),
+    pixReceiverName: boundedText('PIX_RECEIVER_NAME', 'VERIDIT', 25),
+    pixReceiverCity: boundedText('PIX_RECEIVER_CITY', 'SALVADOR', 15),
+    purchaseExpirationMinutes: positiveInt('PURCHASE_EXPIRATION_MINUTES', 30, 24 * 60),
+    manualGrantEnabled: booleanFlag('CREDITS_MANUAL_GRANT_ENABLED', nodeEnv !== 'production'),
+  };
+}
+
 export const env = {
   port: parseInt(process.env.PORT || '8000', 10),
   nodeEnv,
@@ -159,6 +194,7 @@ export const env = {
     maxSessions: positiveInt('REMOTE_BROWSER_MAX_SESSIONS', 3, 20),
     outputDir: process.env.REMOTE_BROWSER_OUTPUT_DIR?.trim() || './spike-output',
   },
+  credits: resolveCredits(),
   db: {
     host: process.env.POSTGRES_HOST || 'localhost',
     port: parseInt(process.env.POSTGRES_PORT || '5432', 10),

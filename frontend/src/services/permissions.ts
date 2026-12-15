@@ -8,6 +8,7 @@ export type OrganizationRole = 'ADMIN' | 'RECORDER' | 'VIEWER';
 
 export type Operation =
   | 'members:manage'
+  | 'organizations:manage'
   | 'records:create'
   | 'records:capture'
   | 'records:annotate'
@@ -15,10 +16,12 @@ export type Operation =
   | 'records:share'
   | 'credits:read'
   | 'credits:statement'
-  | 'credits:grant';
+  | 'credits:grant'
+  | 'credits:purchase';
 
 export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]>> = {
   'members:manage': ['ADMIN'],
+  'organizations:manage': ['ADMIN'],
   'records:create': ['ADMIN', 'RECORDER'],
   'records:capture': ['ADMIN', 'RECORDER'],
   'records:annotate': ['ADMIN', 'RECORDER'],
@@ -27,6 +30,7 @@ export const PERMISSIONS: Readonly<Record<Operation, readonly OrganizationRole[]
   'credits:read': ['ADMIN', 'RECORDER', 'VIEWER'],
   'credits:statement': ['ADMIN'],
   'credits:grant': ['ADMIN'],
+  'credits:purchase': ['ADMIN'],
 };
 
 /** O papel permite a operação? Papel nulo (a pessoa não é mais membro, D72) nunca permite. */

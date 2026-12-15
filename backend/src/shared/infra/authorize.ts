@@ -5,6 +5,7 @@ import { can, Operation } from '../../modules/identity/domain/Permissions';
 /** Mensagens de recusa por operação, para dizer o que falta (D76). */
 const FORBIDDEN_MESSAGES: Record<Operation, string> = {
   'members:manage': 'Só o administrador da organização gerencia os membros.',
+  'organizations:manage': 'Só o administrador pode editar esta organização.',
   'records:create': 'Seu papel nesta organização não permite criar registros.',
   'records:capture': 'Seu papel nesta organização não permite capturar registros.',
   'records:annotate': 'Seu papel nesta organização não permite editar registros.',
@@ -13,6 +14,7 @@ const FORBIDDEN_MESSAGES: Record<Operation, string> = {
   'credits:read': 'Seu papel nesta organização não permite consultar o saldo.',
   'credits:statement': 'Só o administrador da organização vê o extrato de créditos.',
   'credits:grant': 'Só o administrador da organização concede créditos.',
+  'credits:purchase': 'Só o administrador da organização compra créditos.',
 };
 
 /**

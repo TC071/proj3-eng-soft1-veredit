@@ -89,7 +89,7 @@ describe('créditos (E-06)', () => {
     it('saldo da organização ativa', async () => {
       const r = res();
       await controller().balance({ user } as any, r);
-      expect(r.body).toEqual({ organizationId: 'org-ativa', balance: 7 });
+      expect(r.body).toEqual({ organizationId: 'org-ativa', balance: 7, manualGrantEnabled: true });
     });
 
     it('extrato: limite e cursor inválidos na query respondem 400', async () => {

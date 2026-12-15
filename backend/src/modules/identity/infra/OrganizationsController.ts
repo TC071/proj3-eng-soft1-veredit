@@ -6,6 +6,7 @@ import { ListMembersUseCase } from '../usecases/ListMembersUseCase';
 import { AddMemberUseCase } from '../usecases/AddMemberUseCase';
 import { ChangeMemberRoleUseCase } from '../usecases/ChangeMemberRoleUseCase';
 import { RemoveMemberUseCase } from '../usecases/RemoveMemberUseCase';
+import { RenameOrganizationUseCase } from '../usecases/RenameOrganizationUseCase';
 import {
   AccountNotFoundError,
   AlreadyMemberError,
@@ -15,6 +16,7 @@ import {
   NotOrganizationAdminError,
   OrganizationNotFoundError,
   PersonalOrganizationError,
+  PersonalOrganizationRenameError,
 } from '../domain/OrganizationErrors';
 import { ID_PATTERN } from './ids';
 
@@ -27,7 +29,8 @@ export class OrganizationsController {
     private readonly listMembersUseCase: ListMembersUseCase,
     private readonly addMemberUseCase: AddMemberUseCase,
     private readonly changeMemberRoleUseCase: ChangeMemberRoleUseCase,
-    private readonly removeMemberUseCase: RemoveMemberUseCase
+    private readonly removeMemberUseCase: RemoveMemberUseCase,
+    private readonly renameOrganizationUseCase: RenameOrganizationUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -41,6 +44,18 @@ export class OrganizationsController {
     await this.handle(res, 'listar as organizações', async () => {
       const organizations = await this.listMyOrganizationsUseCase.execute(req.user!.userId);
       res.status(200).json({ organizations });
+    });
+  };
+
+  /** D107: PATCH /:organizationId com { name }. Responde no formato de GET /organizations. */
+  public rename = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    await this.handle(res, 'renomear a organização', async () => {
+      const organization = await this.renameOrganizationUseCase.execute({
+        organizationId: this.organizationId(req),
+        userId: req.user!.userId,
+        name: req.body.name,
+      });
+      res.status(200).json({ message: 'Organização renomeada.', organization });
     });
   };
 
@@ -104,7 +119,9 @@ export class OrganizationsController {
       await work();
     } catch (err: any) {
       const status =
-        err instanceof OrganizationNotFoundError || err instanceof MemberNotFoundError || err instanceof AccountNotFoundError
+        err instanceof PersonalOrganizationRenameError
+          ? 400
+          : err instanceof OrganizationNotFoundError || err instanceof MemberNotFoundError || err instanceof AccountNotFoundError
           ? 404
           : err instanceof NotOrganizationAdminError
             ? 403
@@ -116,7 +133,9 @@ export class OrganizationsController {
               : 500;
       // C-03: erro inesperado (do banco, por exemplo) não vai para o cliente
       if (status === 500) console.error(`Erro ao ${action}:`, err);
-      res.status(status).json({ error: status === 500 ? `Não foi possível ${action}.` : err.message });
+      const error = status === 500 ? `Não foi possível ${action}.` : err.message;
+      // D76/D107: a recusa por papel leva o mesmo código das rotas com `authorize`
+      res.status(status).json(status === 403 ? { error, code: 'FORBIDDEN_OPERATION' } : { error });
     }
   }
 }

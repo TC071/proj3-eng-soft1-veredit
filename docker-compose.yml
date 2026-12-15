@@ -52,6 +52,12 @@ services:
       REMOTE_BROWSER_SPIKE: ${REMOTE_BROWSER_SPIKE:-false}
       REMOTE_BROWSER_MAX_SESSIONS: ${REMOTE_BROWSER_MAX_SESSIONS:-3}
       REMOTE_BROWSER_OUTPUT_DIR: /app/spike-output
+      # Compra de créditos simulada com PIX (R4); vazio = padrão do backend, ver .env.example
+      PIX_RECEIVER_KEY: ${PIX_RECEIVER_KEY:-}
+      PIX_RECEIVER_NAME: ${PIX_RECEIVER_NAME:-}
+      PIX_RECEIVER_CITY: ${PIX_RECEIVER_CITY:-}
+      PURCHASE_EXPIRATION_MINUTES: ${PURCHASE_EXPIRATION_MINUTES:-}
+      CREDITS_MANUAL_GRANT_ENABLED: ${CREDITS_MANUAL_GRANT_ENABLED:-}
     ports:
       - "8000:8000"
     volumes:

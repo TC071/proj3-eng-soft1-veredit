@@ -8,9 +8,11 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { MembersPage } from './pages/MembersPage';
+import { OrganizationPage } from './pages/OrganizationPage';
 import { WalletPage } from './pages/WalletPage';
 import { RemoteBrowserSpikePage } from './pages/RemoteBrowserSpikePage';
+import { BuyCreditsPage } from './pages/BuyCreditsPage';
+import { PurchasePage } from './pages/PurchasePage';
 import { ROUTES, type LoginLocationState } from './routes';
 
 /**
@@ -113,11 +115,13 @@ const AppContent: React.FC = () => {
             path={`${ROUTES.records}/:recordId`}
             element={<RequireAuth><AuthenticatedLayout><DashboardPage key={location.pathname} view="details" /></AuthenticatedLayout></RequireAuth>}
           />
-          {/* E-09: membros da organização ativa (F3) e carteira de créditos (F6) */}
+          {/* E-09: organização ativa, com os membros (F3), e carteira de créditos (F6) */}
           <Route
-            path={ROUTES.members}
-            element={<RequireAuth><AuthenticatedLayout><MembersPage /></AuthenticatedLayout></RequireAuth>}
+            path={ROUTES.organization}
+            element={<RequireAuth><AuthenticatedLayout><OrganizationPage /></AuthenticatedLayout></RequireAuth>}
           />
+          {/* D108: a tela "Membros" virou "Organização"; o endereço antigo continua funcionando */}
+          <Route path="/membros" element={<Navigate to={ROUTES.organization} replace />} />
           <Route
             path={ROUTES.wallet}
             element={<RequireAuth><AuthenticatedLayout><WalletPage /></AuthenticatedLayout></RequireAuth>}
@@ -126,6 +130,15 @@ const AppContent: React.FC = () => {
           <Route
             path={ROUTES.remoteBrowserSpike}
             element={<RequireAuth><RemoteBrowserSpikePage /></RequireAuth>}
+          />
+          {/* R4 (REQ 05 e 06): compra de créditos (Tela 9) e pagamento PIX (Telas 10 e 11) */}
+          <Route
+            path={ROUTES.buyCredits}
+            element={<RequireAuth><AuthenticatedLayout><BuyCreditsPage /></AuthenticatedLayout></RequireAuth>}
+          />
+          <Route
+            path="/creditos/compras/:purchaseId"
+            element={<RequireAuth><AuthenticatedLayout><PurchasePage key={location.pathname} /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path="*"

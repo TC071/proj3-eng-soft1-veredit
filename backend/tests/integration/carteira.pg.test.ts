@@ -356,7 +356,7 @@ describe.skipIf(!database)('carteira de créditos pela API (integração, E-06)'
 
   it('ADMIN concede e vê o extrato com o nome de quem concedeu; VIEWER vê o saldo, mas não o extrato nem concede', async () => {
     const ana = await session('ana', office);
-    expect((await api('GET', '/credits/wallet', ana)).body).toEqual({ organizationId: office, balance: 0 });
+    expect((await api('GET', '/credits/wallet', ana)).body).toEqual({ organizationId: office, balance: 0, manualGrantEnabled: true });
 
     const granted = await api('POST', '/credits/wallet/grants', ana, { amount: 25, note: 'Créditos do piloto' });
     expect(granted.status).toBe(201);
@@ -384,7 +384,7 @@ describe.skipIf(!database)('carteira de créditos pela API (integração, E-06)'
 
   it('a carteira de uma organização nunca aparece na outra', async () => {
     const caio = await session('caio', other);
-    expect((await api('GET', '/credits/wallet', caio)).body).toEqual({ organizationId: other, balance: 0 });
+    expect((await api('GET', '/credits/wallet', caio)).body).toEqual({ organizationId: other, balance: 0, manualGrantEnabled: true });
     expect((await api('GET', '/credits/wallet/entries', caio)).body.entries).toEqual([]);
     // Na organização pessoal, a Ana tem outra carteira
     expect((await api('GET', '/credits/wallet', await session('ana', people.ana.org))).body.balance).toBe(0);

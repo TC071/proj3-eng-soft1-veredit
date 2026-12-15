@@ -8,7 +8,9 @@ import {
   MemberNotFoundError,
   NotOrganizationAdminError,
   OrganizationNotFoundError,
+  OrganizationManageForbiddenError,
   PersonalOrganizationError,
+  PersonalOrganizationRenameError,
 } from '../../src/modules/identity/domain/OrganizationErrors';
 
 /** E-02: o controller traduz os erros de domínio para os status da API (D66 a D69). */
@@ -27,7 +29,14 @@ function fakeResponse() {
 /** Controller cujos casos de uso lançam o erro dado (ou devolvem um valor vazio). */
 function controllerThrowing(error?: Error) {
   const useCase = { execute: async () => { if (error) throw error; return []; } } as any;
-  return new OrganizationsController(useCase, useCase, useCase, useCase, useCase, useCase);
+  return new OrganizationsController(useCase, useCase, useCase, useCase, useCase, useCase, useCase);
+}
+
+async function callRename(error: Error | undefined, organizationId = ORG) {
+  const res = fakeResponse();
+  const req: any = { params: { organizationId }, body: { name: 'Novo nome' }, user: { userId: 'quem-pede' } };
+  await controllerThrowing(error).rename(req, res);
+  return res;
 }
 
 async function callChangeRole(error: Error | undefined, params = { organizationId: ORG, userId: MEMBER }) {
@@ -50,7 +59,8 @@ describe('OrganizationsController (E-02)', () => {
   ])('%s responde %i com a mensagem do erro', async (error, status) => {
     const res = await callChangeRole(error);
     expect(res.statusCode).toBe(status);
-    expect(res.body).toEqual({ error: error.message });
+    // D76/D107: a recusa por papel leva o código FORBIDDEN_OPERATION
+    expect(res.body).toEqual(status === 403 ? { error: error.message, code: 'FORBIDDEN_OPERATION' } : { error: error.message });
   });
 
   it('erro inesperado responde 500 sem a mensagem interna', async () => {
@@ -69,5 +79,36 @@ describe('OrganizationsController (E-02)', () => {
 
   it('sucesso responde 200', async () => {
     expect((await callChangeRole(undefined)).statusCode).toBe(200);
+  });
+
+  describe('renomear (D107)', () => {
+    it('sucesso responde 200 com a organização', async () => {
+      const res = await callRename(undefined);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toHaveProperty('organization');
+    });
+
+    it('organização pessoal responde 400 com a mensagem', async () => {
+      const res = await callRename(new PersonalOrganizationRenameError());
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: new PersonalOrganizationRenameError().message });
+    });
+
+    it('membro sem a permissão responde 403 com FORBIDDEN_OPERATION (D76)', async () => {
+      const res = await callRename(new OrganizationManageForbiddenError());
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toEqual({ error: 'Só o administrador pode editar esta organização.', code: 'FORBIDDEN_OPERATION' });
+    });
+
+    it('não-membro responde 404; id fora do formato também, sem chamar o caso de uso', async () => {
+      expect((await callRename(new OrganizationNotFoundError())).statusCode).toBe(404);
+      expect((await callRename(new Error('não deveria ser chamado'), 'xyz')).statusCode).toBe(404);
+    });
+
+    it('erro inesperado responde 500 sem a mensagem interna', async () => {
+      const res = await callRename(new Error('falha do banco'));
+      expect(res.statusCode).toBe(500);
+      expect(res.body).toEqual({ error: 'Não foi possível renomear a organização.' });
+    });
   });
 });

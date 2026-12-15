@@ -1,7 +1,16 @@
 import { v4 as uuidv4 } from 'uuid';
 import { DatabaseError, Pool, PoolClient } from 'pg';
 import { IWalletRepository, StatementPage } from '../domain/IWalletRepository';
+import { ICreditPurchaseLedger, CreditPurchaseInput } from '../domain/ICreditPurchaseLedger';
 import { LedgerEntry } from '../domain/LedgerEntry';
+import { Purchase, shortPurchaseNumber } from '../domain/Purchase';
+import {
+  BalanceCeilingError,
+  PurchaseExpiredError,
+  PurchaseNotFoundError,
+  PurchaseNotPendingError,
+} from '../domain/PurchaseErrors';
+import { PURCHASE_COLUMNS, toPurchase } from './purchaseRows';
 import {
   CaptureAlreadyReservedError,
   CreditValidationError,
@@ -10,15 +19,18 @@ import {
 } from '../domain/CreditErrors';
 import { MAX_BALANCE } from '../domain/LedgerEntry';
 
-const ENTRY_COLUMNS = 'e.id, e.type, e.amount, e.record_id, e.reservation_id, e.author_id, e.note, e.created_at';
+const ENTRY_COLUMNS = 'e.id, e.type, e.amount, e.record_id, e.reservation_id, e.purchase_id, e.author_id, e.note, e.created_at';
 
 /**
  * E-06 (C09, D64, D86 a D88). As regras do extrato ficam no banco (triggers do E-01):
  * saldo mantido pelo banco, nunca negativo; extrato imutável; uma reserva aberta por registro;
  * cada reserva concluída uma vez; estorno igual ao reservado. Aqui ficam a transação, o
  * bloqueio da carteira e as mensagens claras.
+ *
+ * REQ 05 (SOLID — I): implementa também o ICreditPurchaseLedger (aprovação da compra + crédito,
+ * na mesma transação e com a mesma trava da carteira). Os métodos da carteira não mudaram.
  */
-export class PostgresWalletRepository implements IWalletRepository {
+export class PostgresWalletRepository implements IWalletRepository, ICreditPurchaseLedger {
   constructor(private readonly pool: Pool) {}
 
   public async getBalance(organizationId: string): Promise<number> {
@@ -140,6 +152,55 @@ export class PostgresWalletRepository implements IWalletRepository {
     }
   }
 
+  public async creditPurchase(
+    input: CreditPurchaseInput
+  ): Promise<{ entry: LedgerEntry; balance: number; purchase: Purchase }> {
+    try {
+      return await this.inTransaction(async (client) => {
+        // Mesma ordem de travas de sempre: primeiro a carteira (D88), depois a compra
+        const wallet = await this.lockWallet(client, input.organizationId, true);
+        if (!wallet) throw new Error('A carteira não foi criada.'); // não acontece: acabou de ser criada
+
+        // Transição condicional: só uma confirmação passa daqui; a outra vê a compra já aprovada
+        const approved = await client.query(
+          `UPDATE creditos.purchases
+              SET status = 'APPROVED', confirmation_method = 'SELF_DECLARED', resolved_at = $4, resolved_by = $3
+            WHERE id = $1 AND organization_id = $2 AND status = 'PENDING' AND expires_at > $4
+            RETURNING ${PURCHASE_COLUMNS}`,
+          [input.purchaseId, input.organizationId, input.confirmedBy, input.now]
+        );
+        if (approved.rows.length === 0) {
+          const current = await client.query(
+            'SELECT status FROM creditos.purchases WHERE id = $1 AND organization_id = $2',
+            [input.purchaseId, input.organizationId]
+          );
+          if (current.rows.length === 0) throw new PurchaseNotFoundError();
+          if (current.rows[0].status === 'PENDING') throw new PurchaseExpiredError();
+          throw new PurchaseNotPendingError(current.rows[0].status);
+        }
+        const purchase = toPurchase(approved.rows[0]);
+
+        // D89: teto do saldo (o saldo pode ter mudado desde a criação da compra)
+        if (wallet.balance + purchase.credits > MAX_BALANCE) throw new BalanceCeilingError(wallet.balance, MAX_BALANCE);
+
+        const entry = await this.insert(client, wallet.id, {
+          type: 'PURCHASE',
+          amount: purchase.credits,
+          purchaseId: purchase.id,
+          authorId: input.confirmedBy,
+          note: `Compra nº ${shortPurchaseNumber(purchase.id)} · pacote ${purchase.packageName} (pagamento declarado pelo comprador)`,
+        });
+        return { entry, balance: wallet.balance + purchase.credits, purchase };
+      });
+    } catch (err) {
+      // Última barreira: o índice único por compra (não deveria acontecer com a transição condicional)
+      if (err instanceof DatabaseError && err.code === '23505' && err.constraint === 'uq_ledger_one_purchase') {
+        throw new PurchaseNotPendingError('APPROVED');
+      }
+      throw err;
+    }
+  }
+
   /** Bloqueia a carteira da organização (FOR UPDATE), criando-a antes se `create` (D87). */
   private async lockWallet(
     client: PoolClient,
@@ -161,16 +222,34 @@ export class PostgresWalletRepository implements IWalletRepository {
   private async insert(
     client: PoolClient,
     walletId: string,
-    e: { type: LedgerEntry['type']; amount: number; authorId: string; recordId?: string; reservationId?: string; note?: string }
+    e: {
+      type: LedgerEntry['type'];
+      amount: number;
+      authorId: string;
+      recordId?: string;
+      reservationId?: string;
+      purchaseId?: string;
+      note?: string;
+    }
   ): Promise<LedgerEntry> {
     const res = await client.query(
       // D91: created_at é o momento do INSERT (clock_timestamp), com a carteira já bloqueada, e não o
       // início da transação (o DEFAULT). Assim a ordem do extrato é a ordem em que o saldo mudou, e o
       // cursor não pula um lançamento gravado depois por uma transação que começou antes.
-      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, reservation_id, author_id, note, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp())
-       RETURNING id, type, amount, record_id, reservation_id, author_id, note, created_at`,
-      [uuidv4(), walletId, e.type, e.amount, e.recordId ?? null, e.reservationId ?? null, e.authorId, e.note ?? null]
+      `INSERT INTO creditos.ledger_entries (id, wallet_id, type, amount, record_id, reservation_id, purchase_id, author_id, note, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp())
+       RETURNING id, type, amount, record_id, reservation_id, purchase_id, author_id, note, created_at`,
+      [
+        uuidv4(),
+        walletId,
+        e.type,
+        e.amount,
+        e.recordId ?? null,
+        e.reservationId ?? null,
+        e.purchaseId ?? null,
+        e.authorId,
+        e.note ?? null,
+      ]
     );
     return toEntry(res.rows[0]);
   }
@@ -206,6 +285,7 @@ function toEntry(row: any): LedgerEntry {
     amount: Number(row.amount),
     recordId: row.record_id,
     reservationId: row.reservation_id,
+    purchaseId: row.purchase_id ?? null,
     authorId: row.author_id,
     note: row.note,
     createdAt: new Date(row.created_at),

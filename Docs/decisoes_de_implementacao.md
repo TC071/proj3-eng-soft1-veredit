@@ -1143,7 +1143,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 **Status:** implementada (E-06).
 
 - **Decisão:** como na Q4 e na matriz do E-04, quem concede é o **administrador da organização ativa** (`credits:grant`). Cada concessão vira um lançamento `GRANT` com quem concedeu e o motivo.
-- **Ressalva:** todo usuário é ADMIN da própria organização pessoal (D63), então **qualquer um pode se dar créditos**. No piloto, a carteira registra e controla o consumo, mas não limita quem quer capturar. O pagamento (R4) substitui a concessão manual e fecha isso.
+- **Ressalva:** todo usuário é ADMIN da própria organização pessoal (D63), então **qualquer um pode se dar créditos**. No piloto, a carteira registra e controla o consumo, mas não limita quem quer capturar. No R4 a compra substituiu a concessão manual em produção (D114), mas, com o pagamento simulado e declarado pelo comprador (D112), isso só se fecha de vez com um gateway que confira o pagamento. (Texto ajustado pela D114: antes dizia que o R4 fecharia a brecha.)
 - **Alternativa adiada:** um operador da plataforma (lista de e-mails no `.env` ou script) concederia os créditos. Fecharia a autoconcessão, mas foge da matriz e cria um papel fora das organizações. Fica para o R4, se a equipe preferir antes.
 
 ## D85 — Saldo para todos os membros; extrato só para o administrador
@@ -1219,7 +1219,7 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 - **Decisão:** `frontend/src/services/permissions.ts` copia a matriz do `Permissions.ts` (D75) só para **esconder** o que o papel não permite: quem só consulta não vê "Nova captura", e um registro compartilhado não mostra capturar nem editar. A API continua conferindo cada pedido (403).
 - **Sessão:** o `AuthContext` guarda a organização ativa e a lista de organizações (login e `GET /identity/session`, D73 e D74) e relê a sessão ao abrir o app. Um 403 `FORBIDDEN_OPERATION` relê a sessão (o papel pode ter mudado); um 403 `ORGANIZATION_ACCESS_ENDED` volta para a organização pessoal com um aviso (D72).
 - **Troca de organização:** grava o token novo (D73). Como o token antigo é revogado na troca, um pedido que saiu com ele e volta com 401 **não** encerra a sessão: os avisos de sessão só valem se o token do pedido ainda é o atual. Trocas simultâneas são feitas uma de cada vez.
-- **Tela Membros:** aparece para qualquer membro de uma organização não pessoal (D68). O administrador gerencia; os demais papéis veem a lista só para leitura (D70) e podem **sair da organização** (D69). Um 403 ou 404 nessa tela relê a sessão.
+- **Tela Membros:** aparece para qualquer membro de uma organização não pessoal (D68). *(Atualizado pelas D108 e D109: a tela virou **Organização**, em `/organizacao`, e o item aparece em qualquer organização, inclusive a pessoal, onde a tela só explica que ela não tem membros.)* O administrador gerencia; os demais papéis veem a lista só para leitura (D70) e podem **sair da organização** (D69). Um 403 ou 404 nessa tela relê a sessão.
 - **Corrigido na revisão do PR #39:**
   - um pedido que sai com o token antigo e recebe 401 durante uma troca **não desloga**: espera a troca e compara os tokens. Só leituras (GET) são repetidas com o token novo; uma escrita não é repetida, porque cairia na outra organização;
   - "Sair" durante uma troca: um contador de geração da sessão descarta respostas atrasadas, e a troca que termina depois do logout revoga o próprio token novo;
@@ -1407,8 +1407,121 @@ ADRs alteradas: 2, 4, 5 e 7. ADRs novas: 9, 10 e 11. A D01 (navegador remoto) fi
 
 - **Contexto:** a navegação principal fica sempre visível ao lado do conteúdo, o que diminui a fricção para trocar entre Capturar, Registros, Membros e Carteira. A Navbar superior não foi mexida: ela mantém a identidade visual, o seletor de organização, o saldo e o botão Sair. Tirar a navegação dela, ou decidir se os itens devem ficar em dois lugares para sempre, é uma decisão de produto que ainda não foi tomada.
 - **Decisão:**
-  - Novo componente `frontend/src/components/Sidebar.tsx`, renderizado **apenas** nas rotas autenticadas (`/capturar`, `/registros`, `/registros/:id`, `/membros`, `/carteira`) por meio do wrapper `AuthenticatedLayout` no `App.tsx`;
-  - Conteúdo da sidebar: Capturar (quando `canDo('records:capture')`), Registros, Membros (quando a organização ativa não é pessoal), Carteira. Mesmas regras de visibilidade da Navbar; **não** duplica o botão Sair, que permanece só na Navbar;
+  - Novo componente `frontend/src/components/Sidebar.tsx`, renderizado **apenas** nas rotas autenticadas (`/capturar`, `/registros`, `/registros/:id`, `/organizacao`, `/carteira`; a D108 trocou `/membros` por `/organizacao`) por meio do wrapper `AuthenticatedLayout` no `App.tsx`;
+  - Conteúdo da sidebar: Capturar (quando `canDo('records:capture')`), Registros, Organização (em qualquer organização ativa, D109; na primeira versão era "Membros", só em organização não pessoal), Carteira. Mesmas regras de visibilidade da Navbar; **não** duplica o botão Sair, que permanece só na Navbar;
   - Visual: fundo branco, borda direita cinza (`#e5e7eb`), largura 220px, item ativo com faixa esquerda preta + texto preto;
   - Em viewport `< 768px` a sidebar é omitida e a navegação continua sendo a que já existe na Navbar superior (que já tem `flex-wrap` e mostra os mesmos itens). Nenhum drawer/hambúrguer novo foi criado.
 - **Consequência:** a Navbar não mudou; nenhum novo pacote entrou no `package.json`; nenhuma rota nova; o `App.tsx` ganhou um wrapper local `AuthenticatedLayout` que envolve apenas as 5 rotas protegidas de fato autenticadas. Sem teste automatizado novo (D104: o frontend não tem jsdom; componentes puramente apresentacionais seguem sem teste, igual à Navbar).
+
+## D107 — Renomear a organização: só o administrador, nunca a pessoal, sem apagar
+
+**Status:** implementada.
+
+- **Contexto:** a tela "Organização" (D108) passa a ter opções de edição para o administrador. A primeira é mudar o nome, que até aqui só era definido na criação.
+- **Decisão:**
+  - rota `PATCH /api/identity/organizations/:organizationId` com `{ name }`. A organização vem da URL e o papel é conferido no banco a cada pedido (D66, D78), como nas rotas de membros. Responde **200** com a organização no formato de `GET /organizations` (`id, name, personal, role, memberCount`);
+  - nova operação **`organizations:manage` = `['ADMIN']`** na matriz (`Permissions.ts`, mensagem em `authorize.ts` e espelho no frontend), separada de `members:manage` (princípio I: são ações diferentes e podem ganhar papéis diferentes depois);
+  - caso de uso novo `RenameOrganizationUseCase` (S, O: os casos de uso de membros não mudaram). Depende de `IOrganizationRepository` (leitura) e de uma **interface nova e pequena, `IOrganizationRenamer`** (D, I). Não entrou um `rename` no `IOrganizationRepository` porque ele tem muitos clientes (login, sessão, membros, registros) e todos os dublês teriam de conhecê-lo. O `PostgresOrganizationRepository` implementa as duas e é injetado duas vezes no `app.ts`;
+  - nome com `trim`, de 1 a 255 caracteres: o campo `name` saiu de `createOrganizationSchema` para `organizationNameSchema`, usado também em `renameOrganizationSchema` (a validação da criação não mudou);
+  - recusas, nesta ordem: não-membro ou id inexistente **404** (D66); membro sem a permissão **403** com `code: 'FORBIDDEN_OPERATION'` (D76, `OrganizationManageForbiddenError`, que estende `NotOrganizationAdminError`); organização pessoal **400** (`PersonalOrganizationRenameError`: o nome dela é o do usuário, D63/D68). O mesmo nome atual responde 200 sem gravar;
+  - o repositório grava numa transação que trava a linha de quem pediu (`FOR SHARE`) e confere de novo `organizations:manage`, como nas alterações de membros (D66, D69); o `UPDATE` tem `AND NOT personal`. Sem migração: a coluna `name` já existia e o trigger `guard_organization` (D63) só trava `id`, `personal` e `created_by`;
+  - o frontend chama `refreshSession()` depois de renomear, porque o nome da organização ativa vem da sessão.
+- **Consequência:** as recusas 403 das rotas de organizações e membros (todas, não só a nova) passam a levar `code: 'FORBIDDEN_OPERATION'` além da mensagem, como as rotas com `authorize`. O corpo só ganhou um campo; o frontend continua lendo `error`.
+- **Fora do escopo:** apagar a organização (D70: registros permanentes e créditos), transferir propriedade, convite com aceite, foto, logo e descrição.
+
+## D108 — Tela "Organização" no lugar de "Membros" e seletor de organização no estilo do portal
+
+**Status:** implementada.
+
+- **Contexto:** o item "Membros" mostrava só a lista e a gestão de membros, e o seletor da sub-barra era um `<select>` nativo sem o estilo do portal, ao lado do rótulo "ORGANIZAÇÃO".
+- **Decisão:**
+  - **rota:** `ROUTES.organization = '/organizacao'`; `ROUTES.members` saiu. `/membros` redireciona com `<Navigate replace>` para `/organizacao`, para não quebrar links antigos;
+  - **menu:** item "Organização" na Navbar e na Sidebar, visível em qualquer organização ativa (ajustado pela D109: a primeira versão desta decisão mantinha a regra antiga e escondia o item na organização pessoal), numa função pura `showOrganizationItem` (`services/organizationNav.ts`) usada pelas duas barras;
+  - **tela:** `MembersPage.tsx` virou `OrganizationPage.tsx`. Todo membro vê um cabeçalho com o nome da organização, o próprio papel e o número de membros, a lista de membros (como antes) e "Sair da organização" (D69). O administrador vê antes da lista a seção **"Configurações da organização"**: renomear (D107, com `canDo('organizations:manage')`) e a gestão de membros (adicionar por e-mail, com `members:manage`). Mudar papel e remover continuam nas linhas da tabela, sem mudança de lógica. Na organização pessoal, a tela mostra a mensagem que a `MembersPage` já mostrava, adaptada;
+  - **seletor:** botão de menu próprio (disclosure com listbox) no lugar do `<select>`: botão com o nome da organização ativa, o papel e uma seta; a lista mostra as organizações (nome · papel, a ativa com a faixa esquerda preta da Sidebar, D106) e, no fim, "+ Nova organização", que abre o formulário de criação de antes. Acessível: `aria-haspopup="listbox"`, `aria-expanded`, itens `role="option"` com `aria-selected`, foco na lista com `aria-activedescendant`, ↑/↓ com volta, Home/End, Enter ou Espaço seleciona, Esc fecha, Tab e clique fora fecham, e o foco volta ao botão ao escolher ou fechar com Esc. Visual: bordas `1px solid #111827`, fundo branco, botão em caixa alta `0.7rem`/700/`0.08em`, itens `0.8rem`, hover `#f9fafb`, sombra `0 4px 12px rgba(0,0,0,0.08)`, `z-index` 50; desabilitado (troca ou captura em andamento, `organizationLocked`) com opacidade e o mesmo `title` de antes. A lógica (`switchOrganization`, `refreshSession` no 404, criação com "Entrar nela agora", mensagens) não mudou;
+  - **rótulo:** "Mudar de organização", no estilo dos rótulos da sub-barra (`0.65rem`, 700, `0.1em`, caixa alta, `#6b7280`);
+  - **teclado testável:** a navegação por teclado é a função pura `nextMenuState` (`components/organizationMenuKeyboard.ts`), testada com Vitest sem jsdom (D104), assim como `showOrganizationItem`.
+- **Consequência:** nenhuma dependência nova (nem biblioteca de dropdown). O componente do seletor e a tela seguem sem teste de DOM (D104): ficam no build e no teste manual.
+
+## D109 — O item "Organização" aparece em qualquer organização, inclusive a pessoal
+
+**Status:** implementada. Ajusta a D108.
+
+- **Contexto:** na D108 o item "Organização" seguiu a regra do antigo "Membros" e só aparecia numa organização de equipe. Como o login sempre entra na organização pessoal (D73), quem acabava de entrar não via o item e não encontrava a tela.
+- **Decisão:**
+  - `showOrganizationItem` passa a mostrar o item sempre que houver organização ativa, para todos os papéis (ADMIN, RECORDER e VIEWER). Só fica escondido enquanto a sessão carrega;
+  - o que muda é o conteúdo da tela, que já se adaptava: todo membro de uma organização de equipe vê o cabeçalho, a lista de membros (D70) e "Sair da organização" (D69); só o administrador vê "Configurações da organização" (renomear, D107, e gestão de membros); na organização pessoal a tela explica que ela é só da pessoa, sem membros nem configurações (D68), e aponta para "Mudar de organização" para criar uma de equipe.
+- **Consequência:** nenhuma mudança no backend nem nas permissões. O teste de `showOrganizationItem` foi ajustado ao comportamento novo. O texto das D93, D106 e D108 foi atualizado no lugar para refletir esta regra; a D68 continua valendo como está (no backend, a organização pessoal não recebe membros).
+
+## D110 — E-mail próprio da concessão de créditos; "Pagamento confirmado" só para a compra
+
+**Status:** implementada (EM-02 do `PLANEJAMENTO_EMAILS.md`, pré-requisito da sprint de pagamento).
+
+- **Contexto:** a concessão manual (D84) disparava o template `paymentConfirmed` ("Pagamento confirmado"), com o motivo como "referência de pagamento". Não havia pagamento nenhum, e a sprint de pagamento (P6) precisava do template para a compra.
+- **Decisão:**
+  - template novo `creditsGranted` ("Créditos concedidos"): organização (na pessoal, "sua organização pessoal"), quantidade, saldo novo, motivo, quem concedeu, data e link da carteira. Não fala em pagamento;
+  - porta nova `ICreditGrantNotifier` em `credits/domain/`, com o adaptador `IdentityCreditGrantNotifier` (busca usuário e organização no módulo de identidade, ADR 4). O `GrantCreditsUseCase` passa a usar essa porta no lugar da `IPaymentConfirmationNotifier` (princípio I: dados e momentos diferentes);
+  - quem recebe continua sendo quem concedeu (E1 do plano de e-mails);
+  - `paymentConfirmed` passa a ter os dados da compra (D115).
+- **Consequência:** a concessão não manda mais "Pagamento confirmado". O teste de e-mail da concessão confere o `creditsGranted`. A falha ao enfileirar continua só no log (agora com o id do lançamento, sem dados pessoais).
+
+## D111 — Pacotes de créditos no banco e compra pelo administrador da organização
+
+**Status:** implementada (R4, P1, P2 e P7 do `PLANEJAMENTO_SPRINT_PAGAMENTO.md`).
+
+- **Contexto:** REQ 05 e Apêndice A pedem a compra por pacotes (nome, créditos, valor por crédito, benefícios) com os dados de faturamento; a D2 fixa básico, médio e premium.
+- **Decisão:**
+  - **catálogo:** `creditos.credit_packages`, preenchido pela migração `compra-de-creditos` com ids fixos e `ON CONFLICT`: Básico (10 × R$ 5,00 = R$ 50,00), Médio (50 × R$ 4,50 = R$ 225,00) e Premium (200 × R$ 4,00 = R$ 800,00). Valores sempre em **centavos** (`INTEGER`). Pacote novo ou desativado é dado, não código (princípio O);
+  - **compra:** `creditos.purchases` guarda uma **cópia** do pacote no momento da compra (nome, créditos, preço por crédito, total, com `CHECK` total = créditos × preço), o faturamento do Apêndice A, o PIX gerado, o estado e a validade. Um trigger impede mudar o que foi comprado e apagar a compra (comprovante);
+  - **quem compra:** a permissão nova `credits:purchase`, só ADMIN da organização ativa. Os créditos vão para a carteira da organização. Consultar, confirmar e cancelar uma compra: o comprador ou qualquer ADMIN atual; os outros membros e outras organizações recebem 404 (padrão D02). O comprador removido da organização recebe 403 `ORGANIZATION_ACCESS_ENDED` enquanto ela for a ativa (D72) e 404 depois de trocar; um ADMIN atual ainda resolve a compra;
+  - **faturamento:** objeto de valor `BillingDetails` (CPF com dígitos verificadores, CEP com 8 dígitos, UF válida, telefone com DDD, tamanhos máximos), com o erro apontando o campo (400, `fields["billing.<campo>"]`). O schema zod da rota só confere a forma (textos, sem campos extras). A validação de CPF saiu de `identity/domain/Cpf.ts` para `shared/domain/cpf.ts`; o arquivo de identidade só reexporta, sem mudar comportamento;
+  - **formulário (P7):** nome e e-mail vêm da conta e são editáveis; CPF, telefone e CEP com máscara;
+  - **API:** a compra é devolvida sem CPF, telefone e endereço (quem digitou já os tem).
+- **Consequência:** a tela "Comprar créditos" (`/creditos/comprar`) e o item no menu (Sidebar e Navbar) aparecem só com `credits:purchase`. `GET /api/credits/purchases` lista as compras da organização para o ADMIN (sem tela por enquanto).
+
+## D112 — Pagamento simulado: PIX estático gerado no backend e confirmação declarada pelo comprador
+
+**Status:** implementada (R4, P4). Risco aceito.
+
+- **Contexto:** a chave PIX da plataforma é uma chave comum (`gabrielmarcosgmms@outlook.com`). A API do Mercado Pago só gera QR Codes que pagam a conta do Mercado Pago e exigiria conta de desenvolvedor e credenciais. Conferir se um PIX foi pago exige um PSP ou banco com API.
+- **Decisão:**
+  - `BrCodePixPayloadBuilder` monta o BR Code estático (EMV do Banco Central): campos 00, 26 (`br.gov.bcb.pix` + chave), 52, 53 = 986, 54 = valor, 58 = BR, 59 = nome (até 25, sem acentos), 60 = cidade (até 15), 62 com o identificador da transação (25 letras e números aleatórios) e 63 com o CRC16-CCITT. Testado com o vetor padrão do CRC (`29B1`) e com o exemplo do manual do Banco Central (`1D3D`);
+  - `StaticPixGateway` implementa a porta `IPaymentMethodGateway` (`start` guarda o código na compra; `instructions` devolve o copia e cola e o QR Code em `data:image/png;base64`, gerado com a biblioteca `qrcode`, dependência nova do backend);
+  - o comprador clica em **"Já paguei"** (aprova e credita) ou **"Cancelar"**. A compra aprovada fica com `confirmation_method = 'SELF_DECLARED'`; o extrato (`PURCHASE`, "Compra (PIX declarado)"), a tela e o e-mail dizem que o pagamento foi **declarado pelo comprador**;
+  - configuração: `PIX_RECEIVER_KEY`, `PIX_RECEIVER_NAME`, `PIX_RECEIVER_CITY`, `PURCHASE_EXPIRATION_MINUTES` (padrão 30), com os padrões em `config/env.ts` e no `.env.example`.
+- **Alternativas rejeitadas:** Checkout Pro ou PIX do Mercado Pago (não paga a chave escolhida, precisa de credenciais e webhook); confirmação manual por um operador (papel fora das organizações, como na D84).
+- **Consequência:** **quem clicar em "Já paguei" recebe os créditos sem pagar.** É uma simulação para o piloto, como a concessão manual. Um gateway real entra como outra implementação de `IPaymentMethodGateway` mais um caso de uso irmão para o aviso do gateway (webhook), sem mudar os casos de uso de hoje.
+- **Pendente:** teste manual de leitura do QR Code num aplicativo de banco real (sem pagar), para conferir chave, valor e nome.
+
+## D113 — Crédito da compra exatamente uma vez, com expiração
+
+**Status:** implementada (R4).
+
+- **Decisão:**
+  - `ConfirmPurchaseUseCase` chama a porta `ICreditPurchaseLedger`, implementada pelo `PostgresWalletRepository` (os métodos antigos não mudaram). Numa **única transação**: trava a carteira (`FOR UPDATE`, criando-a se preciso, D87/D88), faz `UPDATE purchases SET status = 'APPROVED' ... WHERE status = 'PENDING' AND expires_at > agora` e grava o lançamento `PURCHASE` com os créditos guardados na compra. Só uma confirmação passa da transição; a outra recebe 409 `PURCHASE_NOT_PENDING`;
+  - no banco: `ck_ledger_type` aceita `PURCHASE` (sempre `amount > 0`); `record_id` nulo se e somente se `GRANT` ou `PURCHASE`; coluna `purchase_id` preenchida se e somente se `PURCHASE`; **índice único** `uq_ledger_one_purchase` (barreira final contra crédito em dobro); a guarda `creditos.guard_ledger_entry` passa a exigir, no `PURCHASE`, compra **aprovada**, da organização da carteira e com exatamente os créditos comprados;
+  - teto do saldo (D89): conferido na criação (recusa a compra) e de novo dentro da transação da confirmação (409 `BALANCE_CEILING`, a compra continua pendente);
+  - validade: a compra pendente vencida aparece como `EXPIRED` na leitura e não é confirmada nem cancelada (409 `PURCHASE_EXPIRED`, "A compra expirou; faça uma nova"). `ExpirePurchasesUseCase` marca as vencidas como `EXPIRED` no timer da retenção (D56, no `server.ts`);
+  - o e-mail é enfileirado **depois** do commit; falha no e-mail vai para o log com o número da compra e não desfaz nada (ADR 8);
+  - a migração é idempotente (`IF NOT EXISTS`, `ON CONFLICT`, `DROP CONSTRAINT IF EXISTS` antes de cada `ADD`). A volta (`down`) não funciona depois que houver lançamentos `PURCHASE` (o extrato é imutável).
+- **Consequência:** a tela desliga os botões enquanto um pedido está em andamento e relê a compra num 409. Testes: unitários com dublês (duplo clique, pedidos simultâneos, cancelada, vencida, outra organização, teto) e integração PostgreSQL com dez confirmações simultâneas e o índice único.
+
+## D114 — Concessão manual atrás de `CREDITS_MANUAL_GRANT_ENABLED`
+
+**Status:** implementada (R4, P3). Atualiza a ressalva da D84.
+
+- **Decisão:**
+  - a rota `POST /api/credits/wallet/grants` passa pelo middleware `requireManualGrantEnabled`: desligada, responde 403 `MANUAL_GRANT_DISABLED` ("Use Comprar créditos"). O `GrantCreditsUseCase` não muda;
+  - padrão: ligada fora de produção (`development` e os testes) e desligada com `NODE_ENV=production` (o padrão do `docker compose`). Valor explícito (`true`/`false`) vence; valor inválido impede a subida;
+  - `GET /api/credits/wallet` devolve também `manualGrantEnabled`, e a tela da carteira esconde o formulário de concessão quando está desligada (quem garante é o backend).
+- **Consequência:** em produção a compra passa a ser o caminho dos créditos. A autoconcessão da D84 deixa de existir em produção, mas o risco não some: com a confirmação declarada (D112), quem é ADMIN da própria organização pessoal ainda obtém créditos sem pagar, agora com faturamento, CPF e a marca "declarado pelo comprador" registrados. Fecha de verdade só com um gateway que confira o pagamento.
+
+## D115 — Retenção do faturamento das compras e e-mail de compra para o comprador
+
+**Status:** implementada (R4, P5 e P6).
+
+- **Decisão:**
+  - **P5 (LGPD):** a compra aprovada guarda o faturamento completo (comprovante). Nas canceladas ou expiradas, `ExpirePurchasesUseCase` apaga telefone e endereço (CEP, logradouro, número, complemento, bairro, cidade e UF) depois de `DATA_RETENTION_DAYS` contados da resolução, e marca `billing_purged_at`. Nome, e-mail e CPF ficam, para identificar a tentativa de compra. Um `CHECK` só permite faturamento apagado em compra cancelada ou expirada, e o trigger só deixa apagar (nunca trocar) esses campos;
+  - nada de CPF, telefone ou endereço nos logs nem nas respostas da API (D111);
+  - **P6:** `paymentConfirmed` vai para **quem comprou**, mesmo que outro ADMIN tenha clicado em "Já paguei", com o número da compra, o pacote, os créditos, o valor em reais, o saldo novo e a forma de confirmação ("declarado pelo comprador").
+- **Consequência:** o plano de e-mails (EM-02) e o REQ 07 ficam atendidos pela compra. Telefone e endereço de compras abandonadas não ficam guardados além do prazo da D56.
