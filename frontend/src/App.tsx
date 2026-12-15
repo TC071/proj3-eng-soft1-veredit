@@ -10,6 +10,8 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { WalletPage } from './pages/WalletPage';
+import { BuyCreditsPage } from './pages/BuyCreditsPage';
+import { PurchasePage } from './pages/PurchasePage';
 import { ROUTES, type LoginLocationState } from './routes';
 
 /**
@@ -122,6 +124,15 @@ const AppContent: React.FC = () => {
           <Route
             path={ROUTES.wallet}
             element={<RequireAuth><AuthenticatedLayout><WalletPage /></AuthenticatedLayout></RequireAuth>}
+          />
+          {/* R4 (REQ 05 e 06): compra de créditos (Tela 9) e pagamento PIX (Telas 10 e 11) */}
+          <Route
+            path={ROUTES.buyCredits}
+            element={<RequireAuth><AuthenticatedLayout><BuyCreditsPage /></AuthenticatedLayout></RequireAuth>}
+          />
+          <Route
+            path="/creditos/compras/:purchaseId"
+            element={<RequireAuth><AuthenticatedLayout><PurchasePage key={location.pathname} /></AuthenticatedLayout></RequireAuth>}
           />
           <Route
             path="*"

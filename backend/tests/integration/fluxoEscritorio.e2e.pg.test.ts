@@ -41,6 +41,7 @@ describe.skipIf(!database)('fluxo completo do escritório (E2E API, E-11)', () =
             [orgIds]
           );
           await client.query('DELETE FROM creditos.wallets WHERE organization_id = ANY($1)', [orgIds]);
+          await client.query('DELETE FROM creditos.purchases WHERE organization_id = ANY($1)', [orgIds]);
         }
         await client.query(
           'DELETE FROM registros.evidence_shares WHERE record_id IN (SELECT id FROM registros.evidence_records WHERE user_id = ANY($1))',
@@ -200,6 +201,47 @@ describe.skipIf(!database)('fluxo completo do escritório (E2E API, E-11)', () =
     const recorderWallet = await api('GET', '/credits/wallet', tokRecorder);
     expect(recorderWallet.status).toBe(200);
     expect(recorderWallet.body.balance).toBe(3);
+
+    // 7b. R4 (REQ 05 e 06): Admin compra o pacote Básico (PIX simulado) e declara que pagou.
+    //     Registrador não compra (credits:purchase é do ADMIN) e não vê a compra de outro (404)
+    const packages = await api('GET', '/credits/packages', tokRecorder);
+    expect(packages.status).toBe(200);
+    const basic = packages.body.packages.find((p: any) => p.code === 'BASIC');
+    expect(basic).toMatchObject({ credits: 10, pricePerCreditCents: 500, totalCents: 5000 });
+
+    const billing = {
+      fullName: 'Admin Escritório',
+      email: emails[0],
+      phone: '(71) 98765-4321',
+      cpf: '529.982.247-25',
+      cep: '40170-110',
+      street: 'Av. Adhemar de Barros',
+      number: '100',
+      district: 'Ondina',
+      city: 'Salvador',
+      state: 'BA',
+    };
+    expect((await api('POST', '/credits/purchases', tokRecorder, { packageId: basic.id, billing })).status).toBe(403);
+    const purchaseRes = await api('POST', '/credits/purchases', tokAdmin, { packageId: basic.id, billing });
+    expect(purchaseRes.status).toBe(201);
+    const purchase = purchaseRes.body.purchase;
+    expect(purchase.status).toBe('PENDING');
+    expect(purchase.payment.pixCopyPaste).toContain('br.gov.bcb.pix');
+    expect(purchase.payment.pixCopyPaste).toContain('540550.00');
+    expect(purchase.payment.qrCodeDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect((await api('GET', `/credits/purchases/${purchase.id}`, tokRecorder)).status).toBe(404);
+
+    const confirmRes = await api('POST', `/credits/purchases/${purchase.id}/confirm`, tokAdmin);
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.balance).toBe(13);
+    expect(confirmRes.body.purchase).toMatchObject({ status: 'APPROVED', confirmationMethod: 'SELF_DECLARED' });
+    // Duplo clique: 409 e nada creditado de novo
+    const again = await api('POST', `/credits/purchases/${purchase.id}/confirm`, tokAdmin);
+    expect([again.status, again.body.code]).toEqual([409, 'PURCHASE_NOT_PENDING']);
+    expect((await api('GET', '/credits/wallet', tokRecorder)).body.balance).toBe(13);
+
+    const statement = await api('GET', '/credits/wallet/entries', tokAdmin);
+    expect(statement.body.entries[0]).toMatchObject({ type: 'PURCHASE', amount: 10, purchaseId: purchase.id });
 
     // 8. Registrador compartilha com Consulta (E-08); Consulta vê em scope=shared mas não edita/recompartilha
     const shareRes = await api('POST', `/records/${recordId}/shares`, tokRecorder, { sharedWithUserId: viewerId });

@@ -1,7 +1,7 @@
 import { IWalletRepository } from '../domain/IWalletRepository';
 import { LedgerEntry, MAX_GRANT_AMOUNT, NOTE_MAX_LENGTH, NOTE_MIN_LENGTH } from '../domain/LedgerEntry';
 import { CreditValidationError } from '../domain/CreditErrors';
-import { IPaymentConfirmationNotifier } from '../domain/IPaymentConfirmationNotifier';
+import { ICreditGrantNotifier } from '../domain/ICreditGrantNotifier';
 
 export interface GrantCreditsDTO {
   /** Organização ativa (a carteira). O papel ADMIN já foi conferido na rota (credits:grant). */
@@ -12,14 +12,15 @@ export interface GrantCreditsDTO {
 }
 
 /**
- * E-06 (Q4, D84, D89) + REQ 07 (C05, ADR 8): o administrador concede créditos à carteira da
- * organização ativa. Cada concessão é um lançamento GRANT com quem concedeu, o motivo e o
- * enfileiramento assíncrono do e-mail de confirmação de crédito/pagamento.
+ * E-06 (Q4, D84, D89) + EM-02 (C05, ADR 8): o administrador concede créditos à carteira da
+ * organização ativa. Cada concessão é um lançamento GRANT com quem concedeu e o motivo, e enfileira
+ * o e-mail "Créditos concedidos" (não o de pagamento, que é só da compra).
+ * Em produção a rota fica desligada (P3, CREDITS_MANUAL_GRANT_ENABLED): este caso de uso não muda.
  */
 export class GrantCreditsUseCase {
   constructor(
     private readonly walletRepository: IWalletRepository,
-    private readonly paymentNotifier?: IPaymentConfirmationNotifier
+    private readonly grantNotifier?: ICreditGrantNotifier
   ) {}
 
   public async execute(dto: GrantCreditsDTO): Promise<{ entry: LedgerEntry; balance: number }> {
@@ -33,18 +34,19 @@ export class GrantCreditsUseCase {
     }
     const result = await this.walletRepository.grant(dto.organizationId, amount, dto.authorId, reason);
 
-    // REQ 07 (ADR 8): falha no enfileiramento de e-mail não desfaz o lançamento já confirmado
-    if (this.paymentNotifier) {
+    // ADR 8: falha no enfileiramento do e-mail não desfaz o lançamento já gravado
+    if (this.grantNotifier) {
       try {
-        await this.paymentNotifier.notifyPaymentConfirmed({
+        await this.grantNotifier.notifyCreditsGranted({
           userId: dto.authorId,
+          organizationId: dto.organizationId,
           amountCredits: amount,
           newBalance: result.balance,
-          paymentReference: reason,
-          confirmedAt: result.entry.createdAt,
+          reason,
+          grantedAt: result.entry.createdAt,
         });
-      } catch (err) {
-        console.error('Erro ao enfileirar e-mail de confirmação de pagamento/créditos:', err);
+      } catch (err: any) {
+        console.error(`Erro ao enfileirar o e-mail da concessão ${result.entry.id}:`, err?.message ?? err);
       }
     }
 

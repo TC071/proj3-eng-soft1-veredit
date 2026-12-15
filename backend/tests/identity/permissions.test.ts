@@ -15,6 +15,7 @@ describe('matriz de permissões (E-04)', () => {
     'credits:read': { ADMIN: true, RECORDER: true, VIEWER: true },
     'credits:statement': { ADMIN: true, RECORDER: false, VIEWER: false },
     'credits:grant': { ADMIN: true, RECORDER: false, VIEWER: false },
+    'credits:purchase': { ADMIN: true, RECORDER: false, VIEWER: false },
   };
 
   it('cobre todas as operações da tabela', () => {

@@ -59,6 +59,8 @@ export const Sidebar: React.FC = () => {
 
   // Mesmas regras de visibilidade da Navbar; "Registros" fica ativo também nos detalhes
   const canCapture = canDo('records:capture');
+  const canPurchase = canDo('credits:purchase');
+  const isBuyActive = pathname === ROUTES.buyCredits || pathname.startsWith('/creditos/compras/');
   const showOrganization = showOrganizationItem(activeOrganization);
   const isRecordsActive = pathname === ROUTES.records || pathname.startsWith(`${ROUTES.records}/`);
 
@@ -86,6 +88,10 @@ export const Sidebar: React.FC = () => {
           <SidebarItem label="Organização" active={pathname === ROUTES.organization} onClick={() => navigate(ROUTES.organization)} />
         )}
         <SidebarItem label="Carteira" active={pathname === ROUTES.wallet} onClick={() => navigate(ROUTES.wallet)} />
+        {/* R4 (P2): só quem pode comprar créditos para a organização ativa */}
+        {canPurchase && (
+          <SidebarItem label="Comprar créditos" active={isBuyActive} onClick={() => navigate(ROUTES.buyCredits)} />
+        )}
       </nav>
     </aside>
   );

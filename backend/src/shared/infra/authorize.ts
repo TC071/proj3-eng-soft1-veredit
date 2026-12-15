@@ -14,6 +14,7 @@ const FORBIDDEN_MESSAGES: Record<Operation, string> = {
   'credits:read': 'Seu papel nesta organização não permite consultar o saldo.',
   'credits:statement': 'Só o administrador da organização vê o extrato de créditos.',
   'credits:grant': 'Só o administrador da organização concede créditos.',
+  'credits:purchase': 'Só o administrador da organização compra créditos.',
 };
 
 /**

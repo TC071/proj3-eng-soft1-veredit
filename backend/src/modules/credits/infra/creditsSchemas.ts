@@ -30,3 +30,40 @@ export const statementQuerySchema = z
     before: z.string().uuid('O cursor "before" é inválido.').optional(),
   })
   .strict();
+
+/**
+ * R4 (REQ 05): pedido de compra. Aqui só a forma (textos, sem campos extras); o conteúdo de cada
+ * campo do faturamento (CPF, CEP, UF...) é validado no domínio (parseBillingDetails), com a
+ * mensagem do campo.
+ */
+const billingText = (label: string, max: number) =>
+  z.string({ required_error: `Informe ${label}.`, invalid_type_error: `O campo ${label} deve ser um texto.` }).max(max, `O campo ${label} é longo demais.`);
+
+export const createPurchaseSchema = z
+  .object({
+    packageId: z
+      .string({ required_error: 'Escolha um pacote.', invalid_type_error: 'O pacote é inválido.' })
+      .uuid('O pacote é inválido.'),
+    billing: z
+      .object(
+        {
+          fullName: billingText('o nome completo', 200),
+          email: billingText('o e-mail', 300),
+          phone: billingText('o telefone', 30),
+          cpf: billingText('o CPF', 20),
+          cep: billingText('o CEP', 30),
+          street: billingText('o endereço', 200),
+          number: billingText('o número', 30),
+          complement: billingText('o complemento', 200).nullable().optional(),
+          district: billingText('o bairro', 200),
+          city: billingText('a cidade', 200),
+          state: billingText('o estado', 10),
+        },
+        { required_error: 'Informe os dados de faturamento.', invalid_type_error: 'Os dados de faturamento são inválidos.' }
+      )
+      .strict(),
+  })
+  .strict();
+
+/** Id de compra na URL. */
+export const purchaseIdSchema = z.string().uuid();

@@ -123,7 +123,13 @@ function notifySessionProblem(endpoint: string, status: number, code: string | u
  * Como estende Error, quem só lê err.message continua funcionando.
  */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    /** C-03: primeira mensagem de cada campo inválido (400), quando a API envia. */
+    readonly fields?: Record<string, string>
+  ) {
     super(message);
     this.name = 'ApiError';
   }
@@ -169,7 +175,8 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}, co
     const code = typeof data.code === 'string' ? data.code : undefined;
     // Pedido com um token avulso (control.token) não é a sessão atual: não mexe nela
     if (!control.token) notifySessionProblem(endpoint, response.status, code, usedToken);
-    throw new ApiError(data.error || 'Erro na requisição à API.', response.status, code);
+    const fields = data.fields && typeof data.fields === 'object' ? (data.fields as Record<string, string>) : undefined;
+    throw new ApiError(data.error || 'Erro na requisição à API.', response.status, code, fields);
   }
 
   return data;
