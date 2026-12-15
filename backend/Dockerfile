@@ -11,7 +11,7 @@ RUN apt-get update \
        libxrandr2 libxrender1 libxss1 libxtst6 lsb-release xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# Spike D01 (navegador remoto): ffmpeg grava em WebM os quadros da sessão remota
+# D117 (navegador remoto): o ffmpeg grava em WebM os quadros da sessão remota (gravação em alta integridade)
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

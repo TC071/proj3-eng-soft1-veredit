@@ -9,7 +9,7 @@ export interface RemoteBrowserSession extends IRemoteScreen, IRemoteRecorder {
 }
 
 /**
- * Abre um navegador remoto (spike D01).
+ * Abre um navegador remoto (D01, D117).
  * - D (Dependency Inversion): os casos de uso não sabem que é Puppeteer.
  * - L (Liskov): os testes usam um dublê que abre sessões em memória.
  */

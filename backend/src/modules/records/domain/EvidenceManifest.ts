@@ -9,7 +9,7 @@ import { IntegrityLevel } from './IntegrityLevel';
  * Não entram no manifesto dados que o usuário pode editar depois (referência interna, título):
  * o manifesto descreve só a coleta, e não muda depois de gerado.
  */
-export type ManifestSource = 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+export type ManifestSource = 'SERVER_CAPTURE' | 'CLIENT_UPLOAD' | 'REMOTE_BROWSER';
 
 export interface EvidenceManifest {
   manifestVersion: 1;
@@ -17,7 +17,8 @@ export interface EvidenceManifest {
   /**
    * D98: quem coletou a evidência. `SERVER_CAPTURE` (padrão, manifestos antigos sem o campo):
    * o servidor navegou e carimbou IP/cabeçalhos. `CLIENT_UPLOAD`: o navegador do usuário gravou
-   * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta.
+   * o vídeo e o servidor só recebeu os bytes, sem testemunhar a coleta. `REMOTE_BROWSER` (D117): o
+   * usuário navegou num navegador que roda no servidor, e o servidor gravou o que esse navegador mostrou.
    */
   source?: ManifestSource;
   /**
@@ -47,8 +48,20 @@ export interface EvidenceManifest {
   uploadedFromIp?: string;
   /** CLIENT_UPLOAD: User-Agent do navegador que enviou o arquivo. */
   clientUserAgent?: string;
-  /** CLIENT_UPLOAD: duração do vídeo declarada pelo cliente, em milissegundos. */
+  /**
+   * CLIENT_UPLOAD: duração do vídeo declarada pelo cliente, em milissegundos.
+   * REMOTE_BROWSER: duração medida pelo servidor.
+   */
   durationMs?: number;
+  /** REMOTE_BROWSER: início e fim da gravação, pelo relógio do servidor (UTC). */
+  recordingStartedAtUtc?: string;
+  recordingStoppedAtUtc?: string;
+  /**
+   * REMOTE_BROWSER: endereço aberto no início da gravação e os visitados durante ela, com o horário
+   * do servidor. `httpStatus`, `responseHeaders` e `serverIp` são os da resposta principal da
+   * primeira navegação da sessão (o endereço do registro).
+   */
+  visitedUrls?: { url: string; atUtc: string }[];
   /** IP do servidor que respondeu a página capturada. */
   serverIp?: string;
   browser?: {
@@ -82,6 +95,16 @@ export type ClientUploadManifest = EvidenceManifest & {
   integrityLevel: 'LOW';
   declaredTargetUrl: string;
   requestedUrl?: never;
+};
+
+export type RemoteBrowserManifest = EvidenceManifest & {
+  source: 'REMOTE_BROWSER';
+  integrityLevel: 'HIGH';
+  requestedUrl: string;
+  recordingStartedAtUtc: string;
+  recordingStoppedAtUtc: string;
+  durationMs: number;
+  visitedUrls: { url: string; atUtc: string }[];
 };
 
 /** Onde o manifesto foi guardado e o hash dele (coluna JSONB `metadata`, chave `manifest`). */

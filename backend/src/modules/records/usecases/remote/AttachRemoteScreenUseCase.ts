@@ -1,18 +1,32 @@
+import { RecordActor } from '../../domain/RecordActor';
 import { IRemoteSessionRegistry } from '../../domain/remote/IRemoteSessionRegistry';
 import { IRemoteScreen } from '../../domain/remote/IRemoteScreen';
-import { RemoteSessionNotFoundError } from '../../domain/remote/RemoteSessionErrors';
+import { findOwnSession } from './findOwnSession';
+
+export interface AttachedRemoteScreen {
+  sessionId: string;
+  recordId: string;
+  screen: IRemoteScreen;
+  viewport: { width: number; height: number };
+  recording: boolean;
+}
 
 /**
- * Spike D01: entrega ao canal ao vivo a tela da sessão do próprio usuário.
+ * D117: entrega ao canal ao vivo a tela da sessão do próprio usuário, na organização ativa dele.
  * - I: devolve só IRemoteScreen (o canal não grava nem encerra). - D: depende só do registry.
  */
 export class AttachRemoteScreenUseCase {
   constructor(private readonly registry: IRemoteSessionRegistry) {}
 
-  execute(input: { ownerId: string }): { sessionId: string; screen: IRemoteScreen; viewport: { width: number; height: number } } {
-    const entry = this.registry.findByOwner(input.ownerId);
-    if (!entry) throw new RemoteSessionNotFoundError();
+  execute(input: RecordActor): AttachedRemoteScreen {
+    const entry = findOwnSession(this.registry, input);
     this.registry.touch(entry.id);
-    return { sessionId: entry.id, screen: entry.session, viewport: entry.session.viewport };
+    return {
+      sessionId: entry.id,
+      recordId: entry.recordId,
+      screen: entry.session,
+      viewport: entry.session.viewport,
+      recording: Boolean(entry.recording),
+    };
   }
 }

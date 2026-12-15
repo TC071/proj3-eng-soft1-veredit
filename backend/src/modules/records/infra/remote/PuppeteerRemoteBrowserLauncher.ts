@@ -6,7 +6,7 @@ import { ITargetUrlPolicy } from '../../domain/ITargetUrlPolicy';
 import { IRemoteBrowserLauncher } from '../../domain/remote/IRemoteBrowserLauncher';
 import { FfmpegFrameRecorder, IFrameRecorder } from './FfmpegFrameRecorder';
 import { PuppeteerRemoteBrowserSession } from './PuppeteerRemoteBrowserSession';
-import { PuppeteerRequestGuard } from './PuppeteerRequestGuard';
+import { PuppeteerRequestGuard } from '../PuppeteerRequestGuard';
 
 const ACCEPT_LANGUAGE = 'pt-BR,pt,en-US,en';
 
@@ -14,16 +14,22 @@ export interface PuppeteerRemoteBrowserOptions {
   viewport: { width: number; height: number };
   screencastQuality: number;
   recorderFactory: () => IFrameRecorder;
+  /** D117: pasta dos arquivos temporários da gravação (apagados ao parar ou descartar). */
+  workDir: string;
+  /** D117: tempo máximo de uma gravação (padrão 2 min, como a D98). */
+  maxRecordingMs: number;
 }
 
 const DEFAULT_OPTIONS: PuppeteerRemoteBrowserOptions = {
   viewport: { width: 1280, height: 720 },
   screencastQuality: 60,
   recorderFactory: () => new FfmpegFrameRecorder(),
+  workDir: tmpdir(),
+  maxRecordingMs: 120_000,
 };
 
 /**
- * Spike D01: abre um Chromium headless com perfil temporário próprio por sessão.
+ * D01, D117: abre um Chromium headless com perfil temporário próprio por sessão.
  * Não esconde que é automatizado (D01/D10): sem stealth, sem trocar o user agent.
  * - D: implementa IRemoteBrowserLauncher; os casos de uso não importam Puppeteer.
  * - O: o gravador entra por fábrica (IFrameRecorder), trocável sem mexer aqui.
@@ -76,9 +82,21 @@ export class PuppeteerRemoteBrowserLauncher implements IRemoteBrowserLauncher {
         userDataDir,
         viewport,
         this.options.recorderFactory,
-        this.options.screencastQuality
+        this.options.screencastQuality,
+        { workDir: this.options.workDir, maxRecordingMs: this.options.maxRecordingMs }
       );
-      const guard = new PuppeteerRequestGuard(this.urlPolicy, (message) => session.emitNotice({ type: 'blocked', message }));
+      // D117: o mesmo guard de SSRF das estratégias. Aqui um bloqueio vira aviso na tela; uma
+      // resposta de IP interno (DNS rebinding) tira a página do ar
+      const guard = new PuppeteerRequestGuard(this.urlPolicy, {
+        onBlockedRequest: ({ url, isMainNavigation }) => {
+          // Só o host, nunca a URL inteira (pode ter dados do usuário na query)
+          if (isMainNavigation) session.emitNotice({ type: 'blocked', message: `Endereço bloqueado pela proteção de rede (${safeHost(url)}).` });
+        },
+        onInternalResponse: () => {
+          session.emitNotice({ type: 'blocked', message: 'Uma resposta veio de uma rede interna; a página foi fechada.' });
+          page.goto('about:blank').catch(() => {});
+        },
+      });
       await guard.attach(page);
 
       // Diálogos (alert/confirm) travariam a página sem o usuário ver: fecha e avisa
@@ -103,5 +121,13 @@ export class PuppeteerRemoteBrowserLauncher implements IRemoteBrowserLauncher {
       await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
       throw err;
     }
+  }
+}
+
+function safeHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'endereço inválido';
   }
 }

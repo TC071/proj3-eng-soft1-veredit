@@ -2,7 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { authorize } from '../../../../shared/infra/authorize';
 import { RemoteSessionController } from './RemoteSessionController';
 
-/** Spike D01: rotas do navegador remoto, montadas só com REMOTE_BROWSER_SPIKE=true. */
+/** D117: rotas do navegador remoto, montadas só com REMOTE_BROWSER_ENABLED ligado. */
 export function createRemoteSessionRoutes(controller: RemoteSessionController, auth: RequestHandler): Router {
   const router = Router();
   router.use(auth, authorize('records:capture'));

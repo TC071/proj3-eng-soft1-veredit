@@ -4,10 +4,12 @@ import { RemoteFrame, RemoteInputEvent } from './RemoteTypes';
 export type RemoteScreenNotice =
   | { type: 'navigated'; url: string; atUtc: string }
   | { type: 'blocked'; message: string }
-  | { type: 'closed'; reason: string };
+  | { type: 'closed'; reason: string }
+  /** D117: a gravação atingiu o tempo máximo e parou; falta o usuário (ou o servidor) concluir. */
+  | { type: 'recording-limit'; maxDurationMs: number };
 
 /**
- * Tela ao vivo do navegador remoto (spike D01).
+ * Tela ao vivo do navegador remoto (D01, D117).
  * - I (Interface Segregation): só o canal ao vivo depende dela; a gravação fica em IRemoteRecorder.
  * - D (Dependency Inversion): o canal não conhece Puppeteer nem CDP.
  */

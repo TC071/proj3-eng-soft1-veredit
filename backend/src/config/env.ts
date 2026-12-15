@@ -186,13 +186,20 @@ export const env = {
   /** LGPD (D56): por quantos dias guardar links de redefinição, IPs e e-mails já enviados */
   dataRetentionDays: positiveInt('DATA_RETENTION_DAYS', 30, 3650),
   /**
-   * Spike do navegador remoto (D01, roteiro R6). Desligado por padrão; só liga com
-   * REMOTE_BROWSER_SPIKE=true. Saídas da gravação fora do evidence_storage oficial.
+   * D117: navegador remoto (gravação de vídeo em alta integridade). Ligado por padrão em development
+   * e no docker-compose (REMOTE_BROWSER_ENABLED=true); precisa do ffmpeg no servidor. Desligado, a
+   * opção "alta integridade" do vídeo aparece desabilitada na tela, com a explicação.
    */
-  remoteBrowserSpike: {
-    enabled: process.env.REMOTE_BROWSER_SPIKE?.trim().toLowerCase() === 'true',
+  remoteBrowser: {
+    enabled: booleanFlag('REMOTE_BROWSER_ENABLED', nodeEnv === 'development'),
+    /** Sessões simultâneas no total (cada usuário tem no máximo uma). Medido no spike: ~245 MiB cada. */
     maxSessions: positiveInt('REMOTE_BROWSER_MAX_SESSIONS', 3, 20),
-    outputDir: process.env.REMOTE_BROWSER_OUTPUT_DIR?.trim() || './spike-output',
+    /** Tempo máximo de uma gravação, em segundos (D98: 2 min). */
+    maxRecordingSeconds: positiveInt('REMOTE_BROWSER_MAX_RECORDING_SECONDS', 120, 600),
+    /** Pasta dos arquivos temporários da gravação; vazio = pasta temporária do sistema. */
+    workDir: process.env.REMOTE_BROWSER_WORK_DIR?.trim() || undefined,
+    /** De quanto em quanto tempo o canal ao vivo confere de novo a sessão do Veridit (logout, troca de organização). */
+    sessionCheckSeconds: positiveInt('REMOTE_BROWSER_SESSION_CHECK_SECONDS', 30, 600),
   },
   credits: resolveCredits(),
   db: {

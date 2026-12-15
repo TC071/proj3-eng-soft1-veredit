@@ -1,10 +1,10 @@
 import { STATUS_CODES } from 'node:http';
-import puppeteer, { HTTPRequest, HTTPResponse, Page } from 'puppeteer';
+import puppeteer, { HTTPResponse, Page } from 'puppeteer';
 import { ICaptureStrategy, CaptureResult } from '../domain/ICaptureStrategy';
 import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
 import { TargetUrlNotAllowedError } from '../domain/TargetUrlNotAllowedError';
+import { PuppeteerRequestGuard } from './PuppeteerRequestGuard';
 
-const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:']);
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const RECORDING_MAX_DURATION_MS = 10_000;
 const SCROLL_STEP_DELAY_MS = 600;
@@ -147,36 +147,17 @@ export class VideoCaptureStrategy implements ICaptureStrategy {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 
+  /** D117: o bloqueio de SSRF vem do guard compartilhado; um bloqueio aqui falha a gravação. */
   private async guardRequests(page: Page): Promise<{ throwIfBlocked: () => void }> {
     let blockedError: TargetUrlNotAllowedError | null = null;
     const recordBlock = (err: unknown) => {
       if (!blockedError && err instanceof TargetUrlNotAllowedError) blockedError = err;
     };
 
-    await page.setRequestInterception(true);
-    page.on('request', async (request: HTTPRequest) => {
-      const reqUrl = request.url();
-      try {
-        const parsed = new URL(reqUrl);
-        if (LOCAL_SCHEMES.has(parsed.protocol)) {
-          await request.continue();
-          return;
-        }
-        await this.urlPolicy.assertAllowed(reqUrl);
-        await request.continue();
-      } catch (err) {
-        recordBlock(err);
-        await request.abort('blockedbyclient').catch(() => {});
-      }
-    });
-
-    page.on('response', (response: HTTPResponse) => {
-      const remoteIp = response.remoteAddress()?.ip;
-      if (!remoteIp) return;
-      if (this.urlPolicy.isBlockedAddress(remoteIp)) {
-        recordBlock(new TargetUrlNotAllowedError('Endereço de destino não permitido.'));
-      }
-    });
+    await new PuppeteerRequestGuard(this.urlPolicy, {
+      onBlockedRequest: ({ error }) => recordBlock(error),
+      onInternalResponse: () => recordBlock(new TargetUrlNotAllowedError('Endereço de destino não permitido.')),
+    }).attach(page);
 
     return {
       throwIfBlocked: () => {

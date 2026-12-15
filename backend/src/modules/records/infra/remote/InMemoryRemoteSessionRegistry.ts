@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { IClock, systemClock } from '../../domain/remote/IClock';
 import { RemoteBrowserSession } from '../../domain/remote/IRemoteBrowserLauncher';
-import { IRemoteSessionRegistry, RemoteSessionEntry } from '../../domain/remote/IRemoteSessionRegistry';
+import { IRemoteSessionRegistry, RemoteSessionContext, RemoteSessionEntry } from '../../domain/remote/IRemoteSessionRegistry';
 import {
   RemoteSessionAlreadyOpenError,
   RemoteSessionLimitError,
@@ -20,14 +20,15 @@ export const DEFAULT_REMOTE_SESSION_LIMITS: RemoteSessionLimits = {
 };
 
 /**
- * Spike D01: sessões abertas em memória (um processo só; sem fila nem Redis, fora do escopo).
+ * D01, D117: sessões abertas em memória (um processo só; sem fila nem Redis, R1 fora do escopo).
+ * Limites: `maxSessions` no total e uma por usuário.
  * - S: guarda, limita e diz quem venceu; não abre nem fecha navegador.
  * - L: implementa IRemoteSessionRegistry; relógio injetado (IClock) para testar o tempo limite.
  */
 export class InMemoryRemoteSessionRegistry implements IRemoteSessionRegistry {
   private readonly entries = new Map<string, RemoteSessionEntry>();
-  /** Reservas: id → dono, para contar no limite enquanto o navegador abre. */
-  private readonly reservations = new Map<string, string>();
+  /** Reservas: id → dono e contexto, para contar no limite enquanto o navegador abre. */
+  private readonly reservations = new Map<string, { ownerId: string; context: RemoteSessionContext }>();
 
   constructor(
     private readonly limits: RemoteSessionLimits = DEFAULT_REMOTE_SESSION_LIMITS,
@@ -35,24 +36,31 @@ export class InMemoryRemoteSessionRegistry implements IRemoteSessionRegistry {
     private readonly newId: () => string = randomUUID
   ) {}
 
-  reserve(ownerId: string): string {
-    if (this.findByOwner(ownerId) || [...this.reservations.values()].includes(ownerId)) {
+  reserve(ownerId: string, context: RemoteSessionContext): string {
+    if (this.findByOwner(ownerId) || [...this.reservations.values()].some((r) => r.ownerId === ownerId)) {
       throw new RemoteSessionAlreadyOpenError();
     }
     if (this.entries.size + this.reservations.size >= this.limits.maxSessions) {
       throw new RemoteSessionLimitError(this.limits.maxSessions);
     }
     const id = this.newId();
-    this.reservations.set(id, ownerId);
+    this.reservations.set(id, { ownerId, context: { recordId: context.recordId, organizationId: context.organizationId } });
     return id;
   }
 
   activate(reservationId: string, session: RemoteBrowserSession): RemoteSessionEntry {
-    const ownerId = this.reservations.get(reservationId);
-    if (!ownerId) throw new Error('Reserva de sessão remota desconhecida.');
+    const reservation = this.reservations.get(reservationId);
+    if (!reservation) throw new Error('Reserva de sessão remota desconhecida.');
     this.reservations.delete(reservationId);
     const now = this.clock.nowMs();
-    const entry: RemoteSessionEntry = { id: reservationId, ownerId, session, createdAtMs: now, lastActivityAtMs: now };
+    const entry: RemoteSessionEntry = {
+      id: reservationId,
+      ownerId: reservation.ownerId,
+      ...reservation.context,
+      session,
+      createdAtMs: now,
+      lastActivityAtMs: now,
+    };
     this.entries.set(reservationId, entry);
     return entry;
   }
@@ -96,6 +104,10 @@ export class InMemoryRemoteSessionRegistry implements IRemoteSessionRegistry {
     const all = [...this.entries.values()];
     this.entries.clear();
     return all;
+  }
+
+  list(): RemoteSessionEntry[] {
+    return [...this.entries.values()];
   }
 
   size(): number {

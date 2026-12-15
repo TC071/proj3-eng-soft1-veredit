@@ -13,15 +13,24 @@ export interface CaptureInfo {
   finalUrl?: string;
   /** Motivo da falha, para mostrar ao usuário. */
   failureReason?: string;
-  /** D98: vídeo gravado no navegador do usuário e enviado ao servidor (não há resposta HTTP a conferir). */
-  source?: 'CLIENT_UPLOAD';
+  /**
+   * D98: vídeo (ou, D118, quadro da tela) coletado no navegador do usuário e enviado ao servidor (não
+   * há resposta HTTP a conferir). D117: `REMOTE_BROWSER`, gravado pelo servidor no navegador remoto;
+   * o código HTTP é o da primeira navegação da sessão. Sem `source`: captura pelo servidor.
+   */
+  source?: 'CLIENT_UPLOAD' | 'REMOTE_BROWSER';
   /**
    * D100 (só CLIENT_UPLOAD): IP de onde o servidor viu o upload chegar. Fica aqui, e não na coluna
    * `server_ip`, que é o IP do servidor da página capturada e é exibida como tal na tela e no PDF.
    */
   uploadedFromIp?: string;
-  /** D100 (só CLIENT_UPLOAD): duração do vídeo declarada pelo cliente, em milissegundos. */
+  /**
+   * D100 (CLIENT_UPLOAD): duração do vídeo declarada pelo cliente, em milissegundos.
+   * D117 (REMOTE_BROWSER): duração medida pelo servidor.
+   */
   durationMs?: number;
+  /** D117 (REMOTE_BROWSER): quantos endereços foram visitados durante a gravação. */
+  visitedUrlCount?: number;
 }
 
 const CAPTURE_INFO_KEY = 'capture';

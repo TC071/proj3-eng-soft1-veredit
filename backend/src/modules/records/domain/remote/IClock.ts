@@ -1,4 +1,4 @@
-/** Relógio injetável (spike D01), para testar tempo limite sem esperar. */
+/** Relógio injetável (D01), para testar tempo limite sem esperar. */
 export interface IClock {
   nowMs(): number;
 }

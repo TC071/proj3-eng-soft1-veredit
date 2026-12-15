@@ -1,30 +1,55 @@
-import { rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { Browser, CDPSession, Page } from 'puppeteer';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Browser, CDPSession, HTTPResponse, Page } from 'puppeteer';
 import { RemoteBrowserSession } from '../../domain/remote/IRemoteBrowserLauncher';
 import { RemoteScreenNotice } from '../../domain/remote/IRemoteScreen';
 import { RemoteRecordingStateError } from '../../domain/remote/RemoteSessionErrors';
-import { RemoteFrame, RemoteInputEvent, RemoteRecordingResult, RemoteVisitedUrl } from '../../domain/remote/RemoteTypes';
-import { IFrameRecorder } from './FfmpegFrameRecorder';
+import {
+  RemoteFrame,
+  RemoteInputEvent,
+  RemoteMainResponse,
+  RemoteRecording,
+  RemoteVisitedUrl,
+} from '../../domain/remote/RemoteTypes';
+import { FrameRecorderResult, IFrameRecorder } from './FfmpegFrameRecorder';
 import { toCdpCommand } from './cdpInput';
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
+/** D117: cabeçalhos da resposta que não vão para a prova (sessão do site no navegador do servidor). */
+const PRIVATE_RESPONSE_HEADERS = new Set(['set-cookie', 'set-cookie2']);
+
+export interface RemoteSessionRecordingOptions {
+  /** Onde ficam os arquivos temporários da gravação (apagados ao parar ou descartar). */
+  workDir: string;
+  /** Tempo máximo de uma gravação (D98: 2 min). */
+  maxRecordingMs: number;
+}
+
+interface ActiveRecording {
+  recorder: IFrameRecorder;
+  dir: string;
+  startedAt: Date;
+  /** Preenchido quando a gravação para (no tempo máximo ou no Parar). */
+  stoppedAt?: Date;
+  result?: Promise<FrameRecorderResult>;
+  limitTimer: NodeJS.Timeout;
+  reachedMaxDuration: boolean;
+}
 
 /**
- * Spike D01: uma sessão de navegador remoto sobre Puppeteer/CDP.
+ * D01, D117: uma sessão de navegador remoto sobre Puppeteer/CDP.
  * - L: implementa IRemoteScreen + IRemoteRecorder (RemoteBrowserSession) sem que os casos de uso
  *   saibam do CDP.
  * - S: transmite quadros, repassa entrada, grava (delegando ao IFrameRecorder) e se desmonta.
- * Um só `Page.startScreencast` alimenta a tela do usuário e o gravador (abordagem 002a).
+ * Um só `Page.startScreencast` alimenta a tela do usuário e o gravador (abordagem 002a do spike).
  */
 export class PuppeteerRemoteBrowserSession implements RemoteBrowserSession {
   private readonly frameListeners = new Set<(frame: RemoteFrame) => void>();
   private readonly noticeListeners = new Set<(notice: RemoteScreenNotice) => void>();
   private readonly visited: RemoteVisitedUrl[] = [];
   private lastFrame: RemoteFrame | null = null;
-  private recorder: IFrameRecorder | null = null;
-  private recordingStartedAt: Date | null = null;
-  private recordingOutputDir = '';
+  private recording: ActiveRecording | null = null;
+  private initialResponse: RemoteMainResponse | undefined;
   private closed = false;
 
   constructor(
@@ -34,7 +59,8 @@ export class PuppeteerRemoteBrowserSession implements RemoteBrowserSession {
     private readonly userDataDir: string,
     readonly viewport: { width: number; height: number },
     private readonly recorderFactory: () => IFrameRecorder,
-    private readonly screencastQuality: number
+    private readonly screencastQuality: number,
+    private readonly recordingOptions: RemoteSessionRecordingOptions
   ) {}
 
   /** Liga o screencast e os eventos de navegação. Chamado pelo launcher logo depois de abrir. */
@@ -49,7 +75,7 @@ export class PuppeteerRemoteBrowserSession implements RemoteBrowserSession {
         capturedAtMs: event.metadata.timestamp ? Math.round(event.metadata.timestamp * 1000) : Date.now(),
       };
       this.lastFrame = frame;
-      this.recorder?.pushFrame(frame.jpeg);
+      if (this.recording && !this.recording.stoppedAt) this.recording.recorder.pushFrame(frame.jpeg);
       for (const listener of this.frameListeners) listener(frame);
     });
     await this.cdp.send('Page.startScreencast', {
@@ -66,9 +92,30 @@ export class PuppeteerRemoteBrowserSession implements RemoteBrowserSession {
       this.visited.push(entry);
       this.emitNotice({ type: 'navigated', ...entry });
     });
+    // D117: resposta principal da primeira navegação (o endereço do registro), depois dos redirecionamentos
+    this.page.on('response', (response: HTTPResponse) => this.rememberInitialResponse(response));
     this.browser.on('disconnected', () => {
       if (!this.closed) void this.close('o navegador remoto parou');
     });
+  }
+
+  private rememberInitialResponse(response: HTTPResponse): void {
+    if (this.initialResponse) return;
+    const request = response.request();
+    if (!request.isNavigationRequest() || request.frame() !== this.page.mainFrame()) return;
+    const status = response.status();
+    if (status >= 300 && status < 400) return; // redirecionamento: espera a resposta final
+    const responseHeaders: Record<string, string> = {};
+    for (const [name, value] of Object.entries(response.headers())) {
+      if (!PRIVATE_RESPONSE_HEADERS.has(name.toLowerCase())) responseHeaders[name] = value;
+    }
+    this.initialResponse = {
+      url: response.url(),
+      httpStatus: status,
+      httpStatusText: response.statusText() || undefined,
+      responseHeaders,
+      serverIp: response.remoteAddress()?.ip || undefined,
+    };
   }
 
   emitNotice(notice: RemoteScreenNotice): void {
@@ -117,69 +164,99 @@ export class PuppeteerRemoteBrowserSession implements RemoteBrowserSession {
   }
 
   isRecording(): boolean {
-    return this.recorder !== null;
+    return this.recording !== null;
   }
 
-  async startRecording(outputDir: string): Promise<void> {
-    if (this.recorder) throw new RemoteRecordingStateError('A gravação já está em andamento.');
+  async startRecording(): Promise<void> {
+    if (this.closed) throw new RemoteRecordingStateError('A sessão do navegador remoto já foi encerrada.');
+    if (this.recording) throw new RemoteRecordingStateError('A gravação já está em andamento.');
+    const dir = await mkdtemp(join(this.recordingOptions.workDir, 'veridit-gravacao-'));
     const recorder = this.recorderFactory();
-    await recorder.start(outputDir, this.lastFrame?.jpeg ?? null);
-    this.recorder = recorder;
-    this.recordingStartedAt = new Date();
-    this.recordingOutputDir = outputDir;
-  }
-
-  async stopRecording(): Promise<RemoteRecordingResult> {
-    const recorder = this.recorder;
-    const startedAt = this.recordingStartedAt;
-    if (!recorder || !startedAt) throw new RemoteRecordingStateError('Nenhuma gravação em andamento.');
-    this.recorder = null;
-    this.recordingStartedAt = null;
-    const stoppedAt = new Date();
-    const result = await recorder.stop();
-
-    // URL aberta no início da gravação + as visitadas durante ela
-    const before = this.visited.filter((v) => v.atUtc < startedAt.toISOString());
-    const during = this.visited.filter((v) => v.atUtc >= startedAt.toISOString());
-    const visitedUrls = [...before.slice(-1), ...during];
-    const urlsFilePath = join(this.recordingOutputDir || dirname(result.filePath), 'urls.json');
-    await writeFile(
-      urlsFilePath,
-      JSON.stringify(
-        { startedAtUtc: startedAt.toISOString(), stoppedAtUtc: stoppedAt.toISOString(), userAgent: await this.browser.userAgent(), visitedUrls },
-        null,
-        2
-      )
-    );
-    return {
-      filePath: result.filePath,
-      urlsFilePath,
-      startedAtUtc: startedAt.toISOString(),
-      stoppedAtUtc: stoppedAt.toISOString(),
-      durationMs: stoppedAt.getTime() - startedAt.getTime(),
-      framesWritten: result.framesWritten,
-      framesReceived: result.framesReceived,
-      bytes: result.bytes,
-      visitedUrls,
+    try {
+      await recorder.start(dir, this.lastFrame?.jpeg ?? null);
+    } catch (err) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      throw err;
+    }
+    const active: ActiveRecording = {
+      recorder,
+      dir,
+      startedAt: new Date(),
+      reachedMaxDuration: false,
+      limitTimer: setTimeout(() => this.stopAtLimit(active), this.recordingOptions.maxRecordingMs),
     };
+    this.recording = active;
   }
 
-  /** Fecha o navegador e apaga o perfil temporário (cookies, cache, storage). */
+  /** Tempo máximo: o vídeo para aqui (fica cortado no limite) e a tela é avisada para concluir. */
+  private stopAtLimit(active: ActiveRecording): void {
+    if (this.recording !== active || active.stoppedAt) return;
+    active.reachedMaxDuration = true;
+    active.stoppedAt = new Date();
+    active.result = active.recorder.stop();
+    active.result.catch(() => {}); // o erro aparece no stopRecording
+    this.emitNotice({ type: 'recording-limit', maxDurationMs: this.recordingOptions.maxRecordingMs });
+  }
+
+  async stopRecording(): Promise<RemoteRecording> {
+    const active = this.recording;
+    if (!active) throw new RemoteRecordingStateError('Nenhuma gravação em andamento.');
+    this.recording = null;
+    clearTimeout(active.limitTimer);
+    if (!active.stoppedAt) {
+      active.stoppedAt = new Date();
+      active.result = active.recorder.stop();
+    }
+    const stoppedAt = active.stoppedAt;
+    try {
+      const result = await active.result!;
+      const video = await readFile(result.filePath);
+      const startedIso = active.startedAt.toISOString();
+      const stoppedIso = stoppedAt.toISOString();
+      // URL aberta no início da gravação + as visitadas durante ela (até o fim)
+      const before = this.visited.filter((v) => v.atUtc < startedIso);
+      const during = this.visited.filter((v) => v.atUtc >= startedIso && v.atUtc <= stoppedIso);
+      return {
+        video,
+        mimeType: 'video/webm',
+        startedAtUtc: startedIso,
+        stoppedAtUtc: stoppedIso,
+        durationMs: stoppedAt.getTime() - active.startedAt.getTime(),
+        reachedMaxDuration: active.reachedMaxDuration,
+        visitedUrls: [...before.slice(-1), ...during],
+        initialResponse: this.initialResponse,
+        userAgent: await this.browser.userAgent(),
+        viewport: { ...this.viewport },
+        framesWritten: result.framesWritten,
+        framesReceived: result.framesReceived,
+      };
+    } finally {
+      // D01: o arquivo temporário não fica no servidor; a prova vai pelo IStorageProvider
+      await rm(active.dir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async discardRecording(): Promise<void> {
+    const active = this.recording;
+    if (!active) return;
+    this.recording = null;
+    clearTimeout(active.limitTimer);
+    if (!active.result) active.result = active.recorder.stop();
+    await active.result.catch(() => undefined);
+    await rm(active.dir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  /** Fecha o navegador e apaga o perfil temporário (cookies, cache, storage) e a gravação em andamento. */
   async close(reason: string): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    if (this.recorder) await this.stopRecording().catch(() => {});
+    await this.discardRecording().catch(() => {});
     this.emitNotice({ type: 'closed', reason });
     this.frameListeners.clear();
     this.noticeListeners.clear();
     await this.browser.close().catch(() => {});
     this.browser.process()?.kill('SIGKILL');
     await rm(this.userDataDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
-  }
-
-  /** Para o script de medição (pergunta 004): PID do processo principal do Chromium. */
-  browserPid(): number | undefined {
-    return this.browser.process()?.pid;
   }
 }
 

@@ -1,6 +1,6 @@
 /**
- * Spike do navegador remoto (D01, roteiro R6): tipos trocados entre a tela do usuário e o
- * navegador que roda no servidor. Só dados, sem comportamento.
+ * Navegador remoto (D01, D117): tipos trocados entre a tela do usuário e o navegador que roda no
+ * servidor. Só dados, sem comportamento.
  */
 
 /** Quadro da tela remota: um JPEG mais as medidas da página em pixels CSS. */
@@ -57,17 +57,39 @@ export interface RemoteVisitedUrl {
   atUtc: string;
 }
 
-/** O que sai de uma gravação: arquivo WebM e as URLs visitadas enquanto ela rodava. */
-export interface RemoteRecordingResult {
-  filePath: string;
-  urlsFilePath: string;
+/**
+ * Resposta da página principal na primeira navegação da sessão (o endereço do registro), vista pelo
+ * próprio navegador do servidor. Os cabeçalhos vão sem `set-cookie` (sessão do site, D117).
+ */
+export interface RemoteMainResponse {
+  url: string;
+  httpStatus?: number;
+  httpStatusText?: string;
+  responseHeaders: Record<string, string>;
+  /** IP do servidor de destino, quando o navegador informa. */
+  serverIp?: string;
+}
+
+/**
+ * D117: o que sai de uma gravação no servidor: o WebM em memória (no máximo ~26 MB em 2 min,
+ * medido no spike) e o que o servidor testemunhou. O arquivo temporário já foi apagado.
+ */
+export interface RemoteRecording {
+  video: Buffer;
+  mimeType: 'video/webm';
   startedAtUtc: string;
   stoppedAtUtc: string;
   durationMs: number;
+  /** A gravação parou sozinha no tempo máximo. */
+  reachedMaxDuration: boolean;
+  /** Endereço aberto no início da gravação e os visitados durante ela, com horário do servidor. */
+  visitedUrls: RemoteVisitedUrl[];
+  /** Resposta da primeira navegação da sessão (o endereço do registro), se houve. */
+  initialResponse?: RemoteMainResponse;
+  userAgent: string;
+  viewport: { width: number; height: number };
   /** Quadros escritos no vídeo (inclui repetições do último quadro para manter o ritmo). */
   framesWritten: number;
   /** Quadros diferentes recebidos do navegador durante a gravação. */
   framesReceived: number;
-  bytes: number;
-  visitedUrls: RemoteVisitedUrl[];
 }

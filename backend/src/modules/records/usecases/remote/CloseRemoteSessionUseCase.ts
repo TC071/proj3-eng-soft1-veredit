@@ -1,17 +1,22 @@
+import { RecordActor } from '../../domain/RecordActor';
 import { IRemoteSessionRegistry } from '../../domain/remote/IRemoteSessionRegistry';
-import { RemoteSessionNotFoundError } from '../../domain/remote/RemoteSessionErrors';
+import { findOwnSession } from './findOwnSession';
+import { RECORDING_CANCELLED, RemoteSessionTerminator } from './RemoteSessionTerminator';
 
 /**
- * Spike D01: encerra a sessão do usuário (fecha o navegador e apaga o perfil temporário).
- * - S: só encerra. - D: depende só do registry.
+ * D117: encerra a sessão do usuário (cancelar, sair da tela). Uma gravação em andamento é jogada
+ * fora e o crédito volta. O navegador fecha e o perfil temporário é apagado (D01).
+ * - S: só encerra. - D: depende do registry e do RemoteSessionTerminator.
  */
 export class CloseRemoteSessionUseCase {
-  constructor(private readonly registry: IRemoteSessionRegistry) {}
+  constructor(
+    private readonly registry: IRemoteSessionRegistry,
+    private readonly terminator: RemoteSessionTerminator
+  ) {}
 
-  async execute(input: { ownerId: string; reason?: string }): Promise<void> {
-    const entry = this.registry.findByOwner(input.ownerId);
-    if (!entry) throw new RemoteSessionNotFoundError();
+  async execute(input: RecordActor & { reason?: string }): Promise<void> {
+    const entry = findOwnSession(this.registry, input);
     this.registry.remove(entry.id);
-    await entry.session.close(input.reason ?? 'encerrada pelo usuário');
+    await this.terminator.terminate(entry, input.reason ?? 'encerrada pelo usuário', RECORDING_CANCELLED);
   }
 }

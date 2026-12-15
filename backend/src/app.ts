@@ -1,4 +1,5 @@
 import express, { Express, NextFunction, Request, Response } from 'express';
+import { tmpdir } from 'node:os';
 import cors from 'cors';
 import { pool } from './config/database';
 import { env } from './config/env';
@@ -94,7 +95,7 @@ import { GrantCreditsUseCase } from './modules/credits/usecases/GrantCreditsUseC
 import { CreditsController } from './modules/credits/infra/CreditsController';
 import { createCreditsRoutes } from './modules/credits/infra/creditsRoutes';
 
-// Spike do navegador remoto (D01, roteiro R6), só com REMOTE_BROWSER_SPIKE=true
+// D117: navegador remoto (gravação em alta integridade), com REMOTE_BROWSER_ENABLED
 import { IAuthTokenVerifier } from './modules/identity/domain/IAuthTokenVerifier';
 import { ITokenRevocationList } from './modules/identity/domain/ITokenRevocationList';
 import { InMemoryRemoteSessionRegistry, DEFAULT_REMOTE_SESSION_LIMITS } from './modules/records/infra/remote/InMemoryRemoteSessionRegistry';
@@ -105,7 +106,11 @@ import { createRemoteSessionRoutes } from './modules/records/infra/remote/remote
 import { OpenRemoteSessionUseCase } from './modules/records/usecases/remote/OpenRemoteSessionUseCase';
 import { CloseRemoteSessionUseCase } from './modules/records/usecases/remote/CloseRemoteSessionUseCase';
 import { StartRemoteRecordingUseCase } from './modules/records/usecases/remote/StartRemoteRecordingUseCase';
-import { StopRemoteRecordingUseCase } from './modules/records/usecases/remote/StopRemoteRecordingUseCase';
+import { CompleteRemoteRecordingUseCase } from './modules/records/usecases/remote/CompleteRemoteRecordingUseCase';
+import { RemoteSessionTerminator } from './modules/records/usecases/remote/RemoteSessionTerminator';
+import { IIntegrityHasher } from './modules/records/domain/IIntegrityHasher';
+import { IStorageProvider } from './modules/records/domain/IStorageProvider';
+import { IRecordRepository } from './modules/records/domain/IRecordRepository';
 import { ExpireRemoteSessionsUseCase } from './modules/records/usecases/remote/ExpireRemoteSessionsUseCase';
 import { AttachRemoteScreenUseCase } from './modules/records/usecases/remote/AttachRemoteScreenUseCase';
 import { RelayRemoteInputUseCase } from './modules/records/usecases/remote/RelayRemoteInputUseCase';
@@ -118,51 +123,83 @@ export function buildFallbackVideoStrategy(targetUrlPolicy: ITargetUrlPolicy): V
   return new VideoCaptureStrategy(targetUrlPolicy);
 }
 
-/** Peças do spike que o server.ts liga ao servidor HTTP (WebSocket) e ao timer de expiração. */
-export interface RemoteBrowserSpike {
+/** D117: peças do navegador remoto que o server.ts liga ao servidor HTTP (WebSocket) e ao timer. */
+export interface RemoteBrowserRuntime {
   gateway: RemoteSessionWsGateway;
   expireSessions: ExpireRemoteSessionsUseCase;
   closeAll: () => Promise<void>;
 }
 
-const REMOTE_SPIKE_KEY = 'remoteBrowserSpike';
-
-/** Spike D01: devolve as peças do navegador remoto, ou undefined se REMOTE_BROWSER_SPIKE não está ligado. */
-export function getRemoteBrowserSpike(app: Express): RemoteBrowserSpike | undefined {
-  return app.locals[REMOTE_SPIKE_KEY] as RemoteBrowserSpike | undefined;
+export interface Application {
+  app: Express;
+  /** Ausente com REMOTE_BROWSER_ENABLED desligado. */
+  remoteBrowser?: RemoteBrowserRuntime;
 }
 
-/** Spike D01: monta o navegador remoto por injeção (casos de uso só veem interfaces do domínio). */
-function buildRemoteBrowserSpike(
-  targetUrlPolicy: ITargetUrlPolicy,
-  tokenVerifier: IAuthTokenVerifier,
-  revocationList: ITokenRevocationList
-): { spike: RemoteBrowserSpike; controller: RemoteSessionController } {
+/** D117: monta o navegador remoto por injeção (casos de uso só veem interfaces do domínio). */
+function buildRemoteBrowser(deps: {
+  targetUrlPolicy: ITargetUrlPolicy;
+  tokenVerifier: IAuthTokenVerifier;
+  revocationList: ITokenRevocationList;
+  captureCycle: EvidenceCaptureCycle;
+  recordRepository: IRecordRepository;
+  integrityHasher: IIntegrityHasher;
+  storageProvider: IStorageProvider;
+}): { runtime: RemoteBrowserRuntime; controller: RemoteSessionController } {
+  const maxRecordingMs = env.remoteBrowser.maxRecordingSeconds * 1000;
   const registry = new InMemoryRemoteSessionRegistry({
     ...DEFAULT_REMOTE_SESSION_LIMITS,
-    maxSessions: env.remoteBrowserSpike.maxSessions,
+    maxSessions: env.remoteBrowser.maxSessions,
   });
-  const launcher = new PuppeteerRemoteBrowserLauncher(targetUrlPolicy);
+  const launcher = new PuppeteerRemoteBrowserLauncher(deps.targetUrlPolicy, {
+    workDir: env.remoteBrowser.workDir ?? tmpdir(),
+    maxRecordingMs,
+  });
+  const terminator = new RemoteSessionTerminator(deps.captureCycle);
+  const completeRecording = new CompleteRemoteRecordingUseCase(
+    registry,
+    deps.captureCycle,
+    deps.recordRepository,
+    deps.integrityHasher,
+    deps.storageProvider,
+    terminator
+  );
+  const closeSession = new CloseRemoteSessionUseCase(registry, terminator);
   const controller = new RemoteSessionController(
-    new OpenRemoteSessionUseCase(registry, launcher, targetUrlPolicy),
-    new CloseRemoteSessionUseCase(registry),
-    new StartRemoteRecordingUseCase(registry, env.remoteBrowserSpike.outputDir),
-    new StopRemoteRecordingUseCase(registry)
+    new OpenRemoteSessionUseCase(registry, launcher, deps.targetUrlPolicy, deps.captureCycle, terminator),
+    closeSession,
+    new StartRemoteRecordingUseCase(registry, deps.captureCycle),
+    completeRecording,
+    maxRecordingMs
   );
   const gateway = new RemoteSessionWsGateway(
-    tokenVerifier,
-    revocationList,
+    deps.tokenVerifier,
+    deps.revocationList,
     new AttachRemoteScreenUseCase(registry),
-    new RelayRemoteInputUseCase(registry, targetUrlPolicy)
+    new RelayRemoteInputUseCase(registry, deps.targetUrlPolicy),
+    closeSession,
+    env.remoteBrowser.sessionCheckSeconds * 1000
   );
-  // Encerramento do servidor: fecha todos os navegadores e apaga os perfis temporários
+  // Encerramento do servidor: descarta gravações (com estorno), fecha os navegadores e apaga os perfis
   const closeAll = async () => {
-    await Promise.all(registry.takeAll().map((entry) => entry.session.close('servidor encerrando').catch(() => {})));
+    await Promise.all(registry.takeAll().map((entry) => terminator.terminate(entry, 'servidor encerrando')));
   };
-  return { spike: { gateway, expireSessions: new ExpireRemoteSessionsUseCase(registry), closeAll }, controller };
+  return {
+    runtime: {
+      gateway,
+      expireSessions: new ExpireRemoteSessionsUseCase(registry, terminator, completeRecording, maxRecordingMs),
+      closeAll,
+    },
+    controller,
+  };
 }
 
-export function createApp() {
+/** Aplicação HTTP usada pelos testes (sem o canal WebSocket nem os timers do server.ts). */
+export function createApp(): Express {
+  return buildApplication().app;
+}
+
+export function buildApplication(): Application {
   const app = express();
   // Proxies reversos na frente do backend (TRUST_PROXY); sem proxy, req.ip é o da conexão
   app.set('trust proxy', env.trustProxy);
@@ -268,9 +305,14 @@ export function createApp() {
   // ADR 4: registros consulta identidade só por este adaptador
   const userDirectory = new IdentityUserDirectory(userRepository);
   // D116: combinações de tipo e nível de integridade que este servidor oferece
-  const captureModes = new CaptureModeCatalog({
-    'VIDEO:HIGH': 'A gravação pelo navegador remoto do Veridit ainda não está disponível.',
-  });
+  const captureModes = new CaptureModeCatalog(
+    env.remoteBrowser.enabled
+      ? {}
+      : {
+          'VIDEO:HIGH':
+            'A gravação em alta integridade (navegador remoto do Veridit) está desligada neste servidor. Use a baixa integridade, gravada pelo seu navegador.',
+        }
+  );
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, captureModes);
   const recordingNotifier = new IdentityRecordingNotifier(userRepository, emailQueue, env.frontendUrl);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
@@ -389,11 +431,20 @@ export function createApp() {
     })
   );
 
-  // Spike D01: navegador remoto controlado pelo usuário. Fora do ar sem REMOTE_BROWSER_SPIKE=true
-  if (env.remoteBrowserSpike.enabled) {
-    const { spike, controller } = buildRemoteBrowserSpike(targetUrlPolicy, tokenService, revocationList);
-    app.use('/api/remote-sessions', createRemoteSessionRoutes(controller, auth));
-    app.locals[REMOTE_SPIKE_KEY] = spike;
+  // D117: navegador remoto controlado pelo usuário (gravação em alta integridade)
+  let remoteBrowser: RemoteBrowserRuntime | undefined;
+  if (env.remoteBrowser.enabled) {
+    const built = buildRemoteBrowser({
+      targetUrlPolicy,
+      tokenVerifier: tokenService,
+      revocationList,
+      captureCycle,
+      recordRepository,
+      integrityHasher,
+      storageProvider,
+    });
+    app.use('/api/remote-sessions', createRemoteSessionRoutes(built.controller, auth));
+    remoteBrowser = built.runtime;
   }
 
   // C-03: erros que escapam das rotas (ex.: JSON malformado) não devolvem a página de erro
@@ -411,6 +462,6 @@ export function createApp() {
     res.status(500).json({ error: 'Erro interno do servidor.' });
   });
 
-  return app;
+  return { app, remoteBrowser };
 }
 
