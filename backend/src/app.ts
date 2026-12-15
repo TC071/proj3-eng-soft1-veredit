@@ -62,6 +62,7 @@ import { PostgresEvidenceShareRepository } from './modules/records/infra/Postgre
 import { IdentityOrganizationDirectory } from './modules/records/infra/IdentityOrganizationDirectory';
 import { IdentityUserDirectory } from './modules/records/infra/IdentityUserDirectory';
 import { IdentityRecordingNotifier } from './modules/records/infra/IdentityRecordingNotifier';
+import { IdentityScreenCaptureNotifier } from './modules/records/infra/IdentityScreenCaptureNotifier';
 import { RecordsController } from './modules/records/infra/RecordsController';
 import { createRecordsRoutes } from './modules/records/infra/recordsRoutes';
 
@@ -315,6 +316,8 @@ export function buildApplication(): Application {
   );
   const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, captureModes);
   const recordingNotifier = new IdentityRecordingNotifier(userRepository, emailQueue, env.frontendUrl);
+  // REQ 11 (D121): e-mail de captura de tela concluída, nos dois níveis de integridade
+  const screenCaptureNotifier = new IdentityScreenCaptureNotifier(userRepository, emailQueue, env.frontendUrl);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
     captureStrategies,
@@ -323,7 +326,8 @@ export function buildApplication(): Application {
     targetUrlPolicy,
     creditWallet,
     CAPTURE_COST,
-    recordingNotifier
+    recordingNotifier,
+    screenCaptureNotifier
   );
   const ingestUploadedVideoUseCase = new IngestUploadedVideoUseCase(
     recordRepository,
@@ -334,7 +338,13 @@ export function buildApplication(): Application {
     recordingNotifier
   );
   // D119: ciclo de trava e cobrança comum aos modos de coleta novos
-  const captureCycle = new EvidenceCaptureCycle(recordRepository, creditWallet, CAPTURE_COST, recordingNotifier);
+  const captureCycle = new EvidenceCaptureCycle(
+    recordRepository,
+    creditWallet,
+    CAPTURE_COST,
+    recordingNotifier,
+    screenCaptureNotifier
+  );
   // D118: captura de tela em baixa integridade (POST /records/:id/upload-screenshot)
   const ingestUploadedScreenshotUseCase = new IngestUploadedScreenshotUseCase(
     captureCycle,

@@ -32,6 +32,8 @@ export class IdentityRecordingNotifier implements IRecordingNotifier {
         targetUrl: data.targetUrl,
         sha256Hash: data.sha256Hash,
         capturedAt: data.capturedAt.toISOString(),
+        origin: data.origin,
+        integrityLevel: data.integrityLevel,
         recordUrl: `${baseUrl}/registros/${data.recordId}`,
       },
     });

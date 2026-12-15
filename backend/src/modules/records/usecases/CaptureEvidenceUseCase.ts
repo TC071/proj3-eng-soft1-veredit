@@ -18,6 +18,7 @@ import { RecordActor } from '../domain/RecordActor';
 import { RecordAlreadyCompletedError } from '../domain/RecordBusyError';
 import { ICreditWallet } from '../domain/ICreditWallet';
 import { IRecordingNotifier } from '../domain/IRecordingNotifier';
+import { IScreenCaptureNotifier } from '../domain/IScreenCaptureNotifier';
 import { WrongIntegrityLevelError } from '../domain/IntegrityLevel';
 import {
   DEFAULT_CAPTURE_COST,
@@ -37,6 +38,7 @@ export interface CaptureEvidenceDTO extends RecordActor {
  * - L (Liskov Substitution): Permite substituição de IStorageProvider sem impacto.
  * - D (Dependency Inversion): Todas as dependências externas são interfaces injetadas no construtor (inclusive ICreditWallet).
  * D119: trava, reserva, estorno, confirmação e e-mail ficam no EvidenceCaptureCycle (comum aos modos de coleta).
+ * D121: o notificador de captura de tela (REQ 11) só é repassado ao ciclo; é opcional, e sem ele nada é enviado.
  */
 export class CaptureEvidenceUseCase {
   private readonly cycle: EvidenceCaptureCycle;
@@ -49,9 +51,16 @@ export class CaptureEvidenceUseCase {
     private readonly targetUrlPolicy: ITargetUrlPolicy,
     private readonly creditWallet: ICreditWallet,
     private readonly captureCost: number = DEFAULT_CAPTURE_COST,
-    private readonly recordingNotifier?: IRecordingNotifier
+    private readonly recordingNotifier?: IRecordingNotifier,
+    screenCaptureNotifier?: IScreenCaptureNotifier
   ) {
-    this.cycle = new EvidenceCaptureCycle(recordRepository, creditWallet, captureCost, recordingNotifier);
+    this.cycle = new EvidenceCaptureCycle(
+      recordRepository,
+      creditWallet,
+      captureCost,
+      recordingNotifier,
+      screenCaptureNotifier
+    );
   }
 
   public async execute(dto: CaptureEvidenceDTO): Promise<EvidenceRecord> {

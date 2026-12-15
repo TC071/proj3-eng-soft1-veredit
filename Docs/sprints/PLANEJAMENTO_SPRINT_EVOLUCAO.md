@@ -17,20 +17,20 @@ Situação conferida com o **documento de requisitos**, incluindo os campos do *
 | 02 | Recuperar senha | **Média** | ✅ E-12, PRs #22, #23, #25 e #27 (`PLANEJAMENTO_RECUPERAR_SENHA.md`) | C04, C05 |
 | 03 | Logar no sistema | Alta | ✅ | C03 |
 | 04 | Sair do sistema | Alta | ✅ Com revogação do token (E-10, decisões D53 a D55) | C03 |
-| 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ⬜ (substituído no piloto por concessão manual auditada) | C06, C07, C09 |
-| 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ⬜ | C08 |
+| 05 | Comprar créditos (pacotes básico, médio e premium, D2) | Alta | ✅ Compra simulada com PIX: pacotes no banco, faturamento do Apêndice A, compra pelo administrador (PR #46, D110 a D115) | C06, C07, C09 |
+| 06 | Efetuar pagamento (Mercado Pago, ou PIX pela plataforma Veridit, com QR Code ou código) | Alta | ✅ PIX pela plataforma (QR Code e código), com confirmação declarada pelo comprador, sem gateway (PR #46, D112 e D113). Mercado Pago fica no roteiro | C08 |
 | 07 | Confirmar pagamento por e-mail | Alta | ✅ Template `paymentConfirmed` + disparo assíncrono na entrada de créditos (`feat/req07-email-confirmacao-pagamento`) | C05, C09 |
 | 08 | Iniciar registro de conteúdo (tela ou vídeo) | Alta | ✅ Tela e vídeo suportados, com título e referência interna do Apêndice A (C-15 + REQ 09). Pós-sprint: o vídeo é gravado no navegador e concluído por `/upload` (D98, D103) | C10 |
 | 09 | Concluir gravação de conteúdo (vídeo) | Alta | ✅ `VideoCaptureStrategy` (WebM) + hash SHA-256 por partes (`feat/req09-gravacao-video`). **Pós-sprint:** em 13/12/2026, o REQ 09 migrou para modo cliente (D98): gravação da tela no navegador do usuário e envio para `POST /records/:id/upload`, com backend e interface prontos (D99 a D105). Cronograma original não mudou | C11, C12 |
 | 10 | Confirmar gravação por e-mail | Alta | ✅ Template `recordingConfirmed` + disparo assíncrono ao concluir vídeo (`feat/req10-email-confirmacao-gravacao`) | C05, C10 |
-| 11 | Concluir captura de tela | Alta | ✅ | C11, C12 |
-| 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ⬜ (roteiro R2) | C05 |
+| 11 | Concluir captura de tela | Alta | ✅ Em alta (servidor) e baixa integridade (quadro da tela do usuário) (PR #47, D116 e D118) | C11, C12 |
+| 11 | Confirmar captura de tela por e-mail (o documento repete o número 11) | Alta | ✅ Template `screenCaptureConfirmed`, nos dois níveis, com o texto conforme a origem (D121) | C05 |
 | 12 | Listar registros realizados | Alta | ✅ Inclui título, início, fim e filtro por compartilhamento (C-15 + E-08) | C14 |
 | 13 | Visualizar detalhes do registro | Alta | ✅ Inclui título, início/fim, nº de imagens/vídeos, usuário responsável e verificação de integridade (C-15 + E-05) | C14, C12 |
 | 14 | Gerar relatório do registro (PDF) | Alta | ✅ Módulo `reports` com PDF 1.4, Apêndice A e validação SHA-256 (`feat/req14-relatorio-pdf`) | C15 |
 | 15 | Gerar arquivo zip do registro | Alta | ✅ `NodeZipPackager` com evidência, manifesto e PDF (`feat/req15-arquivo-zip`) | C16 |
 
-**Resumo:** **13 de 15 requisitos funcionais originais (86,7%)** estão implementados e validados, além de **N1, N2 e N3 (isolamento lógico)**. Restam no roteiro os requisitos de compra/pagamento via gateway (**REQ 05 e 06**) e o e-mail de confirmação específico para captura de tela (**REQ 11-e-mail**).
+**Resumo:** **15 de 15 requisitos funcionais originais (100%)** estão implementados e validados, além de **N1, N2 e N3 (isolamento lógico)**. A compra e o pagamento (**REQ 05 e 06**) funcionam com PIX simulado, sem gateway; o pagamento pelo Mercado Pago continua no roteiro (R4). Os três e-mails de confirmação (REQ 07, 10 e 11) estão concluídos (R2).
 
 ### 1.2 Requisitos novos (`Docs/novos_requisitos.md`) e decisão da equipe
 
@@ -232,11 +232,11 @@ Em ordem de dependência:
 | # | Entrega | Requisitos | Componentes | Observação |
 |---|---|---|---|---|
 | R1 | Filas e captura assíncrona (Redis + BullMQ), com status em tempo real no Portal | — | C10, C11, C18, C01 | Hoje a requisição fica presa até 30 s. É pré-requisito de R2, R3, R5 e R6 |
-| R2 | 🟡 E-mails de confirmação | 07, 10, 11 (e-mail) | C05 | **REQ 07 e REQ 10 concluídos** (`paymentConfirmed` e `recordingConfirmed` via C05, ADR 8, sem anexos). Falta apenas o template/disparo específico para confirmação de captura de tela (REQ 11-e-mail) |
+| R2 | ✅ E-mails de confirmação | 07, 10, 11 (e-mail) | C05 | **Concluído** (`PLANEJAMENTO_EMAILS.md`): `paymentConfirmed` na compra e `creditsGranted` na concessão (D110, D115); `recordingConfirmed` com o texto conforme quem gravou (D122); `screenCaptureConfirmed` na captura de tela, em alta e baixa integridade (D121). Todos via C05, ADR 8, sem anexos. Os e-mails opcionais (EM-04) ficam fora |
 | R3 | ✅ Relatório PDF e arquivo ZIP | 14, 15 | C15, C16 | **Concluído** (`modules/reports`: `SimplePdfReportGenerator` com Apêndice A + validação SHA-256 e `NodeZipPackager` empacotando evidência, manifesto e PDF, com botões no frontend) |
-| R4 | Pacotes de créditos e pagamento (Mercado Pago sandbox + PIX) | 05, 06 | C06, C07, C08 | Pelo Apêndice A, o pacote tem nome, quantidade, valor por crédito e benefícios; a compra pede nome, e-mail, telefone, CPF e endereço completo. O PIX "pela plataforma" exibe o QR Code ou o código. Webhook idempotente e reconciliador (ADR 3). Substitui a concessão manual (Q4) |
-| R5 | ✅ Gravação de vídeo | 09, 10 | C11, C12 | **Concluído** (`VideoCaptureStrategy` em WebM via `CaptureStrategyRegistry`, hash SHA-256 por partes na ADR 7, e-mail de confirmação do REQ 10 e player `<video>` no frontend) |
-| R6 | Navegador remoto controlado pelo usuário | — | C10, C11 | D01; o C10 da arquitetura já prevê repassar a tela e os cliques |
+| R4 | ✅ Pacotes de créditos e pagamento (simulado) | 05, 06 | C06, C07, C08 | **Concluído como simulado** (PR #46, D110 a D115, `PLANEJAMENTO_SPRINT_PAGAMENTO.md`): pacotes com nome, quantidade, valor por crédito e benefícios; compra com o faturamento do Apêndice A; PIX pela plataforma (QR Code e código) e confirmação declarada pelo comprador, creditada uma única vez. A concessão manual fica atrás de `CREDITS_MANUAL_GRANT_ENABLED` (D114). Fica para depois o gateway (Mercado Pago sandbox), com webhook idempotente e reconciliador (ADR 3) |
+| R5 | ✅ Gravação de vídeo | 09, 10 | C11, C12 | **Concluído.** Hoje em dois níveis (D116): **baixa**, gravada no navegador do usuário e enviada ao servidor (D98); **alta**, gravada pelo servidor no navegador remoto (D117, R6). Hash SHA-256 por partes (ADR 7), player `<video>` no frontend e e-mail do REQ 10 com o texto conforme quem gravou (D122). A `VideoCaptureStrategy` do servidor ficou como fallback oculto, fora do `CaptureStrategyRegistry` |
+| R6 | ✅ Navegador remoto controlado pelo usuário | 09 | C10, C11 | **Entregue no PR #47** (D117, a partir do spike da D01): o usuário controla um Chromium do servidor pela tela e o servidor grava o vídeo em alta integridade. Ficam para depois a captura de tela pelo navegador remoto e a fila de sessões (R1) |
 | R7 | Armazenamento em nuvem e URLs temporárias | 08–11, 15 | C13 | `CloudStorageProvider` via `IStorageProvider` (princípio L) |
 | R8 | Separar os serviços em processos e usar um usuário de banco por esquema | — | — | ADR 1 e ADR 4 |
 | — | Banco dedicado por organização (N3 completo) e instalação própria (N4) | N3, N4 | — | **Adiados** por decisão da equipe |

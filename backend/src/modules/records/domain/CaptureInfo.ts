@@ -1,4 +1,5 @@
 import { EvidenceRecord } from './EvidenceRecord';
+import type { ManifestSource } from './EvidenceManifest';
 
 /**
  * Dados da tentativa de captura que não são colunas próprias do registro (ADR 7, D10).
@@ -42,6 +43,14 @@ export function readCaptureInfo(record: EvidenceRecord): CaptureInfo | undefined
 
 export function writeCaptureInfo(record: EvidenceRecord, info: CaptureInfo): void {
   record.metadata = { ...(record.metadata || {}), [CAPTURE_INFO_KEY]: info };
+}
+
+/**
+ * Origem da coleta, com os valores do `source` do manifesto (D102): sem `source` no CaptureInfo,
+ * quem coletou foi o servidor (captura de tela em alta, ou o vídeo do fallback oculto da D98).
+ */
+export function readCaptureSource(record: EvidenceRecord): ManifestSource {
+  return readCaptureInfo(record)?.source ?? 'SERVER_CAPTURE';
 }
 
 /** Só uma resposta 2xx indica que a página pedida foi entregue (D10). */

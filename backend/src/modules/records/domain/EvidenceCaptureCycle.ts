@@ -1,9 +1,10 @@
 import { CaptureFailedError } from './CaptureFailedError';
-import { CaptureInfo, writeCaptureInfo } from './CaptureInfo';
+import { CaptureInfo, readCaptureInfo, readCaptureSource, writeCaptureInfo } from './CaptureInfo';
 import { EvidenceRecord } from './EvidenceRecord';
 import { ICreditWallet, InsufficientCaptureCreditsError, RecordCreditConflictError } from './ICreditWallet';
 import { IRecordingNotifier } from './IRecordingNotifier';
 import { IRecordRepository } from './IRecordRepository';
+import { IScreenCaptureNotifier } from './IScreenCaptureNotifier';
 import { NotRecordOwnerError, RecordOwnerAction } from './NotRecordOwnerError';
 import { RecordActor } from './RecordActor';
 import { RecordAlreadyCompletedError, RecordBusyError } from './RecordBusyError';
@@ -35,19 +36,22 @@ export interface BeginCaptureOptions {
  * D119 (fecha o achado 7 da D98): o ciclo de cobrança comum a toda forma de coletar uma evidência
  * (captura pelo servidor, envio de vídeo, envio de quadro da tela, gravação remota):
  * conferir o dono → travar o registro (D65) → reservar o crédito (E-07) → concluir ou estornar
- * (falha não consome crédito, ADR 3/D64) → e-mail de gravação concluída (REQ 10, só vídeo).
+ * (falha não consome crédito, ADR 3/D64) → e-mail de conclusão (REQ 10 para vídeo, REQ 11 para
+ * captura de tela, D121).
  *
  * Princípios SOLID:
  * - S: só o ciclo de trava e cobrança; hash, storage e manifesto ficam em cada caso de uso.
  * - O: um modo de coleta novo usa o ciclo sem copiá-lo, e sem mudar os casos de uso que já existem.
- * - D: depende só de interfaces do domínio (repositório, carteira, notificador).
+ * - D: depende só de interfaces do domínio (repositório, carteira, notificadores).
+ * - I (D121): um notificador por tipo de evidência (IRecordingNotifier, IScreenCaptureNotifier).
  */
 export class EvidenceCaptureCycle {
   constructor(
     private readonly recordRepository: IRecordRepository,
     private readonly creditWallet: ICreditWallet,
     private readonly captureCost: number = DEFAULT_CAPTURE_COST,
-    private readonly recordingNotifier?: IRecordingNotifier
+    private readonly recordingNotifier?: IRecordingNotifier,
+    private readonly screenCaptureNotifier?: IScreenCaptureNotifier
   ) {}
 
   /**
@@ -121,8 +125,9 @@ export class EvidenceCaptureCycle {
 
   /**
    * Prova persistida (o caso de uso já gravou o registro COMPLETED): confirma a reserva (consumo
-   * definitivo) e, se for vídeo, enfileira o e-mail de gravação concluída (REQ 10). Nenhum dos dois
-   * desfaz a prova se falhar: o erro vai para o log.
+   * definitivo) e enfileira um e-mail: gravação concluída (REQ 10) para vídeo, captura de tela
+   * concluída (REQ 11, D121) para captura de tela, nos dois níveis. Nenhum dos dois desfaz a prova
+   * se falhar: o erro vai para o log.
    */
   async settle(claim: CaptureClaim): Promise<void> {
     try {
@@ -131,6 +136,7 @@ export class EvidenceCaptureCycle {
       console.error(`Erro ao confirmar a reserva de créditos do registro ${claim.record.id}:`, err);
     }
     if (claim.record.captureType === 'VIDEO') await this.safeNotifyRecording(claim.record);
+    else if (claim.record.captureType === 'SCREENSHOT') await this.safeNotifyScreenCapture(claim.record);
   }
 
   private async markFailed(record: EvidenceRecord, info: CaptureInfo): Promise<void> {
@@ -157,9 +163,39 @@ export class EvidenceCaptureCycle {
         targetUrl: record.targetUrl,
         sha256Hash: record.sha256Hash,
         capturedAt: record.capturedAt,
+        // EM-03 (D122): o texto do e-mail depende de quem gravou
+        origin: readCaptureSource(record),
+        integrityLevel: record.integrityLevel,
       });
     } catch (err) {
       console.error('Erro ao enfileirar e-mail de confirmação de gravação (REQ 10):', err);
+    }
+  }
+
+  /**
+   * REQ 11 (D121): o texto do e-mail depende da origem (o servidor capturou ou recebeu o quadro do
+   * navegador). No log vão só o id do registro e o tipo do erro, sem e-mail nem nome do usuário.
+   */
+  private async safeNotifyScreenCapture(record: EvidenceRecord): Promise<void> {
+    if (!this.screenCaptureNotifier || !record.sha256Hash || !record.capturedAt) return;
+    const origin = readCaptureSource(record) === 'CLIENT_UPLOAD' ? 'CLIENT_UPLOAD' : 'SERVER_CAPTURE';
+    const httpStatus = origin === 'SERVER_CAPTURE' ? readCaptureInfo(record)?.httpStatus : undefined;
+    try {
+      await this.screenCaptureNotifier.notifyScreenCaptureCompleted({
+        userId: record.userId,
+        recordId: record.id,
+        recordTitle: record.title || `Registro ${record.id.substring(0, 8)}`,
+        targetUrl: record.targetUrl,
+        sha256Hash: record.sha256Hash,
+        capturedAt: record.capturedAt,
+        origin,
+        integrityLevel: record.integrityLevel,
+        ...(typeof httpStatus === 'number' ? { httpStatus } : {}),
+      });
+    } catch (err: any) {
+      console.error(
+        `Erro ao enfileirar e-mail de confirmação de captura de tela (REQ 11) do registro ${record.id}: ${err?.name ?? 'Error'}${err?.code ? ` (${err.code})` : ''}`
+      );
     }
   }
 }
