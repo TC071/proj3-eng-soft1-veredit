@@ -1,3 +1,6 @@
+import type { ManifestSource } from './EvidenceManifest';
+import { IntegrityLevel } from './IntegrityLevel';
+
 export interface RecordingCompletedNotification {
   userId: string;
   recordId: string;
@@ -5,6 +8,12 @@ export interface RecordingCompletedNotification {
   targetUrl: string;
   sha256Hash: string;
   capturedAt: Date;
+  /**
+   * EM-03 (D122): quem gravou (o `source` do manifesto): REMOTE_BROWSER (navegador remoto, D117),
+   * CLIENT_UPLOAD (navegador do usuário, D98) ou SERVER_CAPTURE (fallback oculto da D98).
+   */
+  origin: ManifestSource;
+  integrityLevel: IntegrityLevel;
 }
 
 /**

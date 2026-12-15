@@ -90,8 +90,15 @@ export interface EmailTemplateData {
     recordTitle: string;
     targetUrl: string;
     sha256Hash: string;
-    /** Data e hora da conclusão da gravação, em ISO 8601 */
+    /** Data e hora da gravação (início, nos modos que medem a duração), em ISO 8601 */
     capturedAt: string;
+    /**
+     * EM-03 (D122): quem gravou, para o texto não afirmar que o servidor gravou um vídeo enviado pelo
+     * usuário. Opcional só por causa dos e-mails enfileirados antes da D122 (texto genérico).
+     */
+    origin?: EvidenceEmailOrigin;
+    /** EM-03 (D122): nível de integridade do registro (D116). Opcional pelo mesmo motivo. */
+    integrityLevel?: EmailIntegrityLevel;
     /** Link autenticado para a tela de detalhes do registro no Portal Web (ADR 8) */
     recordUrl: string;
   };

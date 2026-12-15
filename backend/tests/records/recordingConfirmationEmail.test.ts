@@ -118,6 +118,8 @@ describe('REQ 10 — Confirmar gravação de vídeo por e-mail', () => {
       targetUrl: 'https://example.com',
       sha256Hash: 'b'.repeat(64),
       capturedAt: new Date('2026-12-10T15:30:00.000Z'),
+      origin: 'REMOTE_BROWSER',
+      integrityLevel: 'HIGH',
     });
 
     expect(emailQueue.enqueue).toHaveBeenCalledWith({
@@ -130,6 +132,8 @@ describe('REQ 10 — Confirmar gravação de vídeo por e-mail', () => {
         targetUrl: 'https://example.com',
         sha256Hash: 'b'.repeat(64),
         capturedAt: '2026-12-10T15:30:00.000Z',
+        origin: 'REMOTE_BROWSER',
+        integrityLevel: 'HIGH',
         recordUrl: 'http://localhost:3000/registros/rec-vid-10',
       },
     });

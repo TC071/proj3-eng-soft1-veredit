@@ -163,6 +163,9 @@ export class EvidenceCaptureCycle {
         targetUrl: record.targetUrl,
         sha256Hash: record.sha256Hash,
         capturedAt: record.capturedAt,
+        // EM-03 (D122): o texto do e-mail depende de quem gravou
+        origin: readCaptureSource(record),
+        integrityLevel: record.integrityLevel,
       });
     } catch (err) {
       console.error('Erro ao enfileirar e-mail de confirmação de gravação (REQ 10):', err);
