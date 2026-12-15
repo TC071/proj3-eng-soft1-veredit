@@ -14,12 +14,16 @@ export interface RecordReportData {
     oab?: string;
   };
   captureType: 'SCREENSHOT' | 'VIDEO';
+  /** D116: alta (coleta pelo servidor) ou baixa (coleta pelo navegador do usuário). */
+  integrityLevel: 'HIGH' | 'LOW';
   /**
    * D98: `SERVER_CAPTURE` (o servidor abriu a página) ou `CLIENT_UPLOAD` (vídeo gravado no navegador
    * do usuário e enviado). No CLIENT_UPLOAD, início/fim/duração são os da gravação, declarados pelo
    * cliente, e o IP é o de onde o envio chegou (`uploadedFromIp`), não um IP de servidor de coleta.
    */
-  collectionMode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD';
+  collectionMode: 'SERVER_CAPTURE' | 'CLIENT_UPLOAD' | 'REMOTE_BROWSER';
+  /** REMOTE_BROWSER (D117): quantos endereços foram visitados na gravação (a lista vai no manifesto). */
+  visitedUrlCount?: number;
   /** No CLIENT_UPLOAD: endereço declarado pelo usuário (não verificado). */
   requestedUrl: string;
   finalUrl?: string;

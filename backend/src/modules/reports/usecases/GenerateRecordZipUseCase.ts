@@ -8,6 +8,7 @@ import {
   readManifestInfo,
 } from '../../records/domain/EvidenceManifest';
 import { IZipPackager, ZipEntry } from '../domain/IZipPackager';
+import { INTEGRITY_LEVEL_LABELS } from '../../records/domain/IntegrityLevel';
 import { GenerateRecordReportUseCase } from './GenerateRecordReportUseCase';
 
 export interface GeneratedZip {
@@ -51,6 +52,13 @@ export class GenerateRecordZipUseCase {
       const manifestBytes = await this.storageProvider.read(manifestInfo.filePath);
       entries.push({ name: manifestDownloadName(record.id), content: manifestBytes });
     }
+
+    // D116: o nível de integridade acompanha o pacote, legível sem abrir o PDF
+    const level = INTEGRITY_LEVEL_LABELS[record.integrityLevel];
+    entries.push({
+      name: 'NIVEL_DE_INTEGRIDADE.txt',
+      content: Buffer.from(`${level.label}\n\n${level.explanation}\n\nRegistro ${record.id}\n`, 'utf8'),
+    });
 
     const buffer = await this.zipPackager.pack(entries);
     return {
