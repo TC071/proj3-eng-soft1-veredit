@@ -3,6 +3,8 @@ import { EvidenceRecord, CaptureType } from '../domain/EvidenceRecord';
 import { IRecordRepository } from '../domain/IRecordRepository';
 import { ITargetUrlPolicy } from '../domain/ITargetUrlPolicy';
 import { normalizeInternalReference, normalizeTitle } from '../domain/RecordAnnotations';
+import { IntegrityLevel, defaultIntegrityLevel } from '../domain/IntegrityLevel';
+import { ICaptureModeCatalog } from '../domain/CaptureModeCatalog';
 
 export interface CreateRecordDTO {
   userId: string;
@@ -12,6 +14,8 @@ export interface CreateRecordDTO {
   /** Título do registro (Apêndice A, REQ 08): obrigatório. */
   title: string;
   captureType?: CaptureType;
+  /** D116: alta ou baixa integridade. Sem valor, o padrão do tipo (modo anterior à D116). */
+  integrityLevel?: IntegrityLevel;
   internalReference?: string;
 }
 
@@ -24,7 +28,9 @@ export interface CreateRecordDTO {
 export class CreateRecordUseCase {
   constructor(
     private readonly recordRepository: IRecordRepository,
-    private readonly targetUrlPolicy: ITargetUrlPolicy
+    private readonly targetUrlPolicy: ITargetUrlPolicy,
+    /** D116: combinações oferecidas por este servidor; sem catálogo, todas. */
+    private readonly captureModes?: ICaptureModeCatalog
   ) {}
 
   public async execute(dto: CreateRecordDTO): Promise<EvidenceRecord> {
@@ -36,6 +42,11 @@ export class CreateRecordUseCase {
     const title = normalizeTitle(dto.title);
     const internalReference = normalizeInternalReference(dto.internalReference);
 
+    // D116: a combinação de tipo e nível precisa estar no ar (ex.: navegador remoto ligado)
+    const captureType = dto.captureType || 'SCREENSHOT';
+    const integrityLevel = dto.integrityLevel ?? defaultIntegrityLevel(captureType);
+    this.captureModes?.assertAvailable(captureType, integrityLevel);
+
     // C11 (ADR 3): recusa esquemas diferentes de http/https e endereços internos (SSRF)
     await this.targetUrlPolicy.assertAllowed(dto.targetUrl);
 
@@ -46,7 +57,8 @@ export class CreateRecordUseCase {
       organizationId: dto.organizationId,
       targetUrl: dto.targetUrl,
       status: 'PENDING',
-      captureType: dto.captureType || 'SCREENSHOT',
+      captureType,
+      integrityLevel,
       title,
       internalReference,
     });

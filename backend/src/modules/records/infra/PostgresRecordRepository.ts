@@ -5,7 +5,7 @@ import { AccessibleRecord, RecordActor } from '../domain/RecordActor';
 
 const RECORD_COLUMNS =
   'r.id, r.user_id, r.target_url, r.status, r.capture_type, r.file_path, r.sha256_hash, r.server_ip, r.captured_at, ' +
-  'r.http_headers, r.metadata, r.created_at, r.updated_at, r.title, r.started_at, r.finished_at, r.organization_id';
+  'r.http_headers, r.metadata, r.created_at, r.updated_at, r.title, r.started_at, r.finished_at, r.organization_id, r.integrity_level';
 
 /**
  * E-05 (D80, D81): quem vê o registro, no próprio WHERE ($1 = organização ativa, $2 = usuário).
@@ -25,8 +25,8 @@ export class PostgresRecordRepository implements IRecordRepository {
   public async save(record: EvidenceRecord): Promise<void> {
     await this.pool.query(
       `INSERT INTO registros.evidence_records (
-        id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+        id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id, integrity_level
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
       [
         record.id,
         record.userId,
@@ -45,6 +45,7 @@ export class PostgresRecordRepository implements IRecordRepository {
         record.startedAt || null,
         record.finishedAt || null,
         record.organizationId,
+        record.integrityLevel,
       ]
     );
   }
@@ -57,7 +58,7 @@ export class PostgresRecordRepository implements IRecordRepository {
           SET status = 'CAPTURING', started_at = $2, finished_at = NULL
         WHERE id = $1
           AND (status IN ('PENDING', 'FAILED') OR (status = 'CAPTURING' AND started_at < $3))
-        RETURNING id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id`,
+        RETURNING id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id, integrity_level`,
       [id, startedAt, abandonedBefore]
     );
     return res.rows.length === 0 ? null : this.mapToDomain(res.rows[0]);
@@ -97,7 +98,7 @@ export class PostgresRecordRepository implements IRecordRepository {
 
   public async findById(id: string): Promise<EvidenceRecord | null> {
     const res = await this.pool.query(
-      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id
+      `SELECT id, user_id, target_url, status, capture_type, file_path, sha256_hash, server_ip, captured_at, http_headers, metadata, created_at, updated_at, title, started_at, finished_at, organization_id, integrity_level
        FROM registros.evidence_records WHERE id = $1`,
       [id]
     );
@@ -160,6 +161,7 @@ export class PostgresRecordRepository implements IRecordRepository {
       targetUrl: row.target_url,
       status: row.status,
       captureType: row.capture_type,
+      integrityLevel: row.integrity_level,
       title: row.title || undefined,
       filePath: row.file_path || undefined,
       sha256Hash: row.sha256_hash || undefined,

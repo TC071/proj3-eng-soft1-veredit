@@ -40,6 +40,7 @@ import {
   WrongCaptureTypeForUploadError,
 } from '../domain/VideoUploadErrors';
 import { VideoUploadRequest } from './videoUploadMiddleware';
+import { ListCaptureModesUseCase } from '../usecases/ListCaptureModesUseCase';
 import { listRecordsQuerySchema, uploadVideoMetadataSchema } from './recordsSchemas';
 
 /** Usuário e organização ativa da sessão. As rotas já conferiram o papel (E-04, `authorize`). */
@@ -65,18 +66,20 @@ export class RecordsController {
     private readonly revokeRecordShareUseCase: RevokeRecordShareUseCase,
     private readonly generateRecordReportUseCase?: GenerateRecordReportUseCase,
     private readonly generateRecordZipUseCase?: GenerateRecordZipUseCase,
-    private readonly ingestUploadedVideoUseCase?: IngestUploadedVideoUseCase
+    private readonly ingestUploadedVideoUseCase?: IngestUploadedVideoUseCase,
+    private readonly listCaptureModesUseCase?: ListCaptureModesUseCase
   ) {}
 
   public create = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const { targetUrl, title, captureType, internalReference } = req.body;
+      const { targetUrl, title, captureType, integrityLevel, internalReference } = req.body;
 
       const record = await this.createRecordUseCase.execute({
         ...actorOf(req),
         targetUrl,
         title,
         captureType,
+        integrityLevel,
         internalReference,
       });
 
@@ -93,6 +96,12 @@ export class RecordsController {
       }
       res.status(400).json({ error: err.message });
     }
+  };
+
+  /** D116: combinações de tipo e nível que este servidor oferece na tela de nova captura. */
+  public listCaptureModes = (_req: AuthenticatedRequest, res: Response): void => {
+    const modes = this.listCaptureModesUseCase?.execute() ?? [];
+    res.status(200).json({ modes });
   };
 
   public capture = async (req: AuthenticatedRequest, res: Response): Promise<void> => {

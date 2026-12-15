@@ -43,6 +43,8 @@ import { PublicNetworkUrlPolicy } from './modules/records/infra/PublicNetworkUrl
 import { ITargetUrlPolicy } from './modules/records/domain/ITargetUrlPolicy';
 import { CaptureStrategyRegistry } from './modules/records/domain/ICaptureStrategyRegistry';
 import { CreateRecordUseCase } from './modules/records/usecases/CreateRecordUseCase';
+import { ListCaptureModesUseCase } from './modules/records/usecases/ListCaptureModesUseCase';
+import { CaptureModeCatalog } from './modules/records/domain/CaptureModeCatalog';
 import { CaptureEvidenceUseCase } from './modules/records/usecases/CaptureEvidenceUseCase';
 import { IngestUploadedVideoUseCase } from './modules/records/usecases/IngestUploadedVideoUseCase';
 import { GetRecordDetailsUseCase } from './modules/records/usecases/GetRecordDetailsUseCase';
@@ -263,7 +265,12 @@ export function createApp() {
 
   // ADR 4: registros consulta identidade só por este adaptador
   const userDirectory = new IdentityUserDirectory(userRepository);
-  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy);
+  // D116: combinações de tipo e nível de integridade que este servidor oferece
+  const captureModes = new CaptureModeCatalog({
+    'SCREENSHOT:LOW': 'A captura de tela pelo navegador do usuário ainda não está disponível.',
+    'VIDEO:HIGH': 'A gravação pelo navegador remoto do Veridit ainda não está disponível.',
+  });
+  const createRecordUseCase = new CreateRecordUseCase(recordRepository, targetUrlPolicy, captureModes);
   const recordingNotifier = new IdentityRecordingNotifier(userRepository, emailQueue, env.frontendUrl);
   const captureEvidenceUseCase = new CaptureEvidenceUseCase(
     recordRepository,
@@ -319,7 +326,8 @@ export function createApp() {
     new RevokeRecordShareUseCase(recordRepository, evidenceShareRepository),
     generateRecordReportUseCase,
     generateRecordZipUseCase,
-    ingestUploadedVideoUseCase
+    ingestUploadedVideoUseCase,
+    new ListCaptureModesUseCase(captureModes)
   );
 
   app.use('/api/records', createRecordsRoutes(recordsController, auth));

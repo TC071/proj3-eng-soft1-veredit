@@ -19,6 +19,8 @@ export function createRecordsRoutes(
   router.post('/:recordId/capture', authorize('records:capture'), controller.capture);
   // D98 (REQ 09, modo cliente): o navegador grava o WebM e o envia; o servidor só ingere e hasheia
   router.post('/:recordId/upload', authorize('records:capture'), receiveVideoUpload, controller.uploadVideo);
+  // D116: combinações de tipo e nível disponíveis (antes de /:recordId)
+  router.get('/capture-modes', authorize('records:create'), controller.listCaptureModes);
   router.get('/', authorize('records:read'), controller.listByUser);
   router.get('/:recordId', authorize('records:read'), controller.getDetails);
   router.patch(

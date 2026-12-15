@@ -46,6 +46,12 @@ export const createRecordSchema = z.object({
       errorMap: () => ({ message: 'Tipo de captura inválido: use "SCREENSHOT" ou "VIDEO".' }),
     })
     .optional(),
+  // D116: alta (o servidor coleta) ou baixa (o navegador do usuário coleta)
+  integrityLevel: z
+    .enum(['HIGH', 'LOW'], {
+      errorMap: () => ({ message: 'Nível de integridade inválido: use "HIGH" ou "LOW".' }),
+    })
+    .optional(),
 });
 
 /** C-13: só título e referência podem ser alterados; qualquer outro campo é recusado. */
