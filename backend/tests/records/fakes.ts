@@ -3,6 +3,10 @@ import { IRecordRepository } from '../../src/modules/records/domain/IRecordRepos
 import { ICreditWallet, InsufficientCaptureCreditsError } from '../../src/modules/records/domain/ICreditWallet';
 import { IStorageProvider } from '../../src/modules/records/domain/IStorageProvider';
 import { IRecordingNotifier, RecordingCompletedNotification } from '../../src/modules/records/domain/IRecordingNotifier';
+import {
+  IScreenCaptureNotifier,
+  ScreenCaptureCompletedNotification,
+} from '../../src/modules/records/domain/IScreenCaptureNotifier';
 import { AccessibleRecord, RecordActor } from '../../src/modules/records/domain/RecordActor';
 
 /** Dublês em memória do módulo de registros (L: trocam repositório, carteira, storage e notificador). */
@@ -102,6 +106,15 @@ export class FakeNotifier implements IRecordingNotifier {
   sent: RecordingCompletedNotification[] = [];
   fail = false;
   async notifyRecordingCompleted(data: RecordingCompletedNotification) {
+    if (this.fail) throw new Error('caixa de saída fora');
+    this.sent.push(data);
+  }
+}
+
+export class FakeScreenCaptureNotifier implements IScreenCaptureNotifier {
+  sent: ScreenCaptureCompletedNotification[] = [];
+  fail = false;
+  async notifyScreenCaptureCompleted(data: ScreenCaptureCompletedNotification) {
     if (this.fail) throw new Error('caixa de saída fora');
     this.sent.push(data);
   }
